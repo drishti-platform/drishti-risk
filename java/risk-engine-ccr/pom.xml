@@ -63,7 +63,8 @@
                 </excludes>
               </artifactSet>
               <filters>
-                <filter><artifact>org.bytedeco:javacpp</artifact><excludes><exclude>org/bytedeco/javacpp/tools/**</exclude></excludes></filter>
+                <!-- javacpp's Maven plugin classes left out (their links reach Maven); the rest of tools stays: every preset class implements tools.InfoMapper and tools.Logger links tools.Slf4jLogger (SLF4J is the host's), so without them the bundled OpenBLAS cannot load (NoClassDefFoundError; RUN 6 fell back to Java) -->
+                <filter><artifact>org.bytedeco:javacpp</artifact><excludes><exclude>org/bytedeco/javacpp/tools/*Mojo*</exclude></excludes></filter>
                 <filter><artifact>*:*</artifact><excludes><exclude>META-INF/*.SF</exclude><exclude>META-INF/*.DSA</exclude><exclude>META-INF/*.RSA</exclude><exclude>module-info.class</exclude></excludes></filter>
               </filters>
               <transformers>

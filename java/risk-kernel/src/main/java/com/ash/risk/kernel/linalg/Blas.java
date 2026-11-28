@@ -406,12 +406,16 @@ public final class Blas {
 
     /**
      * The linear algebra of one engine instance (ENGINE_SPEC 8.4: native code only from the engine's own JAR, behind a guard that falls
-     * back to Java; no system property, no static binding): {@code java} true (the engine's option that forces the exact path) is Java;
-     * otherwise the bundled OpenBLAS unpacked under {@code nativeDir} (the engine's work folder) behind {@link GuardedBlas} when it loads and
-     * passes its self-test, else Java with the reason. Never throws.
+     * back to Java; no static binding: the choice is the instance's): {@code java} true (the engine's option that forces the exact path)
+     * is Java; otherwise the bundled OpenBLAS unpacked under {@code nativeDir} (the engine's work folder) behind {@link GuardedBlas} when it
+     * loads and passes its self-test, else Java with the reason. Never throws. What is process-wide, and why: a JNI library is loaded once
+     * per JVM, and JavaCPP 1.5 reads its unpack folder and its native-memory check only from JVM system properties at its first load (it
+     * has no other API): the first load sets {@code org.bytedeco.javacpp.cachedir} (the first instance's work folder, so nothing is
+     * written under the user's home) and {@code org.bytedeco.javacpp.maxPhysicalBytes} 0 (its resident-memory check would count the
+     * server's heap), each only when absent; nothing else (no {@code maxBytes}: the engine hands JavaCPP Java arrays, never its pointers).
      */
     public static Choice choose(boolean java, Path nativeDir) {
-        Settings st = new Settings(java ? Mode.JAVA : Mode.AUTO, java ? null : nativeDir, 256L << 20, 1024L << 20);
+        Settings st = new Settings(java ? Mode.JAVA : Mode.AUTO, java ? null : nativeDir, 256L << 20, 0L);
         return choose(st, () -> NativeBlas.load(st.cacheDir(), st.maxNativeBytes()));
     }
 
