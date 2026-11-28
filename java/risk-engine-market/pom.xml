@@ -63,7 +63,8 @@
                 </excludes>
               </artifactSet>
               <filters>
-                <filter><artifact>org.bytedeco:javacpp</artifact><excludes><exclude>org/bytedeco/javacpp/tools/**</exclude></excludes></filter>
+                <!-- javacpp's Maven plugin classes and its SLF4J logger left out (their links reach Maven and SLF4J), the rest of tools kept: the JAR as tested in i8 (RUN 6). In the packaged server the bundled OpenBLAS does not load with it (tools.Logger links tools.Slf4jLogger: NoClassDefFoundError), so auto binds Java, logged with the reason; OpenBLAS in the server is i9 (owner, 2026-11-28) -->
+                <filter><artifact>org.bytedeco:javacpp</artifact><excludes><exclude>org/bytedeco/javacpp/tools/*Mojo*</exclude><exclude>org/bytedeco/javacpp/tools/Slf4jLogger*</exclude></excludes></filter>
                 <filter><artifact>*:*</artifact><excludes><exclude>META-INF/*.SF</exclude><exclude>META-INF/*.DSA</exclude><exclude>META-INF/*.RSA</exclude><exclude>module-info.class</exclude></excludes></filter>
               </filters>
               <transformers>
