@@ -61,9 +61,23 @@ final class CcrSession implements Session, Explaining {
     private final CcrEngine engine;
     private final Snapshot snapshot;
     private final CcrDay day;
-    private final Map<String, ExposureBook> books = new ConcurrentHashMap<>();
-    private final List<MemoryBudget.Reservation> holds = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** The books built or found, by run and visibility signature, each with its memory hold and the heap it takes. */
+    private final Map<String, Held> books = new ConcurrentHashMap<>();
     private volatile boolean closed;
+
+    /** A book held by the session: its run (the date's own, or one asked by name) and its memory. */
+    private record Held(ExposureBook book, MemoryBudget.Reservation hold, String run, boolean dateRun, long bytes) {}
+
+    /** An input read refused inside a calculation that cannot throw it (a trade's paths read at first need): rethrown as it was. */
+    private static final class Unchecked extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        final EngineException cause;
+
+        Unchecked(EngineException cause) {
+            super(cause.getMessage(), cause, false, false);
+            this.cause = cause;
+        }
+    }
 
     CcrSession(CcrEngine engine, Snapshot snapshot, CcrDay day) {
         this.engine = engine;
@@ -78,19 +92,26 @@ final class CcrSession implements Session, Explaining {
 
     @Override
     public long memoryBytes() {
-        return closed ? 0 : day.bytes() * (1 + books.size());
+        if (closed) {
+            return 0;
+        }
+        long b = day.bytes();
+        for (Held h : books.values()) {
+            b += h.bytes();
+        }
+        return b;
     }
 
     @Override
     public Answer ask(Request request, Control control) throws EngineException {
         engine.running();
-        return engine.meter().measure(() -> answer(request, control), day.paths.size(), 0);
+        return engine.meter().measure(() -> answer(request, control), day.pathRowsRead(), 0);
     }
 
     /** The outputs answered from the exposure book (they need the run and the paths). */
     static final Set<String> PATHS = Set.of("exposure-summary", "exposure-profile", "exposure-contributions", "scope-resolution", "netting-set-summary", "counterparty-summary",
             "exposure-tree", "exposure-tree-ee", "exposure-run", "exposure-flags", "exposure-distribution", "exposure-histogram", "exposure-fan",
-            "netting-set-collateral", "pre-deal", "pre-deal-buckets", "exposure-what-if", "exposure-what-if-profile", "exposure-official", "exposure-official-profile", "exposure-trade-ee", "exposure-by-netting-set");
+            "netting-set-collateral", "pre-deal", "pre-deal-buckets", "exposure-what-if", "exposure-what-if-profile", "exposure-official", "exposure-official-profile", "exposure-trade-ee", "exposure-by-netting-set", "exposure-contributions-profile", "trade-index");
     /** The inputs each output cannot be answered without, beyond the run and the paths. */
     static final Map<String, List<String>> NEEDS = Map.ofEntries(
             Map.entry("pre-deal", List.of(CcrExtras.LIMIT, CcrExtras.BUCKET)),
@@ -104,7 +125,8 @@ final class CcrSession implements Session, Explaining {
             Map.entry("simm-factor", List.of(CcrExtras.SENSITIVITY, CcrExtras.FACTOR, CcrExtras.SIMM)),
             Map.entry("simm-group", List.of(CcrExtras.SENSITIVITY, CcrExtras.FACTOR, CcrExtras.SIMM)),
             Map.entry("simm-addon", List.of(CcrExtras.SENSITIVITY, CcrExtras.FACTOR, CcrExtras.SIMM)),
-            Map.entry("simm-versions", List.of(CcrExtras.SIMM)));
+            Map.entry("simm-versions", List.of(CcrExtras.SIMM)),
+            Map.entry("simm-index", List.of(CcrExtras.SENSITIVITY)));
 
     /** What the outputs asked need and the date does not have, one per input, naming every output it stops. */
     private List<Missing> missing(Request request, Control control) throws EngineException {
@@ -118,7 +140,7 @@ final class CcrSession implements Session, Explaining {
             needs.addAll(NEEDS.getOrDefault(o, List.of()));
             for (String input : needs) {
                 Missing m = day.missing(input, control);
-                if (m == null && input.equals(CcrDay.RUN) && day.run == null) {
+                if (m == null && input.equals(CcrDay.RUN) && day.run == null && runName(request).isEmpty()) {
                     m = new Missing(CcrDay.RUN, CcrDay.CONTRACT.get(CcrDay.RUN), snapshot, List.of(), List.of());
                 }
                 if (m == null) {
@@ -144,28 +166,66 @@ final class CcrSession implements Session, Explaining {
         Evaluated evaluated;
         CcrWhatIf.Done whatIf;
         List<CcrOfficial.Scope> official;
+        Contributed contributed;
+        Map<String, Object> runRow;
 
         Computed(Request request, Control control) {
             this.request = request;
             this.control = control;
         }
 
+        /**
+         * The run the request reads ({@code run}; empty: the date's), refused when the date holds none of that name (RSK-3104) and, under
+         * {@code strict}, when it is not consistent (RSK-3105, its flags named).
+         */
+        Map<String, Object> runRow() throws EngineException {
+            if (runRow == null) {
+                String name = runName(request);
+                Map<String, Object> r = day.run(name);
+                if (r == null) {
+                    throw new EngineException("RSK-3104", Kind.REFUSED, "the date " + day.date + " holds no " + (name.isEmpty() ? "complete run"
+                            : "run " + name) + "; its runs are " + new java.util.TreeSet<>(day.runs.keySet()));
+                }
+                if (Boolean.TRUE.equals(request.param("strict"))) {
+                    List<String> f = day.runFlags(r, control);
+                    if (!f.isEmpty()) {
+                        throw new EngineException("RSK-3105", Kind.REFUSED, "the run " + CcrDay.text(r, "RUN_ID") + " of " + day.date
+                                + " is not consistent (" + String.join(", ", f) + "); strict refuses it");
+                    }
+                }
+                runRow = r;
+            }
+            return runRow;
+        }
+
         ExposureBook book() throws EngineException {
-            return CcrSession.this.book(request, control);
+            return CcrSession.this.book(request, runRow(), control);
+        }
+
+        ExposureBook.TradePaths paths() throws EngineException {
+            return tradePaths(runRow(), control);
+        }
+
+        Contributed contributed() throws EngineException {
+            if (contributed == null) {
+                contributed = contribute(book(), request, paths(), control);
+            }
+            return contributed;
         }
 
         CcrPreDeal.Check check() throws EngineException {
             if (check == null) {
                 ExposureBook b = book();
+                ExposureBook.TradePaths tp = paths();
                 check = new CcrPreDeal(engine.descriptor(), engine.options(), day).check(request, b, new CcrPreDeal.Scopes() {
                     @Override
                     public ExposureCalc.Result evaluate(String scope) throws EngineException {
-                        return CcrSession.this.evaluate(b, scope, false);
+                        return CcrSession.this.evaluate(b, scope, false, tp);
                     }
 
                     @Override
                     public Map<String, double[]> paths(java.util.Collection<String> trades) {
-                        return CcrSession.this.paths(trades);
+                        return tp.read(trades);
                     }
                 }, control);
             }
@@ -181,7 +241,7 @@ final class CcrSession implements Session, Explaining {
 
         Evaluated evaluated() throws EngineException {
             if (evaluated == null) {
-                evaluated = evaluate(book(), request);
+                evaluated = evaluate(book(), request, paths());
             }
             return evaluated;
         }
@@ -189,10 +249,11 @@ final class CcrSession implements Session, Explaining {
         List<CcrOfficial.Scope> official() throws EngineException {
             if (official == null) {
                 ExposureBook b = book();
+                ExposureBook.TradePaths tp = paths();
                 ExposureCalc.Params prm = params(request);
                 ExposureScopes.Groups gs = groups(request);
-                official = new CcrOfficial(engine.descriptor()).evaluate(request, scope -> CcrSession.this.evaluate(b, scope, false, prm, gs),
-                        ids -> CcrSession.this.members(b, ids, prm), control);
+                official = new CcrOfficial(engine.descriptor()).evaluate(request, scope -> CcrSession.this.evaluate(b, scope, false, prm, gs, tp),
+                        ids -> CcrSession.this.members(b, ids, prm, tp), () -> tradeIndex(b), control);
             }
             return official;
         }
@@ -200,12 +261,13 @@ final class CcrSession implements Session, Explaining {
         CcrWhatIf.Done whatIf() throws EngineException {
             if (whatIf == null) {
                 ExposureBook b = book();
+                ExposureBook.TradePaths tp = paths();
                 ExposureCalc.Params prm = params(request);
                 ExposureScopes.Groups gs = groups(request);
                 whatIf = new CcrWhatIf(engine.descriptor(), engine.options()).compute(request, b, prm, new CcrWhatIf.Scopes() {
                     @Override
                     public ExposureCalc.Result evaluate(String scope) throws EngineException {
-                        return CcrSession.this.evaluate(b, scope, false, prm, gs);
+                        return CcrSession.this.evaluate(b, scope, false, prm, gs, tp);
                     }
 
                     @Override
@@ -215,7 +277,7 @@ final class CcrSession implements Session, Explaining {
 
                     @Override
                     public Map<String, double[]> paths(java.util.Collection<String> trades) {
-                        return CcrSession.this.paths(trades);
+                        return tp.read(trades);
                     }
                 });
             }
@@ -224,7 +286,7 @@ final class CcrSession implements Session, Explaining {
 
         List<TreeNode> tree() throws EngineException {
             if (tree == null) {
-                tree = CcrSession.this.tree(book(), request, control);
+                tree = CcrSession.this.tree(book(), request, paths(), control);
             }
             return tree;
         }
@@ -232,13 +294,22 @@ final class CcrSession implements Session, Explaining {
         List<CcrCollateral.View> collateral() throws EngineException {
             if (collateral == null) {
                 ExposureBook b = book();
-                collateral = new CcrCollateral(engine.descriptor(), engine.options()).views(b, scope -> CcrSession.this.evaluate(b, scope, false), control);
+                ExposureBook.TradePaths tp = paths();
+                collateral = new CcrCollateral(engine.descriptor(), engine.options()).views(b, scope -> CcrSession.this.evaluate(b, scope, false, tp), control);
             }
             return collateral;
         }
     }
 
     private Answer answer(Request request, Control control) throws EngineException {
+        try {
+            return answered(request, control);
+        } catch (Unchecked u) {
+            throw u.cause;
+        }
+    }
+
+    private Answer answered(Request request, Control control) throws EngineException {
         List<Missing> missing = missing(request, control);
         Computed c = new Computed(request, control);
         List<Table> tables = new ArrayList<>();
@@ -248,16 +319,18 @@ final class CcrSession implements Session, Explaining {
                 continue;
             }
             tables.add(switch (out) {
-                case "exposure-summary" -> summary(c.book(), request);
-                case "exposure-profile" -> profile(c.book(), request);
-                case "exposure-contributions" -> contributions(c.book(), request, control);
+                case "exposure-summary" -> summary(c.book(), request, c.paths());
+                case "exposure-profile" -> profile(c.book(), request, c.paths());
+                case "exposure-contributions" -> contributionTable(c.book(), request, c.contributed(), c.paths());
+                case "exposure-contributions-profile" -> contributionProfile(c.book(), c.contributed());
+                case "trade-index" -> tradeIndexTable(c.book());
                 case "scope-resolution" -> resolution(c.book(), request);
-                case "netting-set-summary" -> sets(c.book(), control);
-                case "counterparty-summary" -> counterparties(c.book(), request, control);
+                case "netting-set-summary" -> sets(c.book(), c.paths(), control);
+                case "counterparty-summary" -> counterparties(c.book(), request, c.paths(), control);
                 case "exposure-tree" -> treeTable(c.book(), request, c.tree());
                 case "exposure-tree-ee" -> treeEe(c.tree());
                 case "exposure-run" -> run(c.book());
-                case "exposure-flags" -> flags(c.book(), request);
+                case "exposure-flags" -> flags(c.book(), request, c.paths(), day.runFlags(c.runRow(), control));
                 case "exposure-distribution" -> distribution(c.book(), request, c.evaluated());
                 case "exposure-histogram" -> histogram(c.book(), request, c.evaluated());
                 case "exposure-fan" -> fan(c.book(), c.evaluated(), control);
@@ -266,8 +339,9 @@ final class CcrSession implements Session, Explaining {
                 case "exposure-official-profile" -> new CcrOfficial(engine.descriptor()).profile(c.book(), c.official());
                 case "exposure-trade-ee" -> {
                     ExposureBook b = c.book();
+                    ExposureBook.TradePaths tp = c.paths();
                     ExposureCalc.Params prm = params(request);
-                    yield new CcrOfficial(engine.descriptor()).tradeEe(b, scope -> evaluate(b, scope, false, prm), this::paths, control);
+                    yield new CcrOfficial(engine.descriptor()).tradeEe(b, scope -> evaluate(b, scope, false, prm, tp), tp, control);
                 }
                 case "exposure-what-if" -> new CcrWhatIf(engine.descriptor(), engine.options()).table(c.whatIf());
                 case "exposure-what-if-profile" -> new CcrWhatIf(engine.descriptor(), engine.options()).profile(c.book(), c.whatIf());
@@ -284,6 +358,7 @@ final class CcrSession implements Session, Explaining {
                 case "simm-group" -> new CcrSimm(engine.descriptor(), engine.options(), day).groups(c.simm());
                 case "simm-addon" -> new CcrSimm(engine.descriptor(), engine.options(), day).addOnLines(c.simm());
                 case "simm-versions" -> new CcrSimm(engine.descriptor(), engine.options(), day).versionList(control);
+                case "simm-index" -> new CcrSimm(engine.descriptor(), engine.options(), day).index(request, see(request, CcrExtras.SENSITIVITY), control);
                 default -> throw new EngineException("ENG-3003", Kind.REFUSED, "ccr has no output " + out);
             });
         }
@@ -309,40 +384,98 @@ final class CcrSession implements Session, Explaining {
         return see(request, CcrDay.PATH);
     }
 
-    private ExposureBook book(Request request, Control control) throws EngineException {
+    /** The run the request names ({@code run}, stripped; empty: the date's). */
+    static String runName(Request request) {
+        Object r = request.param("run");
+        return r == null ? "" : String.valueOf(r).strip();
+    }
+
+    /**
+     * The book of a run as the request sees it, built at its first ask and held for the session. A run asked by name is leased and
+     * released: a book of another named run is let go first, so the date's run and at most one other are held, never two others.
+     */
+    private ExposureBook book(Request request, Map<String, Object> runRow, Control control) throws EngineException {
         Filter see = visibility(request);
-        String key = request.visibility().signature();
-        ExposureBook have = books.get(key);
+        String runId = String.valueOf(CcrDay.text(runRow, "RUN_ID"));
+        String signature = request.visibility().signature();
+        String key = runId + "\u0000" + signature;
+        Held have = books.get(key);
         if (have != null) {
             engine.meter().cacheHit();
-            return have;
+            return have.book();
         }
         engine.meter().cacheMiss();
         synchronized (books) {
             have = books.get(key);
             if (have != null) {
-                return have;
+                return have.book();
             }
-            MemoryBudget.Reservation hold = engine.context().memory().reserve(16L * 1024 * 1024 + 2 * day.bytes(), "ccr book");
+            boolean dateRun = runRow == day.run;
+            if (!dateRun) {
+                books.entrySet().removeIf(e -> {
+                    Held h = e.getValue();
+                    if (!h.dateRun() && !h.run().equals(runId)) {
+                        h.hold().close();
+                        tradeIndexes.remove(h.book());
+                        return true;
+                    }
+                    return false;
+                });
+            }
+            MemoryBudget.Reservation building = engine.context().memory().reserve(16L * 1024 * 1024 + 2 * day.bytes(), "ccr book");
+            ExposureBook b;
             try {
-                ExposureBook b = day.book(see, engine.options(), control);
-                holds.add(hold);
-                books.put(key, b);
-                return b;
+                b = engine.options().float32() ? kept(see, runRow, runId, see == Filter.ALL ? "all" : signature, control)
+                        : day.book(see, runRow, engine.options(), control);
             } catch (EngineException | RuntimeException e) {
-                hold.close();
+                building.close();
                 throw e;
             }
+            MemoryBudget.Reservation hold = building;
+            long bytes = b.heapBytes();
+            if (engine.options().float32()) {                           // the matrices are the host's mapped pages: the skeleton is held
+                building.close();
+                bytes = CcrImage.heapBytes(b);
+                hold = engine.context().memory().reserve(bytes, "ccr book skeleton");
+            }
+            books.put(key, new Held(b, hold, runId, dateRun, bytes));
+            return b;
         }
     }
 
-    /** The scope's evaluation, by Drishti's scope words and calculator. */
-    ExposureCalc.Result evaluate(ExposureBook b, String scope, boolean standalone) throws EngineException {
-        return evaluate(b, scope, standalone, engine.params());
+    /**
+     * A book in the host's kept image (ENGINE_SPEC 18 rule 8; the mapped tier, {@code vector-tier: mapped}): found (a restart, an eviction,
+     * a second session of the same inputs: mapped, no path row read), else built on the heap once from the run's rows, written through the
+     * host's writer and read back from the image; the heap book is then released.
+     */
+    private ExposureBook kept(Filter see, Map<String, Object> runRow, String runId, String visible, Control control) throws EngineException {
+        com.ash.engine.Kept kept = engine.context().kept();
+        String name = "ccr-book|" + runId + "|" + visible;
+        Optional<com.ash.engine.Image> found = kept.find(this, name);
+        com.ash.engine.Image image = found.isPresent() ? found.get()
+                : kept.build(this, name, w -> CcrImage.write(w, day.book(see, runRow, engine.options(), control)));
+        return CcrImage.read(image, day.grid(runRow));
     }
 
-    private ExposureCalc.Result evaluate(ExposureBook b, String scope, boolean standalone, ExposureCalc.Params prm) throws EngineException {
-        return evaluate(b, scope, standalone, prm, g -> Optional.empty());
+    /** The run's trades' paths read at first need (a scope that cuts a netting set, a trade's share, a what-if copy). */
+    ExposureBook.TradePaths tradePaths(Map<String, Object> runRow, Control control) {
+        return ids -> {
+            try {
+                return day.tradePaths(runRow, ids, control);
+            } catch (EngineException e) {
+                throw new Unchecked(e);
+            }
+        };
+    }
+
+    /** The scope's evaluation, by Drishti's scope words and calculator. */
+    ExposureCalc.Result evaluate(ExposureBook b, String scope, boolean standalone, ExposureBook.TradePaths tp) throws EngineException {
+        return evaluate(b, scope, standalone, engine.params(), tp);
+    }
+
+    private ExposureCalc.Result evaluate(ExposureBook b, String scope, boolean standalone, ExposureCalc.Params prm, ExposureBook.TradePaths tp)
+            throws EngineException {
+        return evaluate(b, scope, standalone, prm, g -> Optional.empty(), tp);
     }
 
     /**
@@ -364,19 +497,19 @@ final class CcrSession implements Session, Explaining {
         return g -> Optional.ofNullable(m.get(g)).map(List::copyOf);
     }
 
-    private ExposureCalc.Result evaluate(ExposureBook b, String scope, boolean standalone, ExposureCalc.Params prm, ExposureScopes.Groups groups)
-            throws EngineException {
+    private ExposureCalc.Result evaluate(ExposureBook b, String scope, boolean standalone, ExposureCalc.Params prm, ExposureScopes.Groups groups,
+            ExposureBook.TradePaths tp) throws EngineException {
         ExposureScopes.Resolution r = new ExposureScopes(b, groups).resolve(scope == null || scope.isBlank() ? "BANK" : scope);
         if (!r.unknown().isEmpty() && r.trades().size() == 0) {
             throw new EngineException("RSK-3101", Kind.REFUSED, "the scope names what the date does not hold: " + String.join(", ", r.unknown()));
         }
-        return ExposureCalc.evaluate(b, r.trades(), standalone || r.standalone(), prm, this::paths);
+        return ExposureCalc.evaluate(b, r.trades(), standalone || r.standalone(), prm, tp);
     }
 
-    private Evaluated evaluate(ExposureBook b, Request request) throws EngineException {
+    private Evaluated evaluate(ExposureBook b, Request request, ExposureBook.TradePaths tp) throws EngineException {
         String scope = String.valueOf(request.param("scope"));
         ExposureCalc.Params prm = params(request);
-        return new Evaluated(scope, evaluate(b, scope, Boolean.TRUE.equals(request.param("standalone")), prm, groups(request)), prm.q());
+        return new Evaluated(scope, evaluate(b, scope, Boolean.TRUE.equals(request.param("standalone")), prm, groups(request), tp), prm.q());
     }
 
     /**
@@ -404,7 +537,7 @@ final class CcrSession implements Session, Explaining {
     private record Evaluated(String scope, ExposureCalc.Result result, double q) {}
 
     /** A set of trades the host resolved, evaluated as a scope that is not standalone (a hierarchy node's trades: each netting set whole or partial). */
-    private ExposureCalc.Result members(ExposureBook b, List<String> ids, ExposureCalc.Params prm) throws EngineException {
+    private ExposureCalc.Result members(ExposureBook b, List<String> ids, ExposureCalc.Params prm, ExposureBook.TradePaths tp) throws EngineException {
         int[] ord = new int[ids.size()];
         int n = 0;
         List<String> unknown = new ArrayList<>();
@@ -421,16 +554,11 @@ final class CcrSession implements Session, Explaining {
                     + String.join(", ", unknown.subList(0, Math.min(5, unknown.size()))));
         }
         java.util.Arrays.sort(ord, 0, n);
-        return ExposureCalc.evaluate(b, com.ash.risk.kernel.vector.OrdinalSet.of(java.util.Arrays.copyOf(ord, n)), false, prm, this::paths);
+        return ExposureCalc.evaluate(b, com.ash.risk.kernel.vector.OrdinalSet.of(java.util.Arrays.copyOf(ord, n)), false, prm, tp);
     }
 
-    /** The trades' full paths (grid points × paths), for pieces that are part of a netting set. */
-    Map<String, double[]> paths(java.util.Collection<String> ids) {
-        return day.tradePaths(ids);
-    }
-
-    private Table summary(ExposureBook b, Request request) throws EngineException {
-        Evaluated e = evaluate(b, request);
+    private Table summary(ExposureBook b, Request request, ExposureBook.TradePaths tp) throws EngineException {
+        Evaluated e = evaluate(b, request, tp);
         ExposureMath.Stats s = e.result().stats;
         int q = s.at(e.q());
         ExposureGrid g = b.grid();
@@ -439,8 +567,8 @@ final class CcrSession implements Session, Explaining {
                 .row(e.scope(), (long) e.result().trades.size(), s.ce, s.epe, s.eepe, s.peakEe, s.peakPfe[q], peakDate).build();
     }
 
-    private Table profile(ExposureBook b, Request request) throws EngineException {
-        Evaluated e = evaluate(b, request);
+    private Table profile(ExposureBook b, Request request, ExposureBook.TradePaths tp) throws EngineException {
+        Evaluated e = evaluate(b, request, tp);
         ExposureMath.Stats s = e.result().stats;
         int q = s.at(e.q());
         ExposureGrid g = b.grid();
@@ -452,12 +580,15 @@ final class CcrSession implements Session, Explaining {
         return t.build();
     }
 
+    /** A scope's parts and their contributions to one figure, as computed once a request (the contributions and their profile). */
+    private record Contributed(String by, Evaluated evaluated, List<ExposureCalc.Part> parts, List<ExposureCalc.Contribution> contributions) {}
+
     /**
      * A scope's contributions to one figure by its parts ({@code by}: netting-set, counterparty, legal-entity, trade or asset; {@code figure}:
      * EE, EPE or PFE; {@code at}: a primary point, -1 the figure's own point), computed as Drishti's exposure route computes them
      * ({@link ExposureCalc#parts}, {@link ExposureCalc#contributions}), every part in the calculation's order ({@code RANK}).
      */
-    private Table contributions(ExposureBook b, Request request, Control control) throws EngineException {
+    private Contributed contribute(ExposureBook b, Request request, ExposureBook.TradePaths tp, Control control) throws EngineException {
         String by = String.valueOf(request.param("by")).strip().toLowerCase(java.util.Locale.ROOT);
         String figure = String.valueOf(request.param("figure")).strip().toUpperCase(java.util.Locale.ROOT);
         if (!List.of("netting-set", "counterparty", "legal-entity", "trade", "asset").contains(by)) {
@@ -470,13 +601,94 @@ final class CcrSession implements Session, Explaining {
         if (at < -1 || at >= b.grid().primaryCount()) {
             throw new EngineException("RSK-3103", Kind.REFUSED, "at is a primary point from 0 to " + (b.grid().primaryCount() - 1) + ", or -1, not " + at);
         }
-        Evaluated e = evaluate(b, request);
+        Evaluated e = evaluate(b, request, tp);
         control.check();
-        List<ExposureCalc.Contribution> cs = ExposureCalc.contributions(e.result(), ExposureCalc.parts(e.result(), by, this::paths), figure, at);
+        List<ExposureCalc.Part> parts = ExposureCalc.parts(e.result(), by, tp);
+        return new Contributed(by, e, parts, ExposureCalc.contributions(e.result(), parts, figure, at));
+    }
+
+    /**
+     * The contributions, each with (by trade, {@code alone}) the trade's peak PFE as if it had no netting set: its own paths floored at
+     * zero, uncollateralised, at the request's confidence under the engine's quantile rule, the first highest primary point and its tenor
+     * (Drishti's {@code peakPfeAlone}, {@code peakPfeAloneTenor}).
+     */
+    private Table contributionTable(ExposureBook b, Request request, Contributed c, ExposureBook.TradePaths tp) {
+        boolean alone = Boolean.TRUE.equals(request.param("alone")) && c.by().equals("trade");
+        Map<String, double[]> own = Map.of();
+        if (alone) {
+            List<String> ids = new ArrayList<>();
+            c.contributions().forEach(x -> ids.add(x.key()));
+            own = tp.read(ids);
+        }
+        ExposureGrid g = b.grid();
+        int p = b.paths();
         Tables.Builder t = Tables.of(engine.descriptor().schema("exposure-contributions"));
         long rank = 0;
-        for (ExposureCalc.Contribution c : cs) {
-            t.row(rank++, c.key(), c.scope(), c.label(), c.kind(), c.value(), c.pct(), c.incremental());
+        for (ExposureCalc.Contribution x : c.contributions()) {
+            Double peak = null;
+            String tenor = null;
+            if (alone) {
+                double[] m = own.get(x.key());
+                double best = 0;
+                int bestAt = -1;
+                for (int i = 0; m != null && i < g.primaryCount(); i++) {
+                    int k = g.primaryAt(i);
+                    double[] row = new double[p];
+                    for (int j = 0; j < p; j++) {
+                        row[j] = Math.max(m[k * p + j], 0);
+                    }
+                    java.util.Arrays.sort(row);
+                    double q = ExposureMath.quantileSorted(row, c.evaluated().q(), engine.params().rule());
+                    if (bestAt < 0 || q > best) {
+                        best = q;
+                        bestAt = i;
+                    }
+                }
+                peak = best;
+                tenor = bestAt < 0 ? null : g.tenor(g.primaryAt(bestAt));
+            }
+            t.row(rank++, x.key(), x.scope(), x.label(), x.kind(), x.value(), x.pct(), x.incremental(), peak, tenor);
+        }
+        return t.build();
+    }
+
+    /** Each part's EE contribution at every primary point (its mean over the paths), the parts in the contributions' order (Drishti's {@code profile}). */
+    private Table contributionProfile(ExposureBook b, Contributed c) {
+        int p = b.paths();
+        int gp = b.grid().primaryCount();
+        Map<String, ExposureCalc.Part> byKey = new HashMap<>();
+        c.parts().forEach(x -> byKey.put(x.key(), x));
+        Tables.Builder t = Tables.of(engine.descriptor().schema("exposure-contributions-profile"));
+        for (ExposureCalc.Contribution x : c.contributions()) {
+            ExposureCalc.Part part = byKey.get(x.key());
+            if (part == null) {
+                continue;
+            }
+            for (int i = 0; i < gp; i++) {
+                double sum = 0;
+                for (int j = 0; j < p; j++) {
+                    sum += part.x()[i * p + j];
+                }
+                t.row(x.key(), (long) i, sum / p);
+            }
+        }
+        return t.build();
+    }
+
+    /** Each book's trade index: its trades in trade order (the viewer's: a book holds the trades its viewer sees), read once a book. */
+    private final Map<ExposureBook, List<String>> tradeIndexes = java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+
+    /** The viewer's trade index of the run: the trades of its book in trade order (the rows of {@code member-rows}). */
+    List<String> tradeIndex(ExposureBook b) {
+        return tradeIndexes.computeIfAbsent(b, x -> x.trades().stream().map(ExposureBook.TradeInfo::id).sorted().toList());
+    }
+
+    /** The run's trade index ({@code trade-index}) as the request sees it: each trade under its ordinal. */
+    private Table tradeIndexTable(ExposureBook b) {
+        List<String> index = tradeIndex(b);
+        Tables.Builder t = Tables.of(engine.descriptor().schema("trade-index"));
+        for (int i = 0; i < index.size(); i++) {
+            t.row((long) i, index.get(i));
         }
         return t.build();
     }
@@ -488,11 +700,11 @@ final class CcrSession implements Session, Explaining {
         return Tables.of(engine.descriptor().schema("scope-resolution")).row(scope, r.canonical(), r.kind(), r.id(), (long) r.trades().size()).build();
     }
 
-    private Table sets(ExposureBook b, Control control) throws EngineException {
+    private Table sets(ExposureBook b, ExposureBook.TradePaths tp, Control control) throws EngineException {
         Tables.Builder t = Tables.of(engine.descriptor().schema("netting-set-summary"));
         for (ExposureBook.SetInfo si : b.sets()) {
             control.check();
-            ExposureCalc.Result r = evaluate(b, "NSET:" + si.id(), false);
+            ExposureCalc.Result r = evaluate(b, "NSET:" + si.id(), false, tp);
             ExposureMath.Stats s = r.stats;
             int q = s.at(engine.params().q());
             t.row(si.id(), si.counterparty(), (long) r.trades.size(), s.ce, s.epe, s.eepe, s.peakPfe[q]);
@@ -505,7 +717,7 @@ final class CcrSession implements Session, Explaining {
      * {@code CPTY:<id>} evaluated as exposure-summary evaluates it (its sets netted each, then added in the book's order), under the
      * request's confidence and collateral model; beside it the counterparty's stored credit limit (the pre-deal check's).
      */
-    private Table counterparties(ExposureBook b, Request request, Control control) throws EngineException {
+    private Table counterparties(ExposureBook b, Request request, ExposureBook.TradePaths tp, Control control) throws EngineException {
         ExposureCalc.Params prm = params(request);
         java.util.TreeSet<String> ids = new java.util.TreeSet<>();
         for (ExposureBook.SetInfo si : b.sets()) {
@@ -517,7 +729,7 @@ final class CcrSession implements Session, Explaining {
         Tables.Builder t = Tables.of(engine.descriptor().schema("counterparty-summary"));
         for (String cp : ids) {
             control.check();
-            ExposureCalc.Result r = evaluate(b, "CPTY:" + cp, false, prm);
+            ExposureCalc.Result r = evaluate(b, "CPTY:" + cp, false, prm, tp);
             ExposureMath.Stats s = r.stats;
             int q = s.at(prm.q());
             String peakDate = s.peakAt[q] < 0 ? null : g.date(g.primaryAt(s.peakAt[q])).toString();
@@ -536,7 +748,7 @@ final class CcrSession implements Session, Explaining {
      * order), the bank, and every legal entity (in order), each evaluated as exposure-summary evaluates its scope, under the request's
      * confidence and collateral model.
      */
-    private List<TreeNode> tree(ExposureBook b, Request request, Control control) throws EngineException {
+    private List<TreeNode> tree(ExposureBook b, Request request, ExposureBook.TradePaths tp, Control control) throws EngineException {
         ExposureCalc.Params prm = params(request);
         List<String[]> scopes = new ArrayList<>();
         java.util.TreeSet<String> cps = new java.util.TreeSet<>();
@@ -557,7 +769,7 @@ final class CcrSession implements Session, Explaining {
         for (String[] s : scopes) {
             control.check();
             try {
-                out.add(new TreeNode(s[0], s[1], s[2], evaluate(b, s[0], false, prm), null));
+                out.add(new TreeNode(s[0], s[1], s[2], evaluate(b, s[0], false, prm, tp), null));
             } catch (ExposureCalc.TooLarge e) {
                 out.add(new TreeNode(s[0], s[1], s[2], null, e.getMessage()));
             }
@@ -603,10 +815,14 @@ final class CcrSession implements Session, Explaining {
                 (long) b.grid().primaryCount()).build();
     }
 
-    /** The scope's netting sets and flags (partial, standalone, each of its netting sets' data-quality flags), as the evaluation gives them. */
-    private Table flags(ExposureBook b, Request request) throws EngineException {
-        Evaluated e = evaluate(b, request);
-        return Tables.of(engine.descriptor().schema("exposure-flags")).row(e.scope(), (long) e.result().pieces.size(), String.join(",", e.result().flags)).build();
+    /**
+     * The scope's netting sets and flags (partial, standalone, each of its netting sets' data-quality flags), as the evaluation gives them,
+     * and the run answered with what is not consistent about it (run-not-complete, run-currency, run-batch; {@code strict} refuses those).
+     */
+    private Table flags(ExposureBook b, Request request, ExposureBook.TradePaths tp, List<String> runFlags) throws EngineException {
+        Evaluated e = evaluate(b, request, tp);
+        return Tables.of(engine.descriptor().schema("exposure-flags")).row(e.scope(), (long) e.result().pieces.size(), String.join(",", e.result().flags),
+                b.runId(), String.join(",", runFlags)).build();
     }
 
     /**
@@ -702,6 +918,14 @@ final class CcrSession implements Session, Explaining {
     @Override
     public Explanation explain(Request request, Cell cell, Control control) throws EngineException {
         engine.running();
+        try {
+            return explained(request, cell, control);
+        } catch (Unchecked u) {
+            throw u.cause;
+        }
+    }
+
+    private Explanation explained(Request request, Cell cell, Control control) throws EngineException {
         if (missing(request, control).stream().anyMatch(m -> m.outputs().contains(cell.output()))) {
             throw new EngineException("ENG-3005", Kind.REFUSED, "the cell is not in this request's answer: an input it needs is missing");
         }
@@ -801,6 +1025,14 @@ final class CcrSession implements Session, Explaining {
     @Override
     public void workbook(Request request, OutputStream out, Control control) throws EngineException, IOException {
         engine.running();
+        try {
+            written(request, out, control);
+        } catch (Unchecked u) {
+            throw u.cause;
+        }
+    }
+
+    private void written(Request request, OutputStream out, Control control) throws EngineException, IOException {
         Answer a = ask(request, control);
         Computed c = new Computed(request, control);
         List<AnswerBook.Part> parts = new ArrayList<>();
@@ -815,7 +1047,7 @@ final class CcrSession implements Session, Explaining {
                 case "exposure-summary", "exposure-profile" -> {
                     if (!exposure) {
                         exposure = true;
-                        parts.add(exposurePart(c.book(), request));
+                        parts.add(exposurePart(c.book(), request, c.paths()));
                     }
                 }
                 case "netting-set-collateral" -> parts.add(new CcrCollateral(engine.descriptor(), engine.options()).part(c.collateral()));
@@ -842,9 +1074,9 @@ final class CcrSession implements Session, Explaining {
     }
 
     /** The exposure part: the scope's EE and PFE profile as values; the peaks as MAX formulas, EPE, EEPE and CE the engine's. */
-    private AnswerBook.Part exposurePart(ExposureBook b, Request request) throws EngineException {
-        Table p = profile(b, request);
-        Table s = summary(b, request);
+    private AnswerBook.Part exposurePart(ExposureBook b, Request request, ExposureBook.TradePaths tp) throws EngineException {
+        Table p = profile(b, request, tp);
+        Table s = summary(b, request, tp);
         return new AnswerBook.Part() {
             private int first;
             private int last;
@@ -881,9 +1113,9 @@ final class CcrSession implements Session, Explaining {
             return;
         }
         closed = true;
+        books.values().forEach(h -> h.hold().close());
         books.clear();
-        holds.forEach(MemoryBudget.Reservation::close);
-        holds.clear();
+        tradeIndexes.clear();
         engine.meter().sessionClosed();
     }
 }

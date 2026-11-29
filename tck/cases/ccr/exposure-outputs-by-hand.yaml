@@ -123,9 +123,9 @@ cases:
             - [ 1, "2026-07-14", "6M", 42.5, -7.5, 42.5, 60, 42.5 ]
             - [ 2, "2028-01-13", "2Y", 35, -5, 42.5, 60, 35 ]
         exposure-flags:
-          columns: [ SCOPE, NETTING_SETS, FLAGS ]
+          columns: [ SCOPE, NETTING_SETS, FLAGS, RUN_ID, RUN_FLAGS ]
           rows:
-            - [ "GROUP:G-1", 2, "" ]
+            - [ "GROUP:G-1", 2, "", XR-2, "" ]
 
   - id: the-distribution-histogram-and-fan
     source: "by hand: the bank at the second point (6M): paths 60 and 25, mean 42.5, none without exposure; two bins of 17.5 from 25; the fan takes the smaller path up to the median and the larger above it (kth rule)"
@@ -178,10 +178,10 @@ cases:
       status: complete
       tables:
         exposure-contributions:
-          columns: [ RANK, KEY, SCOPE, LABEL, KIND, VALUE, PCT, INCREMENTAL ]
+          columns: [ RANK, KEY, SCOPE, LABEL, KIND, VALUE, PCT, INCREMENTAL, PEAK_PFE_ALONE, PEAK_PFE_ALONE_TENOR ]
           rows:
-            - [ 0, NS-1, "NSET:NS-1", "NS-1 · CP-1", netting-set, 30, 0.7058823529411765, null ]
-            - [ 1, NS-2, "NSET:NS-2", "NS-2 · CP-2", netting-set, 12.5, 0.29411764705882354, null ]
+            - [ 0, NS-1, "NSET:NS-1", "NS-1 · CP-1", netting-set, 30, 0.7058823529411765, null, null, null ]
+            - [ 1, NS-2, "NSET:NS-2", "NS-2 · CP-2", netting-set, 12.5, 0.29411764705882354, null, null, null ]
 
   - id: what-if-exact-a-copy-into-its-netting-set
     source: "by hand: a copy of T3 into NS-2 doubles CP-2's set: CE 10 to 20, EE 10, 12.5, 10 to 20, 25, 20, peak PFE 25 to 50; T3 alone is NS-2 (peak PFE 25), its increment 25"
