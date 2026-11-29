@@ -23,9 +23,9 @@ cases:
       status: complete
       tables:
         exposure-summary:
-          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE ]
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
           rows:
-            - [ "BANK", 523, "0x41ab3cb201d1eb78", "0x41963f93957ed5f2", "0x41b29c361612113a", "0x41b2a744a8b33333", "0x41ba442340000000", "2026-10-14" ]
+            - [ "BANK", 523, "0x41ab3cb201d1eb78", "0x41963f93957ed5f2", "0x41b29c361612113a", "0x41b2a744a8b33333", "0x41ba442340000000", "2026-10-14", "0x3ff0000000000000" ]
         exposure-profile:
           columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]
           rows:
@@ -51,9 +51,9 @@ cases:
       status: complete
       tables:
         exposure-summary:
-          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE ]
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
           rows:
-            - [ "NSET:NS-ALDERSHOT-FRA", 35, "0x0000000000000000", "0x413bf4bd9812085f", "0x417181b9ef851eb8", "0x4172311003851eb8", "0x417d1e9e80000000", "2026-10-14" ]
+            - [ "NSET:NS-ALDERSHOT-FRA", 35, "0x0000000000000000", "0x413bf4bd9812085f", "0x417181b9ef851eb8", "0x4172311003851eb8", "0x417d1e9e80000000", "2026-10-14", "0x3fdbe123c515be12" ]
         exposure-profile:
           columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]
           rows:
@@ -79,9 +79,9 @@ cases:
       status: complete
       tables:
         exposure-summary:
-          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE ]
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
           rows:
-            - [ "NSET:NS-ALDERSHOT-LDN", 159, "0x0000000000000000", "0x416c1857fea40222", "0x4171e34adfdc08a4", "0x41729dbcbe8f5c29", "0x419447d860000000", "2026-11-30" ]
+            - [ "NSET:NS-ALDERSHOT-LDN", 159, "0x0000000000000000", "0x416c1857fea40222", "0x4171e34adfdc08a4", "0x41729dbcbe8f5c29", "0x419447d860000000", "2026-11-30", "0x3ff0000000000000" ]
         exposure-profile:
           columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]
           rows:
@@ -107,9 +107,9 @@ cases:
       status: complete
       tables:
         exposure-summary:
-          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE ]
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
           rows:
-            - [ "NSET:NS-ALDERSHOT-NY", 254, "0x41a99853bb9eb844", "0x4181db239a2e6e41", "0x41ab40b379d1eb85", "0x41ab40b379d1eb85", "0x41b54d353e000000", "2026-10-14" ]
+            - [ "NSET:NS-ALDERSHOT-NY", 254, "0x41a99853bb9eb844", "0x4181db239a2e6e41", "0x41ab40b379d1eb85", "0x41ab40b379d1eb85", "0x41b54d353e000000", "2026-10-14", "0x3ff0000000000000" ]
         exposure-profile:
           columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]
           rows:
@@ -135,9 +135,9 @@ cases:
       status: complete
       tables:
         exposure-summary:
-          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE ]
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
           rows:
-            - [ "NSET:NS-ALDERSHOT-TKY", 21, "0x415525953ffffff8", "0x4166e4b8b0f87409", "0x4170d95b47ab0cd2", "0x4171277a707ae148", "0x418d46bc90000000", "2026-11-30" ]
+            - [ "NSET:NS-ALDERSHOT-TKY", 21, "0x415525953ffffff8", "0x4166e4b8b0f87409", "0x4170d95b47ab0cd2", "0x4171277a707ae148", "0x418d46bc90000000", "2026-11-30", "0x3ff0000000000000" ]
         exposure-profile:
           columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]
           rows:
@@ -163,9 +163,9 @@ cases:
       status: complete
       tables:
         exposure-summary:
-          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE ]
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
           rows:
-            - [ "NSET:NS-AURORA-TKY", 9, "0x4131419863d70a48", "0x416c967e897e1b37", "0x41739650491a9162", "0x41740a25bbc28f5c", "0x4192bd2b08000000", "2026-10-14" ]
+            - [ "NSET:NS-AURORA-TKY", 9, "0x4131419863d70a48", "0x416c967e897e1b37", "0x41739650491a9162", "0x41740a25bbc28f5c", "0x4192bd2b08000000", "2026-10-14", "0x3ff0000000000000" ]
         exposure-profile:
           columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]
           rows:
@@ -191,9 +191,9 @@ cases:
       status: complete
       tables:
         exposure-summary:
-          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE ]
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
           rows:
-            - [ "NSET:NS-CASCADIA-TKY", 13, "0x415b15cd6d70a3d8", "0x41686c8bcbe0047d", "0x41707be012beb76c", "0x4170a1689e51eb85", "0x418bcd12e8000000", "2026-11-30" ]
+            - [ "NSET:NS-CASCADIA-TKY", 13, "0x415b15cd6d70a3d8", "0x41686c8bcbe0047d", "0x41707be012beb76c", "0x4170a1689e51eb85", "0x418bcd12e8000000", "2026-11-30", "0x3ff0000000000000" ]
         exposure-profile:
           columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]
           rows:
@@ -219,9 +219,9 @@ cases:
       status: complete
       tables:
         exposure-summary:
-          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE ]
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
           rows:
-            - [ "NSET:NS-HARBOURLINE-LDN-NY", 3, "0x0000000000000000", "0x40d88d2add76ec9d", "0x40eb1587679b3a29", "0x40eb6dbb33333333", "0x41015cc800000000", "2026-10-14" ]
+            - [ "NSET:NS-HARBOURLINE-LDN-NY", 3, "0x0000000000000000", "0x40d88d2add76ec9d", "0x40eb1587679b3a29", "0x40eb6dbb33333333", "0x41015cc800000000", "2026-10-14", "0x3ff0000000000000" ]
         exposure-profile:
           columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]
           rows:
@@ -247,9 +247,9 @@ cases:
       status: complete
       tables:
         exposure-summary:
-          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE ]
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
           rows:
-            - [ "NSET:NS-KESTREL-FRA", 29, "0x0000000000000000", "0x413392dcc90be68a", "0x416b921ccd558490", "0x416c7300c547ae14", "0x41730e8fd0000000", "2026-10-14" ]
+            - [ "NSET:NS-KESTREL-FRA", 29, "0x0000000000000000", "0x413392dcc90be68a", "0x416b921ccd558490", "0x416c7300c547ae14", "0x41730e8fd0000000", "2026-10-14", "0x3fd9f36016719f36" ]
         exposure-profile:
           columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]
           rows:

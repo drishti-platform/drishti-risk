@@ -9,6 +9,14 @@
   synthetic) from the one ask it already makes for the days. A what-if on a row set (`rows`, any scope that is not a node) is explained
   and given its workbook part on that row set (before, both read the root node's vector); the answer, its explanations and its workbook
   share one computation per request. Kit cases `stress-set-by-hand` (the stress set's and a window's days, a what-if in EUR on a row set).
+- `ccr` (2026-11-29, i9a gaps C12, C15 and the scope's horizon): `exposure-profile` takes `dates` (primary, the default, or all): with
+  all it answers every grid date of the run (Drishti's `dates=all`; `POINT` then the grid index), a look-back point with its
+  uncollateralised EE only (each netting set's mean of max(V, 0), a cut set its scope trades' paths summed), its tenor and other figures
+  null (EE, ENE, EEE and PFE now nullable). `exposure-summary` gains `HORIZON_YEARS`, min(1, the scope's longest life), the span EPE and
+  EEPE average over (Drishti's `horizonYears`); the recorder's cases carry it (computed from the recorded trades' maturities). New output
+  `exposure-contributions-trades`: by trade, each trade part's columns as the run holds them (netting set, product, desk, book, asset
+  class, notional, maturity, today's MtM), in the contributions' order (Drishti's trade rows of the contributions). Hand case
+  `profile-all-and-trade-columns-by-hand`. Contributions `alone` and `profile` (C13) were already answered (E2).
 
 - `ccr` (2026-11-29, i9a integration): today's MtM on a date without trade valuations is each netting set's stored members' MtM (new
   optional input `netting-set-trade`, the TRADES child rows of `risk/netting-set@1`), as Drishti's loader reads it; before, the paths'
