@@ -15,7 +15,7 @@
   row's fit, every other cell one stated step (a stored record, a period statistic, a contribution) naming its workbook cell; the workbook
   recomputes the ranked figures with `-SMALL` over the vectors. `node-var-horizon`'s workbook names point at the answer's first row (the
   least NODE_ID), not the book's first node. Kit cases: the stress set without a trade (`scope-lens-by-hand`), the asked node's synthetic
-  records (`synthetic-history-by-hand`); 31 explain skips removed (the two synthetic-history skips stay until the owner decides).
+  records (`synthetic-history-by-hand`); 31 explain skips removed (the two synthetic-history skips are removed too: both cases pass explain).
 - `ccr` kit case `today-mtm-from-stored-members-by-hand` runs every law but absence (was `laws: []`), the skip's reason stated.
 - `market-risk` (2026-11-29, i9a C20, the engine asks of the refusal sweep): `scope-path` takes parts (`parts` and `part-nodes`, or
   `part-by` position or trade with `top`) and answers the part that lost most on each scenario (`FROM`, the first part on a tie;
