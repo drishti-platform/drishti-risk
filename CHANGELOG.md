@@ -3,6 +3,15 @@
 
 ## 0.1.0 (unreleased)
 
+- `market-risk` (2026-11-29, i9a C20, the engine asks of the refusal sweep): `scope-path` takes parts (`parts` and `part-nodes`, or
+  `part-by` position or trade with `top`) and answers the part that lost most on each scenario (`FROM`, the first part on a tie;
+  `FROM_PNL`; `PART_KEYS` with part-by), Drishti's ranked table's `from` for an expression, a list, a leaf's largest positions or a
+  position's trades. `scope-contributions` `part-by trade` (each row of the set a part, `POSITION` and the new `TRADE`; `top` with the
+  REST row and the totals over every part, as for positions). The `var-history` input's optional `CURRENCY` (absent: USD) keeps each
+  currency's official records apart; `official-history` and `official-backtest` take `currency`, every other output reads the USD
+  records. `official-statistics` takes `average-days` and `stress-weeks` (0: the settings), echoed in `AVERAGE_N_DAYS` and
+  `STRESS_WEEKS`. A label with an apostrophe in a flow mapping (backtest-days `SYNTHETIC`) made the descriptor unreadable: quoted.
+  Kit cases `c20-asks-by-hand`; the read-as-stored synthetic-history cases skip the explain law.
 - `market-risk` (2026-11-29, i9a gaps C4 and C9, engine halves): `scope-scenarios` names the set its days are of on every row
   (`SCENARIO_SET`, never a window's label; `DESCRIPTION`; `SYNTHETIC`), read from the new optional `scenario-set` columns `DESCRIPTION`
   and `SYNTHETIC` (a true flag or the text true in any case), so a host says Drishti's `lens.stressSet` (id, days, description,
