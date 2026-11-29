@@ -32,7 +32,6 @@ import com.ash.risk.ccr.simm.calc.SimmChoices;
 import com.ash.risk.ccr.simm.calc.SimmExamples;
 import com.ash.risk.ccr.simm.calc.SimmInput;
 import com.ash.risk.ccr.simm.calc.SimmParams;
-import com.ash.risk.kernel.io.InputRows;
 import com.ash.risk.kernel.workbook.AnswerBook;
 import com.ash.tools.xlsx.Sheet;
 import com.ash.tools.xlsx.Workbook;
@@ -107,64 +106,74 @@ final class CcrSimm {
             return List.of(new Run(EXAMPLE, version, post ? "post" : "collect", in, run(in, params, choices, post)));
         }
         SimmInput.AddOns addOns = addOns(request, calc, rep, in0);
-        Map<String, List<Map<String, Object>>> byScope = new TreeMap<>();
-        // scopes the host resolves (its netting sets' records, an analytic scope's records): SCOPE, SENSITIVITY_ID; each scope's elements in
-        // the input's row order (read through the session's index of the elements by sensitivity), one trade per record (as the in-tree run
-        // builds it), simm-scope not read
-        Map<String, java.util.Set<String>> members = members(request);
-        if (members != null) {
-            for (Map.Entry<String, java.util.Set<String>> m : members.entrySet()) {
-                List<Map<String, Object>> rows = new ArrayList<>();
-                for (int i : in0.rowsOf(m.getValue())) {
-                    Map<String, Object> r = in0.sensitivities.get(i);
-                    if (InputRows.visible(see, r)) {
-                        rows.add(r);
+        CcrExtras.Elements el = in0.elements;
+        Map<String, List<Integer>> byScope = new TreeMap<>();
+        // scopes the host resolves (its netting sets' records, an analytic scope's records): row sets of simm-index (simm-rows, simm-row-scopes)
+        // or SCOPE, SENSITIVITY_ID rows (simm-members); each scope's elements in the input's row order (read through the session's index of
+        // the elements by sensitivity), one trade per record (as the in-tree run builds it), simm-scope not read
+        Map<String, int[]> resolved = rowSets(request, in0, see);
+        if (resolved == null) {
+            Map<String, java.util.Set<String>> members = members(request);
+            if (members != null) {
+                resolved = new LinkedHashMap<>();
+                for (Map.Entry<String, java.util.Set<String>> m : members.entrySet()) {
+                    resolved.put(m.getKey(), in0.rowsOf(m.getValue()));
+                }
+            }
+        }
+        boolean hostScopes = resolved != null;
+        if (hostScopes) {
+            for (Map.Entry<String, int[]> m : resolved.entrySet()) {
+                List<Integer> rows = new ArrayList<>();
+                for (int i : m.getValue()) {
+                    if (el.visible(see, i)) {
+                        rows.add(i);
                     }
                 }
                 byScope.put(m.getKey(), rows);
             }
         }
-        for (Map<String, Object> r : members != null ? List.<Map<String, Object>>of() : in0.sensitivities) {
-            if (!InputRows.visible(see, r)) {
+        for (int i = 0; !hostScopes && i < el.size(); i++) {
+            if (!el.visible(see, i)) {
                 continue;
             }
-            String set = InputRows.text(r, "NETTING_SET");
+            String set = el.text(i, "NETTING_SET");
             String key;
             if (scope.isEmpty()) {
                 key = "NSET:" + (set == null ? "(none)" : set);
             } else if (scope.toUpperCase(Locale.ROOT).startsWith("NSET:")) {
                 key = scope.substring(5).equals(set) ? scope : null;
             } else if (scope.toUpperCase(Locale.ROOT).startsWith("CPTY:")) {
-                key = scope.substring(5).equals(InputRows.text(r, "COUNTERPARTY")) ? scope : null;
+                key = scope.substring(5).equals(el.text(i, "COUNTERPARTY")) ? scope : null;
             } else {
                 throw new EngineException("RSK-3163", Kind.REFUSED, "a SIMM scope is NSET:<netting set> or CPTY:<counterparty>, not " + scope);
             }
             if (key != null) {
-                byScope.computeIfAbsent(key, x -> new ArrayList<>()).add(r);
+                byScope.computeIfAbsent(key, x -> new ArrayList<>()).add(i);
             }
         }
         List<Run> out = new ArrayList<>();
-        for (Map.Entry<String, List<Map<String, Object>>> e : byScope.entrySet()) {
+        for (Map.Entry<String, List<Integer>> e : byScope.entrySet()) {
             List<SimmInput.Trade> trades = new ArrayList<>();
             Map<String, Integer> index = new LinkedHashMap<>();
             List<SimmInput.Element> els = new ArrayList<>();
-            for (Map<String, Object> r : e.getValue()) {
-                String id = members != null ? InputRows.text(r, "SENSITIVITY_ID")
-                        : InputRows.text(r, "TRADE_ID") != null ? InputRows.text(r, "TRADE_ID") : InputRows.text(r, "POSITION_ID");
+            for (int r : e.getValue()) {
+                String id = hostScopes ? el.text(r, "SENSITIVITY_ID")
+                        : el.text(r, "TRADE_ID") != null ? el.text(r, "TRADE_ID") : el.text(r, "POSITION_ID");
                 Integer idx = index.get(id);
                 if (idx == null) {
                     idx = trades.size();
                     index.put(id, idx);
-                    String group = InputRows.text(r, "PRODUCT_GROUP");
+                    String group = el.text(r, "PRODUCT_GROUP");
                     trades.add(new SimmInput.Trade(id, options.productClass(group), group == null ? Map.of() : Map.of("PRODUCT_GROUP", group)));
                 }
-                String ccy = InputRows.text(r, "CURRENCY") == null ? calc : InputRows.text(r, "CURRENCY").toUpperCase(Locale.ROOT);
+                String ccy = el.text(r, "CURRENCY") == null ? calc : el.text(r, "CURRENCY").toUpperCase(Locale.ROOT);
                 Double per = in0.usdPer.get(ccy);
                 if (per == null) {
                     continue;                                              // no FX for its currency: left out (the input names the rows)
                 }
-                els.add(new SimmInput.Element(idx, factors.get(InputRows.text(r, "RISK_FACTOR")), String.valueOf(InputRows.text(r, "MEASURE"))
-                        .toUpperCase(Locale.ROOT), InputRows.number(r, "VALUE") * per / rep, InputRows.number(r, "IMPLIED_VOL")));
+                els.add(new SimmInput.Element(idx, factors.get(el.text(r, "RISK_FACTOR")), String.valueOf(el.text(r, "MEASURE"))
+                        .toUpperCase(Locale.ROOT), el.number(r, "VALUE") * per / rep, el.number(r, "IMPLIED_VOL")));
             }
             SimmInput in = new SimmInput(trades, els, calc, addOns, fileCcy == null ? 1 : fileCcy / rep);
             out.add(new Run(e.getKey(), version, post ? "post" : "collect", in, run(in, params, choices, post)));
@@ -240,6 +249,65 @@ final class CcrSimm {
         } catch (IllegalArgumentException e) {
             throw new EngineException("RSK-3165", Kind.REFUSED, e.getMessage());
         }
+    }
+
+    /**
+     * The host's resolved scopes as row sets of the viewer's {@code simm-index} ({@code simm-rows}: each scope's ordinals ended by -1;
+     * {@code simm-row-scopes}: each scope's name, in the same order; a name given twice is the union), each scope's element rows ascending;
+     * null when not given.
+     */
+    static Map<String, int[]> rowSets(Request request, CcrExtras.SimmInputs in0, Filter see) throws EngineException {
+        if (!(request.param("simm-rows") instanceof java.util.Collection<?> all) || all.isEmpty()) {
+            return null;
+        }
+        List<String> names = new ArrayList<>();
+        if (request.param("simm-row-scopes") instanceof java.util.Collection<?> ns) {
+            ns.forEach(x -> names.add(String.valueOf(x).strip()));
+        }
+        Map<String, java.util.BitSet> sets = new LinkedHashMap<>();
+        int[] index = in0.visibleIds(see, request.visibility().signature());
+        java.util.BitSet one = new java.util.BitSet();
+        int part = 0;
+        boolean open = false;
+        for (Object x : all) {
+            int o = ((Number) x).intValue();
+            if (o >= 0) {
+                if (o >= index.length) {
+                    throw new EngineException("RSK-3106", Kind.REFUSED, "simm-rows names the row " + o + "; simm-index has " + index.length + " rows");
+                }
+                one.set(index[o]);
+                open = true;
+                continue;
+            }
+            if (o != -1 || part >= names.size()) {
+                throw new EngineException("RSK-3106", Kind.REFUSED, "simm-rows is each scope's rows of simm-index ended by -1, one scope a name of "
+                        + "simm-row-scopes (" + names.size() + " named)");
+            }
+            sets.computeIfAbsent(names.get(part++), k -> new java.util.BitSet()).or(one);
+            one = new java.util.BitSet();
+            open = false;
+        }
+        if (open || part != names.size()) {
+            throw new EngineException("RSK-3106", Kind.REFUSED, "simm-rows holds " + part + " scopes ended by -1" + (open ? " and rows not ended" : "")
+                    + "; simm-row-scopes names " + names.size());
+        }
+        Map<String, int[]> out = new LinkedHashMap<>();
+        sets.forEach((k, b) -> out.put(k, in0.rowsOfOrdinals(b.stream().toArray())));
+        return out;
+    }
+
+    /**
+     * The viewer's sensitivity index ({@code simm-index}): each sensitivity id the request sees a record of, in key order, under its ordinal
+     * (the rows of {@code simm-rows}; over the rows the viewer sees, as a session of those rows alone numbers them).
+     */
+    Table index(Request request, Filter see, Control control) throws EngineException {
+        CcrExtras.SimmInputs in0 = day.simm(control);
+        int[] index = in0.visibleIds(see, request.visibility().signature());
+        Tables.Builder t = Tables.of(descriptor.schema("simm-index"));
+        for (int k = 0; k < index.length; k++) {
+            t.row((long) k, in0.ids[index[k]]);
+        }
+        return t.build();
     }
 
     /** The host's resolved scopes ({@code simm-members}: SCOPE, SENSITIVITY_ID), in the table's order of scopes; null when not given. */

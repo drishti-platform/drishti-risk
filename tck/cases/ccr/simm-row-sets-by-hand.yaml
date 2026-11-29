@@ -1,0 +1,84 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of SIMM's row sets (i9a lane E2, I9A_ANALYSIS.md section 4: simm-members as row sets of simm-index). Under the toy parameter
+# file (tck/harvested/ccr/simm-toy.jsonl, round illustrative numbers, NOT ISDA's) an FX delta in a regular currency weighs 8, and below its
+# concentration threshold (100,000) its factor is 1: one FX delta s is a SIMM of 8 x |s|. Two records of netting set NS-FX: S3 an FX delta
+# of 20,000 on EUR (SIMM 160,000), S4 one of 5,000 (40,000); together one factor netted, 25,000 (200,000). Every figure is exact in doubles.
+suite: ccr/simm-row-sets-by-hand
+engine: ccr
+since: "0.1"
+description: the sensitivity index, the host's scopes as row sets of it and as member rows (the same answers), what a viewer sees of the index.
+given:
+  snapshot: { date: "2026-07-08" }
+  inputs:
+    simulation-run: absent
+    exposure-path: absent
+    netting-set: absent
+    csa: absent
+    collateral-balance: absent
+    trade-valuation: absent
+    credit-limit: absent
+    credit-limit-bucket: absent
+    fx-spot: absent
+    simm-parameters: { file: ../../harvested/ccr/simm-toy.jsonl }
+    risk-factor:
+      rows:
+        - { RISK_FACTOR: FX/SPOT/EUR, SIMM_RISK_CLASS: FX, FACTOR_TYPE: SPOT, SIMM_BUCKET: "1", QUALIFIER: EUR }
+    sensitivity-element:
+      rows:
+        - { SENSITIVITY_ID: S4, ELEMENT: 1, TRADE_ID: TR-4, NETTING_SET: NS-FX, COUNTERPARTY: CP-FX, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, PRODUCT_GROUP: FX, RISK_FACTOR: FX/SPOT/EUR, MEASURE: DELTA, VALUE: 5000, CURRENCY: USD }
+        - { SENSITIVITY_ID: S3, ELEMENT: 1, TRADE_ID: TR-3, NETTING_SET: NS-FX, COUNTERPARTY: CP-FX, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, PRODUCT_GROUP: FX, RISK_FACTOR: FX/SPOT/EUR, MEASURE: DELTA, VALUE: 20000, CURRENCY: USD }
+cases:
+  - id: scopes-as-row-sets-of-the-index
+    source: "by hand: the index is S3, S4 (key order); A = row 0 (S3, 160,000), B = row 1 (S4, 40,000), AB = rows 0 and 1 (one factor, 25,000 net: 200,000); the scopes in name order, one trade a record"
+    request: { outputs: [ simm-index, simm-total ], params: { simm-rows: [ 0, -1, 1, -1, 0, 1, -1 ], simm-row-scopes: [ A, B, AB ], simm-version: TOY-1 }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        simm-index:
+          columns: [ SIMM_ROW, SENSITIVITY_ID ]
+          rows:
+            - [ 0, S3 ]
+            - [ 1, S4 ]
+        simm-total:
+          subset: true
+          columns: [ SCOPE, VERSION, DIRECTION, TRADES, SIMM, ADD_ON, TOTAL ]
+          rows:
+            - [ A, TOY-1, collect, 1, 160000, 0, 160000 ]
+            - [ AB, TOY-1, collect, 2, 200000, 0, 200000 ]
+            - [ B, TOY-1, collect, 1, 40000, 0, 40000 ]
+
+  - id: the-same-scopes-as-member-rows
+    source: "by hand: the scopes of the first case given as SCOPE, SENSITIVITY_ID rows: the same answers"
+    request: { outputs: [ simm-total ], params: { simm-members: [ { SCOPE: A, SENSITIVITY_ID: S3 }, { SCOPE: B, SENSITIVITY_ID: S4 }, { SCOPE: AB, SENSITIVITY_ID: S3 }, { SCOPE: AB, SENSITIVITY_ID: S4 } ], simm-version: TOY-1 }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        simm-total:
+          subset: true
+          columns: [ SCOPE, VERSION, DIRECTION, TRADES, SIMM, ADD_ON, TOTAL ]
+          rows:
+            - [ A, TOY-1, collect, 1, 160000, 0, 160000 ]
+            - [ AB, TOY-1, collect, 2, 200000, 0, 200000 ]
+            - [ B, TOY-1, collect, 1, 40000, 0, 40000 ]
+
+  - id: a-viewer-sees-its-rows-of-the-index
+    source: "by hand: a viewer who sees S4 only has an index of its own rows, S4 its row 0; AB, row 0 of its index, is S4 (40,000)"
+    request: { outputs: [ simm-index, simm-total ], params: { simm-rows: [ 0, -1 ], simm-row-scopes: [ AB ], simm-version: TOY-1 }, visibility: { sensitivity-element: { eq: [ SENSITIVITY_ID, S4 ] } }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        simm-index:
+          columns: [ SIMM_ROW, SENSITIVITY_ID ]
+          rows:
+            - [ 0, S4 ]
+        simm-total:
+          subset: true
+          columns: [ SCOPE, TRADES, SIMM ]
+          rows:
+            - [ AB, 1, 40000 ]
+
+  - id: simm-rows-and-their-names-disagree
+    source: "by hand: two row sets, one name"
+    request: { outputs: [ simm-total ], params: { simm-rows: [ 0, -1, 1, -1 ], simm-row-scopes: [ A ], simm-version: TOY-1 }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect:
+      refused: RSK-3106

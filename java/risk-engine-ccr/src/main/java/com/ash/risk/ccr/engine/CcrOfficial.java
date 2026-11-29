@@ -56,15 +56,24 @@ final class CcrOfficial {
         this.descriptor = descriptor;
     }
 
-    /** The scopes of {@code scopes} (a list), in order; each evaluated, or noted when the book cannot answer it. */
-    List<Scope> evaluate(Request request, Scopes s, Members m, Control control) throws EngineException {
+    /** How the session reads the run's trade index ({@code trade-index}), at the first request that names its rows. */
+    interface Index {
+        List<String> trades() throws EngineException;
+    }
+
+    /**
+     * The scopes of {@code scopes} (a list), in order; each evaluated, or noted when the book cannot answer it. A scope the host resolved is
+     * its trades: row sets of {@code trade-index} ({@code member-rows}, each scope's ordinals ended by -1, named in {@code member-scopes};
+     * a name given twice is the union), else {@code scope-members} rows (SCOPE, TRADE_ID).
+     */
+    List<Scope> evaluate(Request request, Scopes s, Members m, Index index, Control control) throws EngineException {
         List<Scope> out = new ArrayList<>();
         Object asked = request.param("scopes");
         if (!(asked instanceof List<?> l)) {
             return out;
         }
-        java.util.Map<String, List<String>> members = new java.util.LinkedHashMap<>();
-        if (request.param("scope-members") instanceof Table t) {
+        java.util.Map<String, List<String>> members = rowSets(request, index);
+        if (members.isEmpty() && request.param("scope-members") instanceof Table t) {
             for (int i = 0; i < t.rows(); i++) {
                 Object sc = t.value("SCOPE", i);
                 Object tr = t.value("TRADE_ID", i);
@@ -83,6 +92,48 @@ final class CcrOfficial {
                 out.add(new Scope(scope, null, e.getMessage()));
             }
         }
+        return out;
+    }
+
+    /** The host's row sets of {@code trade-index} ({@code member-rows}, {@code member-scopes}) as each scope's trade ids, ascending; empty when not given. */
+    static java.util.Map<String, List<String>> rowSets(Request request, Index index) throws EngineException {
+        java.util.Map<String, List<String>> out = new java.util.LinkedHashMap<>();
+        if (!(request.param("member-rows") instanceof java.util.Collection<?> all) || all.isEmpty()) {
+            return out;
+        }
+        List<String> trades = index.trades();
+        List<String> names = new ArrayList<>();
+        if (request.param("member-scopes") instanceof java.util.Collection<?> ns) {
+            ns.forEach(x -> names.add(String.valueOf(x).strip()));
+        }
+        java.util.Map<String, java.util.BitSet> sets = new java.util.LinkedHashMap<>();
+        java.util.BitSet one = new java.util.BitSet();
+        int part = 0;
+        boolean open = false;
+        for (Object x : all) {
+            int o = ((Number) x).intValue();
+            if (o >= 0) {
+                if (o >= trades.size()) {
+                    throw new EngineException("RSK-3106", EngineException.Kind.REFUSED, "member-rows names the row " + o + "; trade-index has "
+                            + trades.size() + " rows");
+                }
+                one.set(o);
+                open = true;
+                continue;
+            }
+            if (o != -1 || part >= names.size()) {
+                throw new EngineException("RSK-3106", EngineException.Kind.REFUSED, "member-rows is each scope's rows of trade-index ended by -1, "
+                        + "one scope a name of member-scopes (" + names.size() + " named)");
+            }
+            sets.computeIfAbsent(names.get(part++), k -> new java.util.BitSet()).or(one);
+            one = new java.util.BitSet();
+            open = false;
+        }
+        if (open || part != names.size()) {
+            throw new EngineException("RSK-3106", EngineException.Kind.REFUSED, "member-rows holds " + part + " scopes ended by -1"
+                    + (open ? " and rows not ended" : "") + "; member-scopes names " + names.size());
+        }
+        sets.forEach((k, b) -> out.put(k, b.stream().mapToObj(trades::get).toList()));
         return out;
     }
 
