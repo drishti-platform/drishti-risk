@@ -1,0 +1,105 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of i9a gap lane CCR (I9A_GAPS.md C12, C15; I9A_ANALYSIS.md X2, X6): the profile at every grid date (Drishti's dates=all,
+# ExposureViews.profileRows with all) and the trade columns of the contributions by trade (ExposureExplorer.trades). The book of
+# exposure-outputs-by-hand.yaml (two paths; primary dates 91, 182 and 730 days ahead; no CSA; NS-1 = T1 + T2 of CP-1, NS-2 = T3 of CP-2;
+# T1 and T3 on desk D1, T2 on desk D2) with one look-back point before the first primary date: 2026-04-07 (84 days, LOOKBACK_OF 1),
+# MtM T1 30|-10, T2 -20|40, T3 18|2 (each mean 10, today's MtM, so the stand-in without trade-valuation is the same).
+# A look-back point carries only its uncollateralised EE: the mean over the paths of max(V, 0) of each netting set (a whole set its netted
+# value, a cut set its scope trades' paths summed), added over the sets. T is days / 365.
+suite: ccr/profile-all-and-trade-columns-by-hand
+engine: ccr
+since: "0.1"
+description: the profile at every grid date (look-back points with their uncollateralised EE), whole and cut sets; the trade columns of the contributions by trade.
+given:
+  snapshot: { date: "2026-01-13" }
+  inputs:
+    simulation-run:
+      rows:
+        - { RUN_ID: XR-2, BATCH_ID: B1, BUSINESS_DATE: "2026-01-13", PATHS: 2, GRID_DATES: "2026-04-07,2026-04-14,2026-07-14,2028-01-13", GRID_ROLE: "LOOKBACK,PRIMARY,PRIMARY,PRIMARY", LOOKBACK_OF: "1,-1,-1,-1" }
+    exposure-path:
+      rows:
+        - { TRADE_ID: T1, GRID_INDEX: 0, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 30, -10 ] }
+        - { TRADE_ID: T1, GRID_INDEX: 1, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 40, -20 ] }
+        - { TRADE_ID: T1, GRID_INDEX: 2, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 60, 10 ] }
+        - { TRADE_ID: T1, GRID_INDEX: 3, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 30, -10 ] }
+        - { TRADE_ID: T2, GRID_INDEX: 0, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D2, TT_BOOK: B1, ASSET_CLASS: FX, PRODUCT: FWD, MATURITY_DATE: "2028-06-30", NOTIONAL: 50, MTM: [ -20, 40 ] }
+        - { TRADE_ID: T2, GRID_INDEX: 1, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D2, TT_BOOK: B1, ASSET_CLASS: FX, PRODUCT: FWD, MATURITY_DATE: "2028-06-30", NOTIONAL: 50, MTM: [ -10, 30 ] }
+        - { TRADE_ID: T2, GRID_INDEX: 2, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D2, TT_BOOK: B1, ASSET_CLASS: FX, PRODUCT: FWD, MATURITY_DATE: "2028-06-30", NOTIONAL: 50, MTM: [ 0, -20 ] }
+        - { TRADE_ID: T2, GRID_INDEX: 3, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D2, TT_BOOK: B1, ASSET_CLASS: FX, PRODUCT: FWD, MATURITY_DATE: "2028-06-30", NOTIONAL: 50, MTM: [ 20, 0 ] }
+        - { TRADE_ID: T3, GRID_INDEX: 0, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D1, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ 18, 2 ] }
+        - { TRADE_ID: T3, GRID_INDEX: 1, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D1, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ 5, 15 ] }
+        - { TRADE_ID: T3, GRID_INDEX: 2, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D1, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ -5, 25 ] }
+        - { TRADE_ID: T3, GRID_INDEX: 3, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D1, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ 10, 10 ] }
+    netting-set:
+      rows:
+        - { NETTING_SET_ID: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1 }
+        - { NETTING_SET_ID: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2 }
+    csa: absent
+    collateral-balance: absent
+    trade-valuation:
+      rows:
+        - { TRADE_ID: T1, MTM: 10 }
+        - { TRADE_ID: T2, MTM: 10 }
+        - { TRADE_ID: T3, MTM: 10 }
+    credit-limit: absent
+    credit-limit-bucket: absent
+    sensitivity-element: absent
+    risk-factor: absent
+    simm-parameters: absent
+    fx-spot: absent
+cases:
+  - id: the-banks-profile-at-every-grid-date
+    source: "by hand: whole sets; the look-back point NS-1 10|30 (20), NS-2 18|2 (10): 30; the primary points as exposure-outputs-by-hand: the bank 35|25, 60|25, 60|10 (EE 30, 42.5, 35; PFE 95 the larger path 35, 60, 60), ENE 0, (-5 - 10) / 2, -10 / 2, EEE 30, 42.5, 42.5"
+    request: { outputs: [ exposure-profile-all, exposure-profile ], params: { scope: BANK }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        exposure-profile-all:
+          columns: [ GRID_POINT, POINT, DATE, ROLE, TENOR, T, EE, ENE, EEE, PFE, EE_UNCOLL ]
+          rows:
+            - [ 0, null, "2026-04-07", LOOKBACK, null, 0.23013698630136986, null, null, null, null, 30 ]
+            - [ 1, 0, "2026-04-14", PRIMARY, "3M", 0.2493150684931507, 30, 0, 30, 35, 30 ]
+            - [ 2, 1, "2026-07-14", PRIMARY, "6M", 0.4986301369863014, 42.5, -7.5, 42.5, 60, 42.5 ]
+            - [ 3, 2, "2028-01-13", PRIMARY, "2Y", 2, 35, -5, 42.5, 60, 35 ]
+        exposure-profile:
+          columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]
+          rows:
+            - [ 0, "2026-04-14", "3M", 30, 0, 30, 35, 30 ]
+            - [ 1, "2026-07-14", "6M", 42.5, -7.5, 42.5, 60, 42.5 ]
+            - [ 2, "2028-01-13", "2Y", 35, -5, 42.5, 60, 35 ]
+
+  - id: a-cut-sets-look-back-point-sums-its-scope-trades
+    source: "by hand: DESK:D1 is T1 (cutting NS-1) and T3 (NS-2 whole); the look-back point T1 alone 30|-10 (15) plus NS-2 18|2 (10): 25; the primary points T1 40|-20, 60|10, 30|-10 plus T3 5|15, -5|25, 10|10: exposure 45|15, 60|35, 40|10 (EE 30, 47.5, 25; PFE 45, 60, 40), ENE -20 / 2, -5 / 2, -10 / 2, EEE 30, 47.5, 47.5"
+    request: { outputs: [ exposure-profile-all ], params: { scope: "DESK:D1" }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        exposure-profile-all:
+          columns: [ GRID_POINT, POINT, DATE, ROLE, TENOR, T, EE, ENE, EEE, PFE, EE_UNCOLL ]
+          rows:
+            - [ 0, null, "2026-04-07", LOOKBACK, null, 0.23013698630136986, null, null, null, null, 25 ]
+            - [ 1, 0, "2026-04-14", PRIMARY, "3M", 0.2493150684931507, 30, -10, 30, 45, 30 ]
+            - [ 2, 1, "2026-07-14", PRIMARY, "6M", 0.4986301369863014, 47.5, -2.5, 47.5, 60, 47.5 ]
+            - [ 3, 2, "2028-01-13", PRIMARY, "2Y", 2, 25, -5, 47.5, 40, 25 ]
+
+  - id: the-trade-columns-of-the-contributions-by-trade
+    source: "by hand: NS-1 by trade, EE at the second primary point: the set 60|-10 (exposure 60|0), T1's share 60|0 (30) before T2's 0|0 (0); each trade's columns as its rows hold them, today's MtM 10"
+    request: { outputs: [ exposure-contributions-trades ], params: { scope: "NSET:NS-1", by: trade, figure: EE, at: 1 }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        exposure-contributions-trades:
+          columns: [ RANK, KEY, NETTING_SET, PRODUCT, DESK, BOOK, ASSET_CLASS, NOTIONAL, MATURITY, MTM ]
+          rows:
+            - [ 0, T1, NS-1, SWAP, D1, B1, IR, 100, "2028-06-30", 10 ]
+            - [ 1, T2, NS-1, FWD, D2, B1, FX, 50, "2028-06-30", 10 ]
+
+  - id: no-trade-columns-by-netting-set
+    source: "by hand: parts by netting set have no trade rows"
+    request: { outputs: [ exposure-contributions-trades ], params: { scope: BANK, by: netting-set, figure: PFE }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        exposure-contributions-trades:
+          columns: [ RANK, KEY, NETTING_SET, PRODUCT, DESK, BOOK, ASSET_CLASS, NOTIONAL, MATURITY, MTM ]
+          rows: []

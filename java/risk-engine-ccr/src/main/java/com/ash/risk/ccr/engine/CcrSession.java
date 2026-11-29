@@ -111,7 +111,8 @@ final class CcrSession implements Session, Explaining {
     /** The outputs answered from the exposure book (they need the run and the paths). */
     static final Set<String> PATHS = Set.of("exposure-summary", "exposure-profile", "exposure-contributions", "scope-resolution", "netting-set-summary", "counterparty-summary",
             "exposure-tree", "exposure-tree-ee", "exposure-run", "exposure-flags", "exposure-distribution", "exposure-histogram", "exposure-fan",
-            "netting-set-collateral", "pre-deal", "pre-deal-buckets", "exposure-what-if", "exposure-what-if-profile", "exposure-official", "exposure-official-profile", "exposure-trade-ee", "exposure-by-netting-set", "exposure-contributions-profile", "trade-index");
+            "netting-set-collateral", "pre-deal", "pre-deal-buckets", "exposure-what-if", "exposure-what-if-profile", "exposure-official", "exposure-official-profile", "exposure-trade-ee", "exposure-by-netting-set", "exposure-contributions-profile", "trade-index",
+            "exposure-profile-all", "exposure-contributions-trades");
     /** The inputs each output cannot be answered without, beyond the run and the paths. */
     static final Map<String, List<String>> NEEDS = Map.ofEntries(
             Map.entry("pre-deal", List.of(CcrExtras.LIMIT, CcrExtras.BUCKET)),
@@ -328,6 +329,8 @@ final class CcrSession implements Session, Explaining {
                 case "exposure-profile" -> profile(c.book(), request, c.paths());
                 case "exposure-contributions" -> contributionTable(c.book(), request, c.contributed(), c.paths());
                 case "exposure-contributions-profile" -> contributionProfile(c.book(), c.contributed());
+                case "exposure-contributions-trades" -> contributionTrades(c.book(), c.contributed());
+                case "exposure-profile-all" -> profileAll(c.book(), c.evaluated(), c.paths());
                 case "trade-index" -> tradeIndexTable(c.book());
                 case "scope-resolution" -> resolution(c.book(), request);
                 case "netting-set-summary" -> sets(c.book(), c.paths(), control);
@@ -586,6 +589,68 @@ final class CcrSession implements Session, Explaining {
         return t.build();
     }
 
+    /**
+     * The scope's profile at every grid date (Drishti's {@code dates=all}): a primary point with its figures as {@link #profile}; a look-back
+     * point with its uncollateralised EE only, the other figures null.
+     */
+    private Table profileAll(ExposureBook b, Evaluated e, ExposureBook.TradePaths tp) {
+        ExposureMath.Stats s = e.result().stats;
+        int q = s.at(e.q());
+        ExposureGrid g = b.grid();
+        double[] look = g.primaryCount() < g.size() ? lookbackUncoll(b, e.result(), tp) : null;
+        Tables.Builder t = Tables.of(engine.descriptor().schema("exposure-profile-all"));
+        for (int k = 0; k < g.size(); k++) {
+            int i = g.primaryIndex(k);
+            if (i >= 0) {
+                t.row((long) k, (long) i, g.date(k).toString(), "PRIMARY", g.tenor(k), g.time(k), s.ee[i], s.ene[i], s.eee[i], s.pfe[q][i], s.eeUncoll[i]);
+            } else {
+                t.row((long) k, null, g.date(k).toString(), "LOOKBACK", null, g.time(k), null, null, null, null, look[k]);
+            }
+        }
+        return t.build();
+    }
+
+    /**
+     * The mean over the paths of max(V, 0) at every grid date, added over the scope's netting sets: a whole set its netted value, a cut set
+     * its scope trades' paths summed in the piece's order (Drishti's look-back points' uncollateralised EE).
+     */
+    static double[] lookbackUncoll(ExposureBook b, ExposureCalc.Result r, ExposureBook.TradePaths tp) {
+        int p = b.paths();
+        int gs = b.grid().size();
+        double[] out = new double[gs];
+        List<String> ids = new ArrayList<>();
+        for (ExposureCalc.Piece pc : r.pieces) {
+            if (!pc.whole) {
+                for (int t : pc.trades) {
+                    ids.add(b.trade(t).id());
+                }
+            }
+        }
+        Map<String, double[]> own = ids.isEmpty() ? Map.of() : tp.read(ids);
+        for (ExposureCalc.Piece pc : r.pieces) {
+            double[] v;
+            if (pc.whole) {
+                v = b.value(pc.set);
+            } else {
+                v = new double[gs * p];
+                for (int t : pc.trades) {
+                    double[] m = own.get(b.trade(t).id());
+                    if (m != null) {
+                        ExposureMath.addInto(v, m);
+                    }
+                }
+            }
+            for (int k = 0; k < gs; k++) {
+                double sum = 0;
+                for (int j = 0; j < p; j++) {
+                    sum += Math.max(v[k * p + j], 0);
+                }
+                out[k] += sum / p;
+            }
+        }
+        return out;
+    }
+
     /** A scope's parts and their contributions to one figure, as computed once a request (the contributions and their profile). */
     private record Contributed(String by, Evaluated evaluated, List<ExposureCalc.Part> parts, List<ExposureCalc.Contribution> contributions) {}
 
@@ -677,6 +742,28 @@ final class CcrSession implements Session, Explaining {
                 }
                 t.row(x.key(), (long) i, sum / p);
             }
+        }
+        return t.build();
+    }
+
+    /**
+     * By trade, each trade part with its columns as the run holds them (Drishti's trade rows of the contributions: netting set, product,
+     * desk, book, asset class, notional, maturity, today's MtM), in the contributions' order; no rows by any other part.
+     */
+    private Table contributionTrades(ExposureBook b, Contributed c) {
+        Tables.Builder t = Tables.of(engine.descriptor().schema("exposure-contributions-trades"));
+        if (!c.by().equals("trade")) {
+            return t.build();
+        }
+        long rank = 0;
+        for (ExposureCalc.Contribution x : c.contributions()) {
+            long at = rank++;
+            int o = b.tradeOrdinal(x.key());
+            if (o < 0) {
+                continue;
+            }
+            ExposureBook.TradeInfo ti = b.trade(o);
+            t.row(at, x.key(), b.set(ti.set()).id(), ti.product(), ti.desk(), ti.book(), ti.assetClass(), ti.notional(), ti.maturity(), ti.mtm0());
         }
         return t.build();
     }

@@ -236,6 +236,41 @@ outputs:
       - { name: KEY, type: string, nullable: false, label: Part }
       - { name: POINT, type: integer, nullable: false, label: Point }
       - { name: EE, type: number, nullable: false, label: EE contribution, measure: true }
+  exposure-contributions-trades:
+    title: The trades of a scope's contributions
+    about: "By trade, each trade part of exposure-contributions (the same parts, in its order) with the trade's columns as the run holds them: its netting set, product, desk, book, asset class, notional, maturity and today's MtM (Drishti's trade rows of the contributions); no rows by any other part."
+    params: [ scope, standalone, confidence, collateral, groups, by, figure, at, run, strict ]
+    key: [ RANK ]
+    columns:
+      - { name: RANK, type: integer, nullable: false, label: Order }
+      - { name: KEY, type: string, nullable: false, label: Trade }
+      - { name: NETTING_SET, type: string, nullable: false, label: Netting set }
+      - { name: PRODUCT, type: string, nullable: true, label: Product }
+      - { name: DESK, type: string, nullable: true, label: Desk }
+      - { name: BOOK, type: string, nullable: true, label: Book }
+      - { name: ASSET_CLASS, type: string, nullable: true, label: Asset class }
+      - { name: NOTIONAL, type: number, nullable: false, label: Notional }
+      - { name: MATURITY, type: string, nullable: true, label: Maturity }
+      - { name: MTM, type: number, nullable: false, label: MtM today }
+  exposure-profile-all:
+    title: Exposure profile of a scope at every grid date
+    about: "One row per grid date of the run (Drishti's dates=all): a primary point with the figures of exposure-profile; a look-back point with its uncollateralised EE only (the mean over the paths of each netting set's positive value, whole sets their netted value, a cut set its scope trades' paths summed, added over the sets), its other figures null. T is the years from the business date (days / 365)."
+    shape: series
+    axis: GRID_POINT
+    params: [ scope, standalone, confidence, collateral, groups, run, strict ]
+    key: [ GRID_POINT ]
+    columns:
+      - { name: GRID_POINT, type: integer, nullable: false, label: Grid point }
+      - { name: POINT, type: integer, nullable: true, label: Primary point }
+      - { name: DATE, type: date, nullable: false, label: Date }
+      - { name: ROLE, type: string, nullable: false, label: Role }
+      - { name: TENOR, type: string, nullable: true, label: Tenor }
+      - { name: T, type: number, nullable: false, label: Years }
+      - { name: EE, type: number, nullable: true, label: EE, measure: true }
+      - { name: ENE, type: number, nullable: true, label: ENE, measure: true }
+      - { name: EEE, type: number, nullable: true, label: Effective EE, measure: true }
+      - { name: PFE, type: number, nullable: true, label: PFE, measure: true }
+      - { name: EE_UNCOLL, type: number, nullable: false, label: EE uncollateralised, measure: true }
   trade-index:
     title: The run's trade index
     about: "Each trade of the run the request sees, in trade order, under its ordinal: the rows a host names in member-rows (its own scopes resolved to trades). The index is the viewer's: the trades it sees, numbered as a session of those rows alone numbers them."

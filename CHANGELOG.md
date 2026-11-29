@@ -3,6 +3,13 @@
 
 ## 0.1.0 (unreleased)
 
+- `ccr` (2026-11-29, i9a gaps C12, C15): new output `exposure-profile-all`, the scope's profile at every grid date (Drishti's
+  `dates=all`): a primary point with the figures of `exposure-profile`, a look-back point with its uncollateralised EE only (each netting
+  set's mean of max(V, 0), a cut set its scope trades' paths summed), with `GRID_POINT`, `ROLE` and `T` (days / 365). New output
+  `exposure-contributions-trades`: by trade, each trade part's columns as the run holds them (netting set, product, desk, book, asset
+  class, notional, maturity, today's MtM), in the contributions' order (Drishti's trade rows of the contributions). Hand case
+  `profile-all-and-trade-columns-by-hand`. Contributions `alone` and `profile` (C13) were already answered (E2).
+
 - `ccr` (2026-11-29, i9a integration): today's MtM on a date without trade valuations is each netting set's stored members' MtM (new
   optional input `netting-set-trade`, the TRADES child rows of `risk/netting-set@1`), as Drishti's loader reads it; before, the paths'
   mean at the first grid date stood in, so CE and EEPE differed from in-tree on the 10,000-trade lake (hand case
