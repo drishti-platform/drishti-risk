@@ -68,7 +68,7 @@ class VarComputeFirstTest {
 
     @AfterAll
     static void close() {
-        sums.close();
+        if (sums != null) sums.close();
     }
 
     static List<LocalDate> dates(boolean stress) throws IOException {

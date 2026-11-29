@@ -683,8 +683,8 @@ outputs:
       - { name: ORDER, type: list, nullable: false, label: Scenarios worst first }
       - { name: EDGES, type: list, nullable: false, label: Histogram edges }
       - { name: COUNTS, type: list, nullable: false, label: Histogram counts }
-      - { name: WINDOW_FROM, type: list, nullable: true, label: First scenario of each 10-day window, help: "Through the 10-day sums: for each PNL entry the index (in scope-scenarios) of its window's first day; null otherwise." }
-      - { name: WINDOW_TO, type: list, nullable: true, label: Last scenario of each 10-day window, help: "Through the 10-day sums: for each PNL entry the index of its window's last day (the date a window is labelled with); null otherwise." }
+      - { name: WINDOW_FROM, type: list, nullable: true, label: First scenario of each 10-day window }
+      - { name: WINDOW_TO, type: list, nullable: true, label: Last scenario of each 10-day window }
   scope-backtest:
     title: The replayed history of a row set and its backtest
     about: "The newest DAYS scenario days of the rows' summed P&L (as scope-var sums it) against the set's own VaR of the date: in-sample, not a regulatory backtest (Drishti's replay of a scope without official records). Each day's P&L is compared with the VaR before it, from the second day; the exceptions, the zone (Basel's 4/9 limits scaled for fewer than 250 days), Kupiec's and Christoffersen's tests (the likelihood ratios and p-values within relative 1e-12: the platform's log and exp). FIRST is the scenario index of the first replayed day; FLAGS one 0/1 per replayed day. Through the 10-day horizon or the stress set (Drishti's in-tree replay) the newest DAYS entries of the lens's vector are replayed against the lens's VaR and ES with no backtest (DAYS 0; EXCEPTIONS, ZONE and the tests null; FLAGS all 0): backtesting is 1-day on the normal set. Another confidence on the 1-day normal set does not change the answer: the Basel light is defined at the configured confidence."
@@ -722,11 +722,11 @@ outputs:
       - { name: COMPONENT_ES, type: number, nullable: false, label: Component ES, measure: true }
       - { name: PCT, type: number, nullable: false, label: Share of the VaR }
       - { name: INCREMENTAL_VAR, type: number, nullable: false, label: Incremental VaR, measure: true }
-      - { name: POSITION, type: integer, nullable: true, label: Position index, help: "With part-by position: the part's position (scope-positions); null otherwise and on the REST row." }
-      - { name: SCENARIO_PNL, type: number, nullable: true, label: P&L on the scenario, help: "With scenario-day: the part's P&L on that scenario of the lens's vector; null otherwise." }
-      - { name: PARTS, type: integer, nullable: true, label: Positions not shown, help: "On the REST row: how many positions it stands for; null otherwise." }
-      - { name: SUM_STANDALONE_VAR, type: number, nullable: true, label: Sum of standalone VaR (every position), help: "On the REST row: the standalone VaRs of every position, shown or not, added in the book's order (Drishti's total when it cuts to max-parts); null otherwise." }
-      - { name: SUM_COMPONENT_VAR, type: number, nullable: true, label: Sum of component VaR (every position), help: "On the REST row: the set's own component VaR (the positions partition it: Drishti's total when it cuts to max-parts); null otherwise." }
+      - { name: POSITION, type: integer, nullable: true, label: Position index }
+      - { name: SCENARIO_PNL, type: number, nullable: true, label: P&L on the scenario }
+      - { name: PARTS, type: integer, nullable: true, label: Positions not shown }
+      - { name: SUM_STANDALONE_VAR, type: number, nullable: true, label: Sum of standalone VaR (every position) }
+      - { name: SUM_COMPONENT_VAR, type: number, nullable: true, label: Sum of component VaR (every position) }
   scope-pcomponents:
     title: Each part's parametric component in a row set
     about: The parts of a row set (any the host resolved: child nodes, positions, terms), each summed as scope-var sums a row set, with its parametric component VaR z cov/sigma - mu_i against the set's own normal fit (the parts of a partition add up to the set's PVAR), component ES, standalone and incremental parametric VaR, its correlation with the set and the moments the component is made of; as node-pvar-components measures a node's children, within relative 1e-12. Through a lens the set's fit is scope-pvar's (pvar-horizon-rule) and each part's vector is read through the lens.
