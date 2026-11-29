@@ -295,7 +295,12 @@ final class CcrSession implements Session, Explaining {
             if (collateral == null) {
                 ExposureBook b = book();
                 ExposureBook.TradePaths tp = paths();
-                collateral = new CcrCollateral(engine.descriptor(), engine.options()).views(b, scope -> CcrSession.this.evaluate(b, scope, false, tp), control);
+                List<CcrCollateral.View> kept = collateralViews.get(b);  // every set's views depend on the book only: once a book, not once an ask
+                if (kept == null) {
+                    kept = new CcrCollateral(engine.descriptor(), engine.options()).views(b, scope -> CcrSession.this.evaluate(b, scope, false, tp), control);
+                    collateralViews.put(b, kept);
+                }
+                collateral = kept;
             }
             return collateral;
         }
@@ -417,6 +422,7 @@ final class CcrSession implements Session, Explaining {
                     if (!h.dateRun() && !h.run().equals(runId)) {
                         h.hold().close();
                         tradeIndexes.remove(h.book());
+                        collateralViews.remove(h.book());
                         return true;
                     }
                     return false;
@@ -677,6 +683,12 @@ final class CcrSession implements Session, Explaining {
 
     /** Each book's trade index: its trades in trade order (the viewer's: a book holds the trades its viewer sees), read once a book. */
     private final Map<ExposureBook, List<String>> tradeIndexes = java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+
+    /**
+     * Each book's netting-set collateral views (every set of the book, under the engine's parameters): computed once a book, so a netting
+     * set's scope ask (which carries netting-set-collateral) does not evaluate every set of the book again (i9a: the warm netting-set p99).
+     */
+    private final Map<ExposureBook, List<CcrCollateral.View>> collateralViews = java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
 
     /** The viewer's trade index of the run: the trades of its book in trade order (the rows of {@code member-rows}). */
     List<String> tradeIndex(ExposureBook b) {
@@ -1116,6 +1128,7 @@ final class CcrSession implements Session, Explaining {
         books.values().forEach(h -> h.hold().close());
         books.clear();
         tradeIndexes.clear();
+        collateralViews.clear();
         engine.meter().sessionClosed();
     }
 }

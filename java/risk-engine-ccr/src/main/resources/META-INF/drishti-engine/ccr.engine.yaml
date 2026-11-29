@@ -37,6 +37,12 @@ inputs:
     required: false
     key: [ NETTING_SET_ID ]
     columns: [ NETTING_SET_ID, COUNTERPARTY, LEGAL_ENTITY, CSA, COLLATERAL_BALANCE ]
+  netting-set-trade:
+    contract: risk/netting-set-trade@1
+    about: "Each netting set's stored members with their MtM (the TRADES child rows of risk/netting-set): today's MtM of a trade when the date has no trade-valuation rows, as Drishti reads it."
+    required: false
+    key: [ NETTING_SET_ID, TRADE_ID ]
+    columns: [ NETTING_SET_ID, TRADE_ID, MTM ]
   csa:
     contract: risk/csa@1
     about: The CSA terms (thresholds, minimum transfer amounts, independent amount, rounding, margin period, frequency, type).
@@ -51,7 +57,7 @@ inputs:
     columns: [ BALANCE_ID, NET, IM_HELD ]
   trade-valuation:
     contract: risk/trade-valuation@1
-    about: Each trade's MtM on the business date (else its paths' mean at the first grid date stands in).
+    about: Each trade's MtM on the business date (none on the date: the netting sets' stored members' MtM; else its paths' mean at the first grid date stands in).
     required: false
     key: [ TRADE_ID ]
     columns: [ TRADE_ID, MTM ]

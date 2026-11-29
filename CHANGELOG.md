@@ -3,6 +3,12 @@
 
 ## 0.1.0 (unreleased)
 
+- `ccr` (2026-11-29, i9a integration): today's MtM on a date without trade valuations is each netting set's stored members' MtM (new
+  optional input `netting-set-trade`, the TRADES child rows of `risk/netting-set@1`), as Drishti's loader reads it; before, the paths'
+  mean at the first grid date stood in, so CE and EEPE differed from in-tree on the 10,000-trade lake (hand case
+  `today-mtm-from-stored-members-by-hand`). Each book's netting-set collateral views are computed once a book, not on every netting
+  set's scope ask.
+
 - `market-risk`, kit (2026-11-28, Drishti lane S2b): the workbooks use only the functions Excel, LibreOffice and Google Sheets share and
   whole ranges (expected shortfall as the sum of the k smallest by `SMALL`, k by `ROUNDUP`, `NORM.S.INV`, the normal density by `EXP` and
   `PI`, variances and covariances from `SUMPRODUCT` of ranges, gross sensitivity by `SUMIF`); the node-pvar names point at the answer's

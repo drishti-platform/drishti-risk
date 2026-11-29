@@ -60,15 +60,17 @@ final class CcrDay {
     static final String CSA = "csa";
     static final String BALANCE = "collateral-balance";
     static final String VALUATION = "trade-valuation";
+    static final String SET_TRADE = "netting-set-trade";
     static final Map<String, String> CONTRACT = Map.of(RUN, "risk/simulation-run@1", PATH, "risk/exposure-path@1", SET, "risk/netting-set@1",
-            CSA, "risk/csa@1", BALANCE, "risk/collateral-balance@1", VALUATION, "risk/trade-valuation@1");
+            CSA, "risk/csa@1", BALANCE, "risk/collateral-balance@1", VALUATION, "risk/trade-valuation@1",
+            SET_TRADE, "risk/netting-set-trade@1");
     private static final Set<String> NUMBERS = Set.of("PATHS", "GRID_INDEX", "NOTIONAL", "THRESHOLD_THEM", "THRESHOLD_US", "MTA", "MTA_THEM",
             "MTA_US", "INDEPENDENT_AMOUNT", "ROUNDING", "MPOR_DAYS", "MARGIN_FREQUENCY_DAYS", "NET", "IM_HELD", "MTM");
     /** The run statuses a date's run is chosen among (absent: complete). */
     private static final String COMPLETE = "complete";
     private static final Map<String, List<String>> NEEDED = Map.of(RUN, List.of("RUN_ID", "PATHS", "GRID_DATES"),
             PATH, List.of("TRADE_ID", "GRID_INDEX", "MTM"), SET, List.of("NETTING_SET_ID"), CSA, List.of("CSA_ID"), BALANCE, List.of("BALANCE_ID"),
-            VALUATION, List.of("TRADE_ID", "MTM"));
+            VALUATION, List.of("TRADE_ID", "MTM"), SET_TRADE, List.of("NETTING_SET_ID", "TRADE_ID", "MTM"));
 
     final Snapshot snapshot;
     final LocalDate date;
@@ -115,7 +117,11 @@ final class CcrDay {
         Map<String, List<Map<String, Object>>> rows = new HashMap<>();
         InputTable pathTable = null;
         List<String> pathColumns = List.of();
-        for (String name : List.of(RUN, PATH, SET, CSA, BALANCE, VALUATION)) {
+        for (String name : List.of(RUN, PATH, SET, CSA, BALANCE, VALUATION, SET_TRADE)) {
+            if (SET_TRADE.equals(name) && !rows.get(VALUATION).isEmpty()) {
+                rows.put(name, List.of());                              // the valuations name today's MtM: the stored members are not read
+                continue;
+            }
             InputTable t = inputs.table(name);
             if (!t.present()) {
                 missing.put(name, new Missing(name, CONTRACT.get(name), snapshot, List.of(), List.of()));
@@ -146,6 +152,14 @@ final class CcrDay {
         Map<String, Map<String, Object>> runs = byKey(rows.get(RUN), "RUN_ID");
         Map<String, Double> mtm0 = new TreeMap<>();
         rows.get(VALUATION).forEach(r -> mtm0.put(String.valueOf(r.get("TRADE_ID")), num(r, "MTM")));
+        if (mtm0.isEmpty()) {                                           // a date without trade valuations: the sets' stored members and MtM (Drishti's loader)
+            rows.get(SET_TRADE).forEach(r -> {
+                double m = num(r, "MTM");
+                if (text(r, "TRADE_ID") != null && !Double.isNaN(m)) {
+                    mtm0.put(text(r, "TRADE_ID"), m);
+                }
+            });
+        }
         return new CcrDay(snapshot, inputs, newestComplete(runs), Map.copyOf(runs), pathTable, pathColumns, byKey(rows.get(SET), "NETTING_SET_ID"),
                 byKey(rows.get(CSA), "CSA_ID"), byKey(rows.get(BALANCE), "BALANCE_ID"), mtm0, missing);
     }
