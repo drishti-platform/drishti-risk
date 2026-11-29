@@ -1,0 +1,87 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of what a lensed answer says of its scenario set, and of a what-if in another currency on a row set (i9a gaps C4 and C9,
+# engine halves). Drishti's in-tree answer through the stressed lens carries lens.stressSet (VarViews.stressSetNote): the stress set's id,
+# its first and last day, its scenario count, its DESCRIPTION and whether it is SYNTHETIC (VarLoader.stressDate: SYNTHETIC "true" in any
+# case). The engine says it once, on scope-scenarios (the days the scope outputs' PNL indices mean): every row names the set it is of
+# (SCENARIO_SET, the set's own id, never cut to a window), its DESCRIPTION (null when it gives none) and SYNTHETIC (false when it says
+# nothing). The what-if is Drishti's VarWhatIf on a scope that is not a node (its row set summed as scope-var sums it) in EUR. The book is
+# scope-lens-by-hand's: P1 and P2 on desk A, P3 on desk B (ordinals 0, 1, 2), twelve normal and twelve stress days, EUR at 0.5 USD in
+# every scenario so each conversion is exact.
+suite: market-risk/stress-set-by-hand
+engine: market-risk
+since: "0.1"
+description: scope-scenarios names the scenario set its days are of (the stress set's id, description and synthetic flag through the stressed lens); a what-if in EUR on a row set.
+given:
+  snapshot: { date: "2026-01-20" }
+  options:
+    hierarchies:
+      - { id: MGMT, title: Management, levels: DESK, level-names: desk, ids: leaf, root-id: BANK, root-name: Bank }
+  inputs:
+    scenario-pv: absent
+    pnl-vector:
+      rows:
+        - { VECTOR_ID: V1, SCENARIO_SET_ID: HS-12, POSITION_ID: P1, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PV: 100, PNL: [ -10, 5, 3, -2, 7, -6, 1, 4, -3, 2, 8, -1 ] }
+        - { VECTOR_ID: V2, SCENARIO_SET_ID: HS-12, POSITION_ID: P2, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PV: 300, PNL: [ 4, -8, 1, 6, -5, 2, -7, 3, 0, -4, 1, 5 ] }
+        - { VECTOR_ID: V3, SCENARIO_SET_ID: HS-12, POSITION_ID: P3, TRADE_STATUS: NEW, CURRENCY: USD, DESK: B, TT_BOOK: B1, PV: 200, PNL: [ 2, 3, -9, 1, -2, 4, 6, -5, 3, 1, -6, 2 ] }
+        - { VECTOR_ID: S1, SCENARIO_SET_ID: HS-STRESS-12, POSITION_ID: P1, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PV: 100, PNL: [ -20, 1, 2, -3, 4, -5, 6, -7, 8, -9, 10, -11 ] }
+        - { VECTOR_ID: S2, SCENARIO_SET_ID: HS-STRESS-12, POSITION_ID: P2, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PV: 300, PNL: [ 3, -4, 5, -6, 7, -8, 9, -10, 11, -12, 1, 2 ] }
+        - { VECTOR_ID: S3, SCENARIO_SET_ID: HS-STRESS-12, POSITION_ID: P3, TRADE_STATUS: NEW, CURRENCY: USD, DESK: B, TT_BOOK: B1, PV: 200, PNL: [ 5, 5, -15, 5, 5, 5, -1, 5, 5, 5, 5, -2 ] }
+    scenario-set:
+      rows:
+        - { SCENARIO_SET_ID: HS-12, SET_TYPE: HISTORICAL, DESCRIPTION: null, SYNTHETIC: null, SCENARIO_DATES: "2026-01-02,2026-01-05,2026-01-06,2026-01-07,2026-01-08,2026-01-09,2026-01-12,2026-01-13,2026-01-14,2026-01-15,2026-01-16,2026-01-19" }
+        - { SCENARIO_SET_ID: HS-STRESS-12, SET_TYPE: STRESS, DESCRIPTION: "Lehman weeks, September 2008", SYNTHETIC: "TRUE", SCENARIO_DATES: "2008-09-02,2008-09-03,2008-09-04,2008-09-05,2008-09-08,2008-09-09,2008-09-10,2008-09-11,2008-09-12,2008-09-15,2008-09-16,2008-09-17" }
+    fx-scenario:
+      rows:
+        - { FX_SCENARIO_ID: FX-EUR, SCENARIO_SET_ID: HS-12, CURRENCY: EUR, RATE: 0.5, RATES: [ 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 ] }
+    var-limit: absent
+    system-basket: absent
+cases:
+  - id: the-stress-sets-days-name-the-set-and-what-it-says-of-itself
+    source: "by hand after Drishti's VarViews.stressSetNote: the stress set HS-STRESS-12, its twelve days oldest first (from 2008-09-02 to 2008-09-17), its DESCRIPTION as given, SYNTHETIC \"TRUE\" read as true (VarLoader.stressDate compares ignoring case); the same three on every row"
+    request: { outputs: [ scope-scenarios ], params: { scenario-set: "", window: 0, stressed: true }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-scenarios:
+          columns: [ INDEX, DATE, SCENARIO_SET, DESCRIPTION, SYNTHETIC ]
+          rows:
+            - [ 0, "2008-09-02", HS-STRESS-12, "Lehman weeks, September 2008", true ]
+            - [ 1, "2008-09-03", HS-STRESS-12, "Lehman weeks, September 2008", true ]
+            - [ 2, "2008-09-04", HS-STRESS-12, "Lehman weeks, September 2008", true ]
+            - [ 3, "2008-09-05", HS-STRESS-12, "Lehman weeks, September 2008", true ]
+            - [ 4, "2008-09-08", HS-STRESS-12, "Lehman weeks, September 2008", true ]
+            - [ 5, "2008-09-09", HS-STRESS-12, "Lehman weeks, September 2008", true ]
+            - [ 6, "2008-09-10", HS-STRESS-12, "Lehman weeks, September 2008", true ]
+            - [ 7, "2008-09-11", HS-STRESS-12, "Lehman weeks, September 2008", true ]
+            - [ 8, "2008-09-12", HS-STRESS-12, "Lehman weeks, September 2008", true ]
+            - [ 9, "2008-09-15", HS-STRESS-12, "Lehman weeks, September 2008", true ]
+            - [ 10, "2008-09-16", HS-STRESS-12, "Lehman weeks, September 2008", true ]
+            - [ 11, "2008-09-17", HS-STRESS-12, "Lehman weeks, September 2008", true ]
+
+  - id: the-normal-sets-window-names-the-set-whole
+    source: "by hand: window 5 keeps the newest five days of HS-12 (2026-01-13 to 2026-01-19, indices 0 to 4); SCENARIO_SET is the set's own id, not the window's label (HS-12/5); no DESCRIPTION given: null; no SYNTHETIC said: false"
+    request: { outputs: [ scope-scenarios ], params: { scenario-set: "", window: 5, stressed: false }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-scenarios:
+          columns: [ INDEX, DATE, SCENARIO_SET, DESCRIPTION, SYNTHETIC ]
+          rows:
+            - [ 0, "2026-01-13", HS-12, null, false ]
+            - [ 1, "2026-01-14", HS-12, null, false ]
+            - [ 2, "2026-01-15", HS-12, null, false ]
+            - [ 3, "2026-01-16", HS-12, null, false ]
+            - [ 4, "2026-01-19", HS-12, null, false ]
+
+  - id: a-what-if-in-euros-on-a-row-set
+    source: "by hand after Drishti's VarWhatIf on a scope that is not a node: P1 + P3 (rows 0 and 2) in EUR is twice its USD P&L, [-16.0, 16.0, -12.0, -2.0, 10.0, -4.0, 14.0, -2.0, 0.0, 6.0, 4.0, 2.0] (EUR at 0.5 USD, PV 100 and 200 cancel); VaR and ES 16 before (scenario 0). T1 (-30 on scenario 3, in EUR) makes scenario 3 -32: VaR and ES 32 after, T1's incremental 16 in order and alone; the after tail (ranks 1 to 3) is scenarios 3, 0, 2 (-32, -16, -12), smoothed VaR 20, scale 32/20, T1's component -(-30)/3 x 1.6 = 16; its component ES 30 (scenario 3); the stress length (250) covers the 12 days: the stressed VaR is the VaR"
+    request: { outputs: [ what-if ], params: { scenario-set: "", window: 0, currency: EUR, node: "", rows: [ 0, 2 ], trades: [ { LABEL: T1, FACTOR: 1.0, PNL: [ 0, 0, 0, -30, 0, 0, 0, 0, 0, 0, 0, 0 ] } ] }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        what-if:
+          columns: [ ROW, FACTOR, VAR, ES, INCREMENTAL_VAR, INCREMENTAL_ALONE, COMPONENT_VAR, COMPONENT_ES, STRESSED_VAR ]
+          rows:
+            - [ AFTER, null, 32, 32, 16, null, null, null, 32 ]
+            - [ BEFORE, null, 16, 16, null, null, null, null, 16 ]
+            - [ "TRADE:T1", 1, 30, 30, 16, 16, 16, 30, null ]

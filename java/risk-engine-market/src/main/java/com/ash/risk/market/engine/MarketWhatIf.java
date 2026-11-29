@@ -57,13 +57,9 @@ final class MarketWhatIf {
         this.options = options;
     }
 
-    Asked ask(MarketBooks.Built built, Request request) throws EngineException {
-        return ask(built, request, null);
-    }
-
     /**
-     * The same on a row set ({@code rows}: any scope the host resolved, {@code before} its summed P&amp;L in the reporting currency as scope-var sums it), or on
-     * the node when {@code before} is null.
+     * The what-if on a row set ({@code rowsBefore}: any scope the host resolved, its summed P&amp;L in the reporting currency as scope-var
+     * sums it), or on the node when {@code rowsBefore} is null.
      */
     Asked ask(MarketBooks.Built built, Request request, double[] rowsBefore) throws EngineException {
         VarBook b = built.book();

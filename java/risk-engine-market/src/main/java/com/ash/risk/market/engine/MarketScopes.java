@@ -139,7 +139,7 @@ final class MarketScopes {
         return switch (out) {
             case "scope-correlation" -> scopeCorrelation(request, control, o);
             case "scope-path" -> scopePath(request, control, o);
-            case "scope-scenarios" -> scenarios(o.usd);
+            case "scope-scenarios" -> scenarios(o.usd, o.set != null ? o.set : session.day().set(String.valueOf(request.param("scenario-set"))));
             case "scope-contributions" -> scopeContributions(request, control, o);
             case "scope-backtest" -> scopeBacktest(request, control, o);
             case "scope-pmatrix" -> scopeMatrix(request, control, o);
@@ -694,11 +694,17 @@ final class MarketScopes {
         return a == null ? null : a.v();
     }
 
-    /** The window's scenario dates, oldest first: what a scope's PNL index means. */
-    private Table scenarios(MarketBooks.Built usd) {
+    /**
+     * The window's scenario dates, oldest first: what a scope's PNL index means; each row names the set they are of ({@code set}: the stress
+     * set through the stressed lens, else the request's), its description and synthetic flag, as Drishti's lens.stressSet says them.
+     */
+    private Table scenarios(MarketBooks.Built usd, MarketDay.ScenarioSet set) {
+        String id = set != null ? set.id() : usd.book().scenarioSet().replaceFirst("/\\d+$", "");   // a book cut to a window is labelled id/window
+        String about = set == null ? null : set.description();
+        boolean synthetic = set != null && set.synthetic();
         Tables.Builder t = Tables.of(descriptor.schema("scope-scenarios"));
         for (int j = 0; j < usd.scenarios().size(); j++) {
-            t.row((long) j, usd.scenarios().get(j).toString());
+            t.row((long) j, usd.scenarios().get(j).toString(), id, about, synthetic);
         }
         return t.build();
     }

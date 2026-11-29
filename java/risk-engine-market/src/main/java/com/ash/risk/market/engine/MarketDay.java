@@ -68,7 +68,11 @@ final class MarketDay {
     static final Vectors PV_INPUT = new Vectors(SCENARIO_PV, "SCENARIO_PV_ID", "SCENARIO_PV", "BASE_PV");
     static final Vectors PNL_INPUT = new Vectors(PNL_VECTOR, "VECTOR_ID", "PNL", "PV");
 
-    record ScenarioSet(String id, String type, List<LocalDate> dates) {}
+    /**
+     * A scenario set of the date: its id, SET_TYPE, days oldest first, and what it says of itself (DESCRIPTION, null when nothing;
+     * SYNTHETIC, as Drishti's loader reads it: a true flag, or the text true in any case).
+     */
+    record ScenarioSet(String id, String type, List<LocalDate> dates, String description, boolean synthetic) {}
 
     record Fx(String set, String currency, double rate, double[] rates) {}
 
@@ -117,7 +121,9 @@ final class MarketDay {
         InputTable pnl = usable(PNL_VECTOR, inputs, snapshot, missing);
         List<ScenarioSet> sets = new ArrayList<>();
         for (Map<String, Object> r : sorted(plain.get(SCENARIO_SET), "SCENARIO_SET_ID")) {
-            sets.add(new ScenarioSet(text(r, "SCENARIO_SET_ID"), text(r, "SET_TYPE"), dates(r.get("SCENARIO_DATES"))));
+            Object synthetic = r.get("SYNTHETIC");
+            sets.add(new ScenarioSet(text(r, "SCENARIO_SET_ID"), text(r, "SET_TYPE"), dates(r.get("SCENARIO_DATES")), text(r, "DESCRIPTION"),
+                    synthetic instanceof Boolean yes ? yes : "true".equalsIgnoreCase(String.valueOf(synthetic))));
         }
         List<Fx> fx = new ArrayList<>();
         Map<String, double[]> rates = vectorsOf(inputs.table(FX), "FX_SCENARIO_ID", "RATES", missing.containsKey(FX), control);

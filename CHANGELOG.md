@@ -3,6 +3,13 @@
 
 ## 0.1.0 (unreleased)
 
+- `market-risk` (2026-11-29, i9a gaps C4 and C9, engine halves): `scope-scenarios` names the set its days are of on every row
+  (`SCENARIO_SET`, never a window's label; `DESCRIPTION`; `SYNTHETIC`), read from the new optional `scenario-set` columns `DESCRIPTION`
+  and `SYNTHETIC` (a true flag or the text true in any case), so a host says Drishti's `lens.stressSet` (id, days, description,
+  synthetic) from the one ask it already makes for the days. A what-if on a row set (`rows`, any scope that is not a node) is explained
+  and given its workbook part on that row set (before, both read the root node's vector); the answer, its explanations and its workbook
+  share one computation per request. Kit cases `stress-set-by-hand` (the stress set's and a window's days, a what-if in EUR on a row set).
+
 - `ccr` (2026-11-29, i9a integration): today's MtM on a date without trade valuations is each netting set's stored members' MtM (new
   optional input `netting-set-trade`, the TRADES child rows of `risk/netting-set@1`), as Drishti's loader reads it; before, the paths'
   mean at the first grid date stood in, so CE and EEPE differed from in-tree on the 10,000-trade lake (hand case

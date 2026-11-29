@@ -38,9 +38,9 @@ inputs:
     scope-columns: [ LEGAL_ENTITY, DIVISION, DESK, TT_BOOK, LIMIT_LETTER, PORTFOLIO ]
   scenario-set:
     contract: risk/scenario-set@1
-    about: The date's scenario sets; SCENARIO_DATES lists the scenario dates oldest first.
+    about: The date's scenario sets; SCENARIO_DATES lists the scenario dates oldest first. DESCRIPTION (what the set says of itself) and SYNTHETIC (true when the set is made up, as a demo's stress set) are optional and only said back (scope-scenarios).
     key: [ SCENARIO_SET_ID ]
-    columns: [ SCENARIO_SET_ID, SET_TYPE, SCENARIO_DATES ]
+    columns: [ SCENARIO_SET_ID, SET_TYPE, SCENARIO_DATES, DESCRIPTION, SYNTHETIC ]
   fx-scenario:
     contract: risk/fx-scenario@1
     about: USD per unit of each currency today (RATE) and under each scenario (RATES), per scenario set.
@@ -812,7 +812,7 @@ outputs:
       - { name: LAST_DAY, type: date, nullable: true, label: Newest scenario day }
   scope-scenarios:
     title: The scenario dates of a window
-    about: One row per scenario of the set's window, oldest first (INDEX is the position in a scope's 1-day PNL); stressed true, the stress set's.
+    about: "One row per scenario of the set's window, oldest first (INDEX is the position in a scope's 1-day PNL); stressed true, the stress set's. Each row names the set the days are of, as Drishti's lensed answers say it (lens.stressSet): SCENARIO_SET its id (never a window's label), DESCRIPTION what the set says of itself (null when it says nothing) and SYNTHETIC whether it is made up (the input's SYNTHETIC true, or the text true in any case; false otherwise)."
     shape: series
     axis: DATE
     params: [ scenario-set, window, stressed ]
@@ -822,6 +822,9 @@ outputs:
     columns:
       - { name: INDEX, type: integer, nullable: false, label: Scenario }
       - { name: DATE, type: date, nullable: false, label: Scenario date }
+      - { name: SCENARIO_SET, type: string, nullable: false, label: Scenario set }
+      - { name: DESCRIPTION, type: string, nullable: true, label: What the set says of itself }
+      - { name: SYNTHETIC, type: boolean, nullable: false, label: Synthetic set }
   scope-correlation:
     title: Correlation and beta of a row set against another
     about: The Pearson correlation of the rows' summed scenario P&L with the other row set's, and the beta (covariance over the other's variance), over the same scenarios and currency, each seen through the caller's visibility.

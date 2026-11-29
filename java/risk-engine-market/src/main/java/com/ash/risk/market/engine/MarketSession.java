@@ -213,9 +213,7 @@ final class MarketSession implements Session, Explaining {
                 }
                 default -> {
                     MarketWhatIf w = new MarketWhatIf(engine.descriptor(), o);
-                    double[] rows = request.param("rows") instanceof java.util.Collection<?> rc && !rc.isEmpty()   // a row set: any scope
-                            ? new MarketScopes(engine.descriptor(), o, engine.sums(), this).rowsVector(request, c.control) : null;
-                    yield w.table(c.get("what-if", () -> w.ask(b, request, rows)));
+                    yield w.table(whatIf(c, w, b));
                 }
             };
         }
@@ -236,6 +234,18 @@ final class MarketSession implements Session, Explaining {
             case "frtb-contributions" -> s.contributionTable(frtb(c, s), String.valueOf(request.param("attribute")));
             default -> throw new EngineException("ENG-3003", Kind.REFUSED, "market-risk has no output " + out);
         };
+    }
+
+    /**
+     * The request's what-if, once per request: on its row set ({@code rows}: any scope the host resolved, summed as scope-var sums it, in
+     * the reporting currency) or on its node; the answer, its explanations and its workbook part all read this one.
+     */
+    private MarketWhatIf.Asked whatIf(Computed c, MarketWhatIf w, MarketBooks.Built b) throws EngineException {
+        return c.get("what-if", () -> {
+            double[] rows = c.request.param("rows") instanceof java.util.Collection<?> rc && !rc.isEmpty()
+                    ? new MarketScopes(engine.descriptor(), engine.options(), engine.sums(), this).rowsVector(c.request, c.control) : null;
+            return w.ask(b, c.request, rows);
+        });
     }
 
     /** True when a request asks a horizon or the stress set (node-pvar then fits each node's vector through that lens). */
@@ -494,7 +504,7 @@ final class MarketSession implements Session, Explaining {
                 }
                 case "what-if" -> {
                     MarketWhatIf w = new MarketWhatIf(engine.descriptor(), o);
-                    yield w.explain(w.ask(b, request), b, cell);
+                    yield w.explain(whatIf(c, w, b), b, cell);
                 }
                 default -> historical.explain(b, day, cell);
             };
@@ -549,7 +559,7 @@ final class MarketSession implements Session, Explaining {
                 }
                 case "what-if" -> {
                     MarketWhatIf w = new MarketWhatIf(engine.descriptor(), o);
-                    parts.add(w.part(w.ask(c.book(), request), c.book()));
+                    parts.add(w.part(whatIf(c, w, c.book()), c.book()));
                 }
                 case "backtest", "backtest-days" -> {
                     if (name.equals("backtest") || !request.outputs().contains("backtest")) {
