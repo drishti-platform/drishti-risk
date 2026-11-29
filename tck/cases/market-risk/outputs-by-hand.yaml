@@ -208,12 +208,3 @@ cases:
           rows:
             - [ "MGMT~A", MGMT, FY2026, "2025-11-01", "2026-10-31", 4, 7, 5.5, 7, "2026-01-12", 5, "2026-01-07", 5.5, 8, 48 ]
       missing: [ { input: desk-pnl, outputs: [ backtest ] } ]
-
-  - id: a-what-if-in-another-currency-is-refused
-    source: "the what-if's vectors are USD (RSK-3121)"
-    request:
-      outputs: [ what-if ]
-      params: { scenario-set: "", window: 0, currency: EUR, node: "", trades: [ { LABEL: T1, FACTOR: 1.0, PNL: [ 0, 0, 0, -10 ] } ] }
-      visibility: { scenario-pv: all, pnl-vector: all }
-      seed: 0
-    expect: { refused: RSK-3121 }

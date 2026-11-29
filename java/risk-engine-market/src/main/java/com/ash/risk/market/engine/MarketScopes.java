@@ -29,6 +29,9 @@ import com.ash.risk.market.calc.Backtest;
 import com.ash.risk.market.calc.Columns;
 import com.ash.risk.market.calc.VarBook;
 import com.ash.risk.market.calc.VarCalc;
+import com.ash.risk.market.calc.VarLens;
+import com.ash.risk.market.calc.VarMath;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -50,12 +53,22 @@ import java.util.Set;
  *       the caller's visibility; a set that is a node whole ({@code node}) takes the node's stored aggregate, anything else the planner's
  *       sum, on the book converted to the reporting currency first: exactly how Drishti's in-tree route sums a scope, so the bits are its bits.</li>
  * </ul>
+ *
+ * <p><b>The lens</b> (i9a, V1/V2): {@code stressed}, {@code horizon}, {@code ten-day-method}, {@code lens-confidence} and
+ * {@code lens-es-confidence} read every measure output through Drishti's {@link VarLens}, as its in-tree route reads a scope: the rows summed
+ * on the lens's scenario set (the stress set's book when stressed: each row its trade's row there), then the lens applied to that 1-day
+ * vector ({@code VarLens.apply}, {@code VarLens.measures}); a part's vector through the same lens, measured at the lens's confidences.
+ * A request without a lens takes the paths it took before, to the bit.
  */
 final class MarketScopes {
 
     static final Set<String> OUTPUTS = Set.of("scope-index", "scope-positions", "scope-position-values", "scope-nodes", "scope-words",
             "scope-limits", "scope-var", "scope-correlation", "scope-path", "scope-scenarios",
-            "scope-contributions", "scope-backtest", "scope-pmatrix", "scope-pcomponents");
+            "scope-contributions", "scope-backtest", "scope-pmatrix", "scope-pcomponents", "scope-pvar");
+
+    /** The outputs a lens reads (the stress set's book when stressed). */
+    static final Set<String> LENSED = Set.of("scope-var", "scope-path", "scope-backtest", "scope-contributions", "scope-pcomponents",
+            "scope-pmatrix", "scope-pvar", "scope-scenarios");
 
     private final Descriptor descriptor;
     private final MarketOptions options;
@@ -91,30 +104,112 @@ final class MarketScopes {
             return null;
         }
         VarBook b = usd.book();
+        if (out.equals("scope-index") || out.equals("scope-positions") || out.equals("scope-position-values") || out.equals("scope-nodes")) {
+            return switch (out) {
+                case "scope-index" -> index(b);
+                case "scope-positions" -> positions(b);
+                case "scope-position-values" -> positionValues(inCurrency(request, control, usd, null).book());   // a rule's numbers in the reporting currency
+                default -> nodes(b);
+            };
+        }
+        Over o = over(request, control, usd, !out.equals("scope-correlation"));
+        if (o == null) {
+            return null;                                                // the stress set has no book in USD (no FX): named as missing
+        }
         return switch (out) {
-            case "scope-index" -> index(b);
-            case "scope-positions" -> positions(b);
-            case "scope-position-values" -> positionValues(inCurrency(request, control, usd).book());   // a rule's numbers in the reporting currency
-            case "scope-nodes" -> nodes(b);
-            case "scope-correlation" -> scopeCorrelation(request, control, usd);
-            case "scope-path" -> scopePath(request, control, usd);
-            case "scope-scenarios" -> scenarios(usd);
-            case "scope-contributions" -> scopeContributions(request, control, usd);
-            case "scope-backtest" -> scopeBacktest(request, control, usd);
-            case "scope-pmatrix" -> scopeMatrix(request, control, usd);
-            case "scope-pcomponents" -> scopeComponents(request, control, usd);
-            default -> scopeVar(request, control, usd);
+            case "scope-correlation" -> scopeCorrelation(request, control, o);
+            case "scope-path" -> scopePath(request, control, o);
+            case "scope-scenarios" -> scenarios(o.usd);
+            case "scope-contributions" -> scopeContributions(request, control, o);
+            case "scope-backtest" -> scopeBacktest(request, control, o);
+            case "scope-pmatrix" -> scopeMatrix(request, control, o);
+            case "scope-pcomponents" -> scopeComponents(request, control, o);
+            case "scope-pvar" -> scopePvar(request, control, o);
+            default -> scopeVar(request, control, o);
         };
     }
 
-    /** The book of every row in the request's reporting currency (the same trades, positions and order as the USD book's). */
-    private MarketBooks.Built inCurrency(Request request, Control control, MarketBooks.Built usd) throws EngineException {
+    /**
+     * Where a request's rows are summed and how they are read: the normal set's book of every row ({@code index}: what the rows name), the
+     * lens's set's ({@code usd}: the stress set's when stressed, else the index itself), its set ({@code set}, null: the request's) and the
+     * lens (null: no lens asked, the 1-day figures at the configured confidences).
+     */
+    private final class Over {
+        final MarketBooks.Built index;
+        final MarketBooks.Built usd;
+        final MarketDay.ScenarioSet set;
+        final VarLens lens;
+        private java.util.Map<String, Integer> rowsThere;
+
+        Over(MarketBooks.Built index, MarketBooks.Built usd, MarketDay.ScenarioSet set, VarLens lens) {
+            this.index = index;
+            this.usd = usd;
+            this.set = set;
+            this.lens = lens;
+        }
+
+        /** The index's rows as rows of the lens's book: themselves, or (the stress set) each trade's row there, a trade it lacks left out. */
+        OrdinalSet there(OrdinalSet rows) {
+            if (usd == index) {
+                return rows;
+            }
+            if (rowsThere == null) {
+                VarBook t = usd.book();
+                rowsThere = new HashMap<>(Math.max(16, t.tradeCount() * 4 / 3 + 1));
+                for (int o = 0; o < t.tradeCount(); o++) {
+                    rowsThere.put(t.tradeId(o), o);
+                }
+            }
+            VarBook ib = index.book();
+            OrdinalSet.Builder out = new OrdinalSet.Builder();
+            rows.forEach(o -> {
+                Integer at = rowsThere.get(ib.tradeId(o));
+                if (at != null) {
+                    out.add(at);
+                }
+            });
+            return out.build();
+        }
+
+        /** The configured calculator (a lens measures at its own confidences from it). */
+        VarCalc base() {
+            return options.calc();
+        }
+
+        /** The calculator the lens measures with (the configured one without a lens). */
+        VarCalc calc() {
+            return lens == null ? options.calc() : lens.calc(options.calc());
+        }
+
+        /** A vector through the lens (itself without one). */
+        double[] apply(double[] oneDay) {
+            return lens == null ? oneDay : lens.apply(oneDay);
+        }
+    }
+
+    /** The request's {@link Over}; {@code lensed} false: the normal set, no lens (an output that takes none). Null: no book in USD. */
+    private Over over(Request request, Control control, MarketBooks.Built usd, boolean lensed) throws EngineException {
+        VarLens lens = lensed && MarketSession.lensed(request) ? new MarketHorizon(descriptor, options).lens(request) : null;
+        if (lens == null || !lens.stressed()) {
+            return new Over(usd, usd, null, lens);
+        }
+        MarketDay.ScenarioSet stress = session.day().stressSet(options.stressedPrefix());
+        if (stress == null) {
+            throw new EngineException("ENG-3005", Kind.REFUSED, "the date has no stress scenario set (SET_TYPE STRESS)");
+        }
+        MarketBooks.Built s = session.allBook(request, control, "USD", stress);
+        return s == null ? null : new Over(usd, s, stress, lens);
+    }
+
+    /** The book of every row in the request's reporting currency (the same trades, positions and order as the USD book's), on {@code set}. */
+    private MarketBooks.Built inCurrency(Request request, Control control, MarketBooks.Built usd, MarketDay.ScenarioSet set) throws EngineException {
         Object c = request.param("currency");
         String currency = c == null ? "" : String.valueOf(c);
         if (currency.isBlank() || "USD".equalsIgnoreCase(currency)) {
             return usd;
         }
-        MarketBooks.Built b = session.allBook(request, control, currency.toUpperCase(java.util.Locale.ROOT));
+        MarketBooks.Built b = set == null ? session.allBook(request, control, currency.toUpperCase(java.util.Locale.ROOT))
+                : session.allBook(request, control, currency.toUpperCase(java.util.Locale.ROOT), set);
         if (b == null) {
             throw new EngineException("ENG-3005", Kind.REFUSED, "the date's scenario set has no FX for " + currency);
         }
@@ -183,36 +278,40 @@ final class MarketScopes {
 
     /**
      * The rows' VaR and ES. {@code rows}: ordinals of {@code scope-index}; the caller's visibility selects from them. {@code node}: the node
-     * the rows are (its stored aggregate and per-currency totals are taken when the visible rows are its members whole).
+     * the rows are (its stored aggregate and per-currency totals are taken when the visible rows are its members whole). Through a lens:
+     * the lens's vector and measures of that sum.
      */
-    private Table scopeVar(Request request, Control control, MarketBooks.Built usd) throws EngineException {
-        Summed a = summed(request, control, usd, request.param("rows"), request.param("node"));
+    private Table scopeVar(Request request, Control control, Over o) throws EngineException {
+        Summed a = summed(request, control, o, request.param("rows"), request.param("node"));
         if (a == null) {
             return null;                                                // the reporting currency has no FX on the set: named as missing
         }
-        VarCalc.Measures ms = a.measures(options.calc());
+        Lensed l = a.through(o);
+        VarCalc.Measures ms = l.ms();
         Tables.Builder t = Tables.of(descriptor.schema("scope-var"));
-        t.row((long) a.members(), (long) a.hidden(), ms.var(), ms.es(), ms.varScenario() < 0 ? null : (long) ms.varScenario(), a.v().clone());
+        t.row((long) a.members(), (long) a.hidden(), ms.var(), ms.es(), ms.varScenario() < 0 ? null : (long) ms.varScenario(), l.v().clone());
         return t.build();
     }
 
     /**
      * The rows' P&amp;L path (EN-70: a path is the aggregate's vector, ranked): the summed scenario P&amp;L, the scenarios worst first in the
      * measures' own order (the order the VaR and ES are read from, so a ranked table and the VaR agree), the VaR rank and ES count, and a
-     * histogram of {@code bins} equal bins. The VaR and ES are {@link #scopeVar}'s to the bit (the same sum and measures).
+     * histogram of {@code bins} equal bins. The VaR and ES are {@link #scopeVar}'s to the bit (the same sum and measures), through a lens
+     * too; the 10-day sums name each window's first and last scenario (Drishti's {@code windowFrom} and the date a window is labelled with).
      */
-    private Table scopePath(Request request, Control control, MarketBooks.Built usd) throws EngineException {
-        Summed a = summed(request, control, usd, request.param("rows"), request.param("node"));
+    private Table scopePath(Request request, Control control, Over o) throws EngineException {
+        Summed a = summed(request, control, o, request.param("rows"), request.param("node"));
         if (a == null) {
             return null;
         }
-        VarCalc.Measures ms = a.measures(options.calc());
+        Lensed l = a.through(o);
+        VarCalc.Measures ms = l.ms();
         Object bp = request.param("bins");
         int bins = bp instanceof Number n ? n.intValue() : 40;
         if (bins < 1 || bins > 10_000) {
             throw new EngineException("ENG-3001", Kind.REFUSED, "bins is 1 to 10000, not " + bins);
         }
-        VarCalc.Histogram h = VarCalc.histogram(a.v(), bins);
+        VarCalc.Histogram h = VarCalc.histogram(l.v(), bins);
         double[] order = new double[ms.order().length];
         for (int i = 0; i < order.length; i++) {
             order[i] = ms.order()[i];
@@ -221,19 +320,31 @@ final class MarketScopes {
         for (int i = 0; i < counts.length; i++) {
             counts[i] = h.counts()[i];
         }
+        double[] from = null;
+        double[] to = null;
+        if (o.lens != null && o.lens.method() == VarLens.Method.SUM) {
+            from = new double[l.v().length];
+            to = new double[l.v().length];
+            for (int i = 0; i < from.length; i++) {
+                from[i] = i;
+                to[i] = i + VarLens.TEN - 1;
+            }
+        }
         Tables.Builder t = Tables.of(descriptor.schema("scope-path"));
         t.row((long) a.members(), (long) a.hidden(), ms.var(), ms.es(), ms.varScenario() < 0 ? null : (long) ms.varScenario(), (long) ms.k(),
-                (long) ms.esCount(), a.v().clone(), order, h.edges().clone(), counts);
+                (long) ms.esCount(), l.v().clone(), order, h.edges().clone(), counts, from, to);
         return t.build();
     }
 
     /**
      * The replayed history of a row set (Drishti's history of a scope without official records): the newest {@code days} scenario P&amp;Ls
      * of the set, summed as {@link #scopeVar} sums it, against the set's own VaR of the date, tested by {@link Backtest} (each day against
-     * the VaR before it); in-sample, never a regulatory backtest.
+     * the VaR before it); in-sample, never a regulatory backtest. Through the 10-day horizon or the stress set, Drishti's in-tree replay:
+     * the newest entries of the lens's vector against the lens's figures, nothing tested (backtesting is 1-day on the normal set); another
+     * confidence on the 1-day normal set leaves the answer as it is (the Basel light is defined at the configured confidence).
      */
-    private Table scopeBacktest(Request request, Control control, MarketBooks.Built usd) throws EngineException {
-        Summed a = summed(request, control, usd, request.param("rows"), request.param("node"));
+    private Table scopeBacktest(Request request, Control control, Over o) throws EngineException {
+        Summed a = summed(request, control, o, request.param("rows"), request.param("node"));
         if (a == null) {
             return null;
         }
@@ -241,6 +352,15 @@ final class MarketScopes {
         int days = dp instanceof Number d ? d.intValue() : 250;
         if (days < 2) {
             throw new EngineException("ENG-3001", Kind.REFUSED, "days is 2 or more, not " + days);
+        }
+        Tables.Builder t = Tables.of(descriptor.schema("scope-backtest"));
+        if (o.lens != null && (o.lens.stressed() || o.lens.tenDay())) {
+            Lensed l = a.through(o);
+            double[] v = l.v();
+            int n = Math.min(days, v.length);
+            t.row((long) a.members(), (long) (v.length - n), l.ms().var(), l.ms().es(), 0L, null, null, null, null, null, null,
+                    java.util.Arrays.copyOfRange(v, v.length - n, v.length), new double[n]);
+            return t.build();
         }
         double[] v = a.v();
         VarCalc.Measures ms = options.calc().measures(v);
@@ -253,7 +373,6 @@ final class MarketScopes {
         for (int i = 0; i < n; i++) {
             flags[i] = bt.exceptionFlags()[i] ? 1 : 0;
         }
-        Tables.Builder t = Tables.of(descriptor.schema("scope-backtest"));
         t.row((long) a.members(), (long) (v.length - n), ms.var(), ms.es(), (long) bt.days(), (long) bt.exceptions(), bt.light(), bt.kupiecLr(),
                 bt.kupiecPValue(), bt.christoffersenLr(), bt.christoffersenPValue(), pnl, flags);
         return t.build();
@@ -261,30 +380,19 @@ final class MarketScopes {
 
     /**
      * The parts' parametric covariance and correlation matrix ({@code parts}: row sets ended by -1, in the host's order; {@code part-nodes}:
-     * a part's node, for its stored aggregate when whole): each part summed as {@link #scopeVar} sums a row set, the matrix by
-     * {@code ParametricVar.matrix} (one {@code dgemm} through the bound linear algebra, named in {@code ENGINE}). One row per pair.
+     * a part's node, for its stored aggregate when whole): each part summed as {@link #scopeVar} sums a row set (through the lens), the
+     * matrix by {@code ParametricVar.matrix} (one {@code dgemm} through the bound linear algebra, named in {@code ENGINE}). One row per pair.
      */
-    private Table scopeMatrix(Request request, Control control, MarketBooks.Built usd) throws EngineException {
-        if (!(request.param("parts") instanceof Collection<?> all)) {
+    private Table scopeMatrix(Request request, Control control, Over o) throws EngineException {
+        if (!(request.param("parts") instanceof Collection<?>)) {
             throw new EngineException("ENG-3001", Kind.REFUSED, "scope-pmatrix needs parts: row sets of scope-index, each ended by -1");
         }
-        Object pn = request.param("part-nodes");
-        String[] nodes = pn == null || String.valueOf(pn).isEmpty() ? new String[0] : String.valueOf(pn).split(",", -1);
-        List<double[]> vectors = new ArrayList<>();
-        List<Object> one = new ArrayList<>();
-        for (Object x : all) {
-            if (((Number) x).intValue() >= 0) {
-                one.add(x);
-                continue;
-            }
-            int i = vectors.size();
-            Summed s = part(request, control, usd, one, i < nodes.length ? nodes[i] : null);
-            if (s == null) {
-                return null;
-            }
-            vectors.add(s.v());
-            one = new ArrayList<>();
+        List<Summed> ps = hostParts(request, control, o);
+        if (ps == null) {
+            return null;
         }
+        List<double[]> vectors = new ArrayList<>();
+        ps.forEach(s -> vectors.add(o.apply(s.v())));
         com.ash.risk.kernel.linalg.LinearAlgebra la = sums.gemm().la();   // the engine's bound linear algebra (OpenBLAS where bound, else Java)
         double[][][] cm = com.ash.risk.market.calc.ParametricVar.matrix(vectors, options.parametric(), la);
         Tables.Builder t = Tables.of(descriptor.schema("scope-pmatrix"));
@@ -296,96 +404,271 @@ final class MarketScopes {
         return t.build();
     }
 
-    /**
-     * Each part's figures in the rows' set ({@code parts}: row sets ended by -1; {@code part-nodes}: a part's node, for its stored aggregate
-     * when whole): every part summed as {@link #scopeVar} sums a row set, measured by the calculator's {@code contributions} against the
-     * set's own measures (the same sum and measures as scope-var: its VaR and ES to the bit).
-     */
-    private Table scopeContributions(Request request, Control control, MarketBooks.Built usd) throws EngineException {
-        Summed a = summed(request, control, usd, request.param("rows"), request.param("node"));
-        if (a == null) {
-            return null;
-        }
+    /** The parts the host named ({@code parts}: row sets of the index ended by -1; {@code part-nodes}: a part's node), each summed; null: no FX. */
+    private List<Summed> hostParts(Request request, Control control, Over o) throws EngineException {
         if (!(request.param("parts") instanceof Collection<?> all)) {
-            throw new EngineException("ENG-3001", Kind.REFUSED, "scope-contributions needs parts: row sets of scope-index, each ended by -1");
+            return null;
         }
         Object pn = request.param("part-nodes");
         String[] nodes = pn == null || String.valueOf(pn).isEmpty() ? new String[0] : String.valueOf(pn).split(",", -1);
-        List<VarCalc.Part> parts = new ArrayList<>();
-        List<Integer> members = new ArrayList<>();
-        List<VarCalc.Measures> known = new ArrayList<>();
+        List<Summed> out = new ArrayList<>();
         List<Object> one = new ArrayList<>();
         for (Object x : all) {
             if (((Number) x).intValue() >= 0) {
                 one.add(x);
                 continue;
             }
-            int i = parts.size();
-            Summed s = part(request, control, usd, one, i < nodes.length ? nodes[i] : null);
+            int i = out.size();
+            Summed s = part(request, control, o, one, i < nodes.length ? nodes[i] : null);
             if (s == null) {
                 return null;
             }
-            parts.add(new VarCalc.Part(Integer.toString(i), null, null, s.v(), Double.NaN));
-            known.add(s.own());
-            members.add(s.members());
+            out.add(s);
             one = new ArrayList<>();
         }
-        VarCalc.Measures ms = a.measures(options.calc());
-        List<VarCalc.Contribution> cs = options.calc().contributions(a.v(), ms, parts, known::get);
+        return out;
+    }
+
+    /**
+     * Each part's figures in the rows' set ({@code parts}: row sets ended by -1; {@code part-nodes}: a part's node, for its stored aggregate
+     * when whole; or {@code part-by position}: the set's positions, the engine's own, {@code top} the largest of them and a REST row): every
+     * part summed as {@link #scopeVar} sums a row set, measured by the calculator's {@code contributions} against the set's own measures
+     * (the same sum and measures as scope-var: its VaR and ES to the bit). Through a lens, Drishti's in-tree contributions: each part's
+     * vector through the lens, the calculator at the lens's confidences, against the set's lens vector and measures. {@code scenario-day}:
+     * each part's P&amp;L on that scenario of the lens's vector.
+     */
+    private Table scopeContributions(Request request, Control control, Over o) throws EngineException {
+        Summed a = summed(request, control, o, request.param("rows"), request.param("node"));
+        if (a == null) {
+            return null;
+        }
+        boolean byPosition = "position".equals(String.valueOf(request.param("part-by")));
+        if (!byPosition && !(request.param("parts") instanceof Collection<?>)) {
+            throw new EngineException("ENG-3001", Kind.REFUSED, "scope-contributions needs parts: row sets of scope-index, each ended by -1 "
+                    + "(or part-by position)");
+        }
+        List<Summed> ps;
+        List<Integer> positions = null;
+        if (byPosition) {
+            positions = new ArrayList<>();
+            ps = positionParts(request, control, o, a.set(), positions);
+        } else {
+            ps = hostParts(request, control, o);
+        }
+        if (ps == null) {
+            return null;
+        }
+        Lensed l = a.through(o);
+        VarCalc calc = o.calc();
+        List<VarCalc.Part> parts = new ArrayList<>(ps.size());
+        List<double[]> vectors = new ArrayList<>(ps.size());
+        for (int i = 0; i < ps.size(); i++) {
+            double[] v = o.apply(ps.get(i).v());
+            vectors.add(v);
+            parts.add(new VarCalc.Part(Integer.toString(i), null, null, v, Double.NaN));
+        }
+        List<VarCalc.Contribution> cs = calc.contributions(l.v(), l.ms(), parts, i -> o.lens == null ? ps.get(i).own() : null);
+        int scen = scenario(request, o, l.v().length);
+        int top = request.param("top") instanceof Number n ? n.intValue() : 0;
+        boolean[] shown = new boolean[ps.size()];
+        java.util.Arrays.fill(shown, true);
+        boolean cut = byPosition && top > 0 && ps.size() > top;
+        if (cut) {
+            shown = largest(request, control, o, a.set(), positions, top);
+        }
         Tables.Builder t = Tables.of(descriptor.schema("scope-contributions"));
         for (int i = 0; i < cs.size(); i++) {
+            if (!shown[i]) {
+                continue;
+            }
             VarCalc.Contribution c = cs.get(i);
-            t.row((long) i, (long) members.get(i), c.standaloneVar(), c.standaloneEs(), c.componentVar(), c.componentEs(), c.pct(),
-                    c.incrementalVar());
+            t.row((long) i, (long) ps.get(i).members(), c.standaloneVar(), c.standaloneEs(), c.componentVar(), c.componentEs(), c.pct(),
+                    c.incrementalVar(), positions == null ? null : (long) positions.get(i), scen < 0 ? null : vectors.get(i)[scen], null, null, null);
+        }
+        if (cut) {                                                      // the others as one part, and the totals over every position
+            double[] rest = new double[l.v().length];
+            int members = 0;
+            int count = 0;
+            double sumAlone = 0;
+            for (int i = 0; i < cs.size(); i++) {
+                sumAlone += cs.get(i).standaloneVar();
+                if (!shown[i]) {
+                    VarMath.addInto(rest, vectors.get(i));
+                    members += ps.get(i).members();
+                    count++;
+                }
+            }
+            VarCalc.Contribution c = calc.contributions(l.v(), l.ms(), List.of(new VarCalc.Part("REST", null, null, rest, Double.NaN))).get(0);
+            t.row(-1L, (long) members, c.standaloneVar(), c.standaloneEs(), c.componentVar(), c.componentEs(), c.pct(), c.incrementalVar(), null,
+                    scen < 0 ? null : rest[scen], (long) count, sumAlone, VarMath.component(l.v(), l.ms().tail(), l.ms().scale()));
         }
         return t.build();
+    }
+
+    /**
+     * The scenario {@code scenario-day} names in the lens's vector of {@code width} entries: an index, or a date (a 10-day window: its last
+     * day, as Drishti labels a window); -1 when none is asked.
+     */
+    private static int scenario(Request request, Over o, int width) throws EngineException {
+        Object p = request.param("scenario-day");
+        String s = p == null ? "" : String.valueOf(p).strip();
+        if (s.isEmpty()) {
+            return -1;
+        }
+        if (s.chars().allMatch(Character::isDigit)) {
+            int i = Integer.parseInt(s);
+            if (i >= width) {
+                throw new EngineException("ENG-3001", Kind.REFUSED, "scenario-day " + s + " is not a scenario of the window (0 to " + (width - 1) + ")");
+            }
+            return i;
+        }
+        List<LocalDate> all = o.usd.scenarios();
+        List<LocalDate> dates = o.lens == null ? all : o.lens.dates(all);
+        int i;
+        try {
+            i = dates.indexOf(LocalDate.parse(s));
+        } catch (java.time.format.DateTimeParseException e) {
+            i = -1;
+        }
+        if (i < 0) {
+            throw new EngineException("ENG-3001", Kind.REFUSED, s + " is not a scenario date of " + o.usd.book().scenarioSet()
+                    + (o.lens != null && o.lens.method() == VarLens.Method.SUM ? " that ends a 10-day window" : ""));
+        }
+        return i;
+    }
+
+    /**
+     * The positions of a set of the lens's book (its rows there), in the book's order (the first row of each), each its rows in the set
+     * summed as a part ({@link #part}): a position the set holds whole is its own row. {@code positions} receives each part's position.
+     */
+    private List<Summed> positionParts(Request request, Control control, Over o, OrdinalSet set, List<Integer> positions) throws EngineException {
+        VarBook b = o.usd.book();
+        java.util.BitSet seen = new java.util.BitSet();
+        List<Integer> order = new ArrayList<>();
+        set.forEach(r -> {
+            int pi = b.positionOf(r);
+            if (pi >= 0 && !seen.get(pi)) {
+                seen.set(pi);
+                order.add(pi);
+            }
+        });
+        List<Summed> out = new ArrayList<>(order.size());
+        for (int pi : order) {
+            control.check();
+            OrdinalSet.Builder m = new OrdinalSet.Builder();
+            b.forEachPositionMemberIn(pi, set, m::add);
+            Summed s = summedThere(request, control, o, m.build(), null, true, 0);
+            if (s == null) {
+                return null;
+            }
+            out.add(s);
+            positions.add(pi);
+        }
+        return out;
+    }
+
+    /**
+     * Which of the positions are rows when they are more than {@code top}: the largest by gross size as Drishti's max-parts cut ranks them
+     * ({@code VarViews.Sizer} and {@code largest}: the position's MARKET_VALUE when the set holds it whole, else its rows' absolute PV, else
+     * their absolute QUANTITY; ties the first), on the book in the reporting currency.
+     */
+    private boolean[] largest(Request request, Control control, Over o, OrdinalSet set, List<Integer> positions, int top) throws EngineException {
+        VarBook b = inCurrency(request, control, o.usd, o.set).book();
+        double[] mv = b.positions() == null ? null : b.positions().numberColumn("MARKET_VALUE");
+        double[] pv = b.trades() == null ? null : b.trades().numberColumn("PV");
+        double[] qty = b.trades() == null ? null : b.trades().numberColumn("QUANTITY");
+        int n = positions.size();
+        double[] size = new double[n];
+        for (int i = 0; i < n; i++) {
+            int pi = positions.get(i);
+            double m = mv == null ? Double.NaN : mv[pi];
+            if (!Double.isNaN(m) && b.positionWithin(pi, set)) {
+                size[i] = Math.abs(m);
+                continue;
+            }
+            double[] s = {0};
+            b.forEachPositionMemberIn(pi, set, r -> {
+                double p = pv == null ? Double.NaN : pv[r];
+                double q = qty == null ? Double.NaN : qty[r];
+                s[0] += Double.isNaN(p) ? Math.abs(Double.isNaN(q) ? 0 : q) : Math.abs(p);
+            });
+            size[i] = s[0];
+        }
+        Integer[] idx = new Integer[n];
+        for (int i = 0; i < n; i++) {
+            idx[i] = i;
+        }
+        java.util.Arrays.sort(idx, (x, y) -> {
+            int k = Double.compare(size[y], size[x]);
+            return k != 0 ? k : Integer.compare(x, y);
+        });
+        boolean[] keep = new boolean[n];
+        for (int i = 0; i < top; i++) {
+            keep[idx[i]] = true;
+        }
+        return keep;
     }
 
     /**
      * Each part's parametric component in the rows' set ({@code parts}: row sets ended by -1; {@code part-nodes}: a part's node, for its
      * stored aggregate when whole): every part summed as {@link #scopeVar} sums a row set, measured by {@code ParametricVar.component}
      * against the set's own normal fit (as node-pvar-components measures a node's children; Drishti's parametric columns of a scope's
-     * positions). Within relative 1e-12, as node-pvar.
+     * positions). Within relative 1e-12, as node-pvar. Through a lens: the set's fit is {@link #scopePvar}'s and each part's vector is read
+     * through the lens (Drishti's in-tree parametric columns of a lensed scope).
      */
-    private Table scopeComponents(Request request, Control control, MarketBooks.Built usd) throws EngineException {
-        Summed a = summed(request, control, usd, request.param("rows"), request.param("node"));
+    private Table scopeComponents(Request request, Control control, Over o) throws EngineException {
+        Summed a = summed(request, control, o, request.param("rows"), request.param("node"));
         if (a == null) {
             return null;
         }
-        if (!(request.param("parts") instanceof Collection<?> all)) {
+        if (!(request.param("parts") instanceof Collection<?>)) {
             throw new EngineException("ENG-3001", Kind.REFUSED, "scope-pcomponents needs parts: row sets of scope-index, each ended by -1");
         }
-        Object pn = request.param("part-nodes");
-        String[] nodes = pn == null || String.valueOf(pn).isEmpty() ? new String[0] : String.valueOf(pn).split(",", -1);
-        com.ash.risk.market.calc.ParametricVar.Figures f = com.ash.risk.market.calc.ParametricVar.of(a.v(), options.calc().confidence(),
-                options.calc().esConfidence(), options.parametric());
+        Lensed l = a.through(o);
+        com.ash.risk.market.calc.ParametricVar.Figures f = o.lens == null ? com.ash.risk.market.calc.ParametricVar.of(a.v(),
+                options.calc().confidence(), options.calc().esConfidence(), options.parametric()) : MarketParametric.figures(l.v(), a.v(), o.lens, options);
+        List<Summed> ps = hostParts(request, control, o);
+        if (ps == null) {
+            return null;
+        }
         Tables.Builder t = Tables.of(descriptor.schema("scope-pcomponents"));
-        List<Object> one = new ArrayList<>();
-        int i = 0;
-        for (Object x : all) {
-            if (((Number) x).intValue() >= 0) {
-                one.add(x);
-                continue;
-            }
-            Summed s = part(request, control, usd, one, i < nodes.length ? nodes[i] : null);
-            if (s == null) {
-                return null;
-            }
-            com.ash.risk.market.calc.ParametricVar.Component k = com.ash.risk.market.calc.ParametricVar.component(s.v(), a.v(), f);
+        for (int i = 0; i < ps.size(); i++) {
+            com.ash.risk.market.calc.ParametricVar.Component k = com.ash.risk.market.calc.ParametricVar.component(o.apply(ps.get(i).v()), l.v(), f);
             t.row((long) i, k.rho(), k.componentVar(), k.componentEs(), k.standaloneVar(), k.incrementalVar(), k.sigma(), k.mu(), k.cov());
-            i++;
-            one = new ArrayList<>();
         }
         return t.build();
     }
 
-    /** A row set's summed USD scenario P&amp;L as scope-var sums it (the what-if's before on any scope the host resolved). */
-    double[] usdRows(Request request, Control control) throws EngineException {
+    /**
+     * The normal fit of a row set (i9a, V8), as node-pvar fits a node: summed as {@link #scopeVar} sums it, the figures of
+     * {@code ParametricVar.of} at the configured confidences, or through a lens {@link MarketParametric#figures} (the lens's vector, or the
+     * 1-day fit scaled under square-root-of-time); HVAR and K the historical figures of the same vector, the lens's through a lens.
+     */
+    private Table scopePvar(Request request, Control control, Over o) throws EngineException {
+        Summed a = summed(request, control, o, request.param("rows"), request.param("node"));
+        if (a == null) {
+            return null;
+        }
+        Lensed l = a.through(o);
+        com.ash.risk.market.calc.ParametricVar.Figures f = o.lens == null ? com.ash.risk.market.calc.ParametricVar.of(a.v(),
+                options.calc().confidence(), options.calc().esConfidence(), options.parametric()) : MarketParametric.figures(l.v(), a.v(), o.lens, options);
+        VarCalc.Measures h = l.ms();
+        VarBook b = o.usd.book();
+        String set = b.scenarioSet().replaceFirst("/\\d+$", "");         // the set's id: a book cut to a window is labelled id/window
+        String last = b.scenarioDates().isEmpty() ? null : b.scenarioDates().get(b.scenarioDates().size() - 1).toString();
+        Tables.Builder t = Tables.of(descriptor.schema("scope-pvar"));
+        t.row((long) a.members(), (long) a.hidden(), (long) l.v().length, f.fit().mu(), f.fit().sigma(), f.z(), f.var(), f.es(), h.var(),
+                (long) f.beyond(), f.expectedBeyond(), f.fit().skew(), f.fit().excessKurtosis(), f.zEs(), f.esFactor(), (long) h.k(), set, last);
+        return t.build();
+    }
+
+    /** A row set's summed P&amp;L in the reporting currency as scope-var sums it, on the normal set (the what-if's before on any scope the host resolved). */
+    double[] rowsVector(Request request, Control control) throws EngineException {
         MarketBooks.Built usd = session.allBook(request, control, "USD");
         if (usd == null) {
             throw new EngineException("ENG-3005", Kind.REFUSED, "the date's scenario set has no book in USD");
         }
-        Summed a = summed(request, control, usd, request.param("rows"), request.param("node"));
+        Summed a = summed(request, control, new Over(usd, usd, null, null), request.param("rows"), request.param("node"));
         return a == null ? null : a.v();
     }
 
@@ -403,9 +686,9 @@ final class MarketScopes {
      * ({@code against}: a desk against the firm, a position against an index's rows), over the same scenarios, in the same currency.
      * Pearson correlation; beta the covariance over the other's variance; each sum in scenario order, so the bits are fixed by the inputs.
      */
-    private Table scopeCorrelation(Request request, Control control, MarketBooks.Built usd) throws EngineException {
-        Summed a = summed(request, control, usd, request.param("rows"), request.param("node"));
-        Summed b = summed(request, control, usd, request.param("against"), null);
+    private Table scopeCorrelation(Request request, Control control, Over o) throws EngineException {
+        Summed a = summed(request, control, o, request.param("rows"), request.param("node"));
+        Summed b = summed(request, control, o, request.param("against"), null);
         if (a == null || b == null) {
             return null;
         }
@@ -437,35 +720,54 @@ final class MarketScopes {
         return t.build();
     }
 
+    /** A sum through the lens: its vector ({@code v}, the 1-day one itself without a lens) and measures. */
+    private record Lensed(double[] v, VarCalc.Measures ms) {}
+
     /**
-     * A row set's summed scenario P&amp;L as the caller sees it, with its counts, and its measures when the session keeps them (a node
-     * whole: the node's); null when the currency has no FX.
+     * A row set's summed 1-day scenario P&amp;L as the caller sees it, with its counts, its rows in the lens's book ({@code set}), and its
+     * measures when the session keeps them (a node whole: the node's); null when the currency has no FX.
      */
-    private record Summed(double[] v, int members, int hidden, VarCalc.Measures own) {
+    private record Summed(double[] v, int members, int hidden, VarCalc.Measures own, OrdinalSet set) {
 
         /** The measures of the sum: the kept ones, else measured now (the same calculator on the same vector: the same bits). */
         VarCalc.Measures measures(VarCalc calc) {
             return own != null ? own : calc.measures(v);
         }
+
+        /** Through the request's lens ({@code VarLens.apply} and {@code VarLens.measures}); without one the 1-day vector and measures. */
+        Lensed through(Over o) {
+            if (o.lens == null) {
+                return new Lensed(v, measures(o.calc()));
+            }
+            double[] lv = o.lens.apply(v);
+            return new Lensed(lv, o.lens.measures(o.base(), v, lv));
+        }
     }
 
-    private Summed summed(Request request, Control control, MarketBooks.Built usd, Object rowsParam, Object nodeParam) throws EngineException {
-        return sum(request, control, usd, rowsParam, nodeParam, false);
+    private Summed summed(Request request, Control control, Over o, Object rowsParam, Object nodeParam) throws EngineException {
+        return sum(request, control, o, rowsParam, nodeParam, false);
     }
 
     /**
      * One part of a scope (a child node, a position, a trade) summed as Drishti's in-tree parts are: a node whole is its aggregate, a
      * position whole its own row ({@link VarBook#positionVector}), anything else the planner's sum of its rows.
      */
-    private Summed part(Request request, Control control, MarketBooks.Built usd, Object rowsParam, Object nodeParam) throws EngineException {
-        return sum(request, control, usd, rowsParam, nodeParam, true);
+    private Summed part(Request request, Control control, Over o, Object rowsParam, Object nodeParam) throws EngineException {
+        return sum(request, control, o, rowsParam, nodeParam, true);
     }
 
-    private Summed sum(Request request, Control control, MarketBooks.Built usd, Object rowsParam, Object nodeParam, boolean part)
-            throws EngineException {
-        VarBook b = usd.book();
+    private Summed sum(Request request, Control control, Over o, Object rowsParam, Object nodeParam, boolean part) throws EngineException {
+        VarBook b = o.index.book();
         OrdinalSet asked = rows(rowsParam, b.tradeCount());
-        OrdinalSet set = asked.and(visible(request, usd, control));
+        OrdinalSet set = asked.and(visible(request, o.index, control));
+        return summedThere(request, control, o, o.there(set), nodeParam, part, asked.size() - set.size());
+    }
+
+    /** The rows {@code set} of the lens's book (already selected by the caller's visibility) summed; {@code hidden} the rows left out. */
+    private Summed summedThere(Request request, Control control, Over o, OrdinalSet set, Object nodeParam, boolean part, int hidden)
+            throws EngineException {
+        MarketBooks.Built usd = o.usd;
+        VarBook b = usd.book();
         String node = nodeParam == null ? "" : String.valueOf(nodeParam);
         VarBook.Node n = node.isBlank() ? null : b.node(node);
         boolean whole = n != null && set.equals(n.members());
@@ -473,16 +775,16 @@ final class MarketScopes {
         control.check();
         // the book converted to the reporting currency first, then summed (Drishti owner decision 2026-11-27: one rule in every currency;
         // node-var reads the same converted book, so a node whole is its figure to the bit)
-        MarketBooks.Built cbuilt = "USD".equals(currency) || currency.isBlank() ? usd : inCurrency(request, control, usd);
+        MarketBooks.Built cbuilt = "USD".equals(currency) || currency.isBlank() ? usd : inCurrency(request, control, usd, o.set);
         VarBook cb = cbuilt.book();
         if (whole) {
-            return new Summed(cb.aggregate(n.id()), set.size(), asked.size() - set.size(), cbuilt.derived().node(n.id()));
+            return new Summed(cb.aggregate(n.id()), set.size(), hidden, cbuilt.derived().node(n.id()), set);
         }
         int pi = part && !set.isEmpty() ? cb.positionOf(set.first()) : -1;
         if (pi >= 0 && cb.positionMemberCount(pi) == set.size() && cb.positionWithin(pi, set)) {
-            return new Summed(cb.positionVector(pi), set.size(), asked.size() - set.size(), cbuilt.derived().position(pi));
+            return new Summed(cb.positionVector(pi), set.size(), hidden, cbuilt.derived().position(pi), set);
         }
-        return new Summed(cb.vector(set, sums), set.size(), asked.size() - set.size(), null);
+        return new Summed(cb.vector(set, sums), set.size(), hidden, null, set);
     }
 
     /**

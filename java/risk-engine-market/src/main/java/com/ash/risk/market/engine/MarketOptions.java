@@ -36,7 +36,7 @@ import java.util.Map;
  */
 record MarketOptions(List<HierarchySpec> hierarchies, PositionRules positions, VarCalc calc, int threads, LinearAlgebraChoice linearAlgebra,
         Map<String, String> words, ParametricVar.Settings parametric, String stressedPrefix, Regulatory regulatory, Sensitivities sensitivities,
-        RiskLimits limits, FrtbParams frtb, boolean rraoFromPositions, boolean float32Rows) {
+        RiskLimits limits, FrtbParams frtb, boolean rraoFromPositions, boolean float32Rows, boolean pvarSquareRootOfTime) {
 
     /**
      * The linear algebra the many-set sums and the parametric matrix use: {@code java} pure Java always; {@code auto} the bundled OpenBLAS,
@@ -141,7 +141,7 @@ record MarketOptions(List<HierarchySpec> hierarchies, PositionRules positions, V
         return new MarketOptions(List.copyOf(specs), rules, calc, (int) o.integer("threads"), la, Map.copyOf(words), pv,
                 o.text("stressed-prefix"), reg, new Sensitivities(java.util.Collections.unmodifiableMap(grid), Map.copyOf(ladderLimits)),
                 new RiskLimits(o.number("limit-near")), builtInFrtb(), o.flag("rrao-from-positions"),
-                "mapped".equals(o.text("vector-tier")));
+                "mapped".equals(o.text("vector-tier")), "square-root-of-time".equals(o.text("pvar-horizon-rule")));
     }
 
     /** The JAR's FRTB-SA parameters, checked at init (a missing or broken file refuses the engine's start in words). */

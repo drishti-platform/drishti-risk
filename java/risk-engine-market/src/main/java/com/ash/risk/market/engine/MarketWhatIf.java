@@ -39,8 +39,8 @@ import java.util.Set;
 
 /**
  * What-if on supplied vectors (VAR_GUIDE.md section 18.12): a node's VaR and ES before and after hypothetical trades whose scenario P&amp;L
- * the caller supplies in the {@code trades} table (the engine prices nothing; a trade is its label, a factor and its vector in USD on the
- * set's scenarios, oldest first), by the moved {@link VarWhatIfMath}: each trade's standalone, incremental (in order and alone) and
+ * the caller supplies in the {@code trades} table (the engine prices nothing; a trade is its label, a factor and its vector in the reporting
+ * currency on the set's scenarios, oldest first; the node's vector is the book's in that currency, as Drishti's in-tree what-if reads both), by the moved {@link VarWhatIfMath}: each trade's standalone, incremental (in order and alone) and
  * component VaR, and the stressed VaR of the worst window of the stress length before and after. The rows are plain data of the request
  * (ENGINE_SPEC 8.8 rule 2): nothing of them is kept beyond it.
  */
@@ -62,7 +62,7 @@ final class MarketWhatIf {
     }
 
     /**
-     * The same on a row set ({@code rows}: any scope the host resolved, {@code before} its summed USD P&amp;L as scope-var sums it), or on
+     * The same on a row set ({@code rows}: any scope the host resolved, {@code before} its summed P&amp;L in the reporting currency as scope-var sums it), or on
      * the node when {@code before} is null.
      */
     Asked ask(MarketBooks.Built built, Request request, double[] rowsBefore) throws EngineException {
@@ -81,9 +81,6 @@ final class MarketWhatIf {
         }
         if (rowsBefore == null && (node == null || b.node(node) == null)) {
             throw new EngineException("RSK-3120", Kind.REFUSED, "the node " + node + " is not one this request sees");
-        }
-        if (!"USD".equalsIgnoreCase(String.valueOf(request.param("currency")))) {
-            throw new EngineException("RSK-3121", Kind.REFUSED, "the what-if's vectors are in USD: ask it in USD");
         }
         double[] before = rowsBefore != null ? rowsBefore : b.aggregate(node);
         int n = before.length;

@@ -58,6 +58,36 @@ final class MarketParametric {
         return ParametricVar.of(v, options.calc().confidence(), options.calc().esConfidence(), options.parametric());
     }
 
+    /**
+     * The parametric figures of a vector read through a lens, as Drishti's in-tree {@code VarParametric.figures}: the fit of the lens's own
+     * vector at the lens's confidences ({@code pvar-horizon-rule} lens, and every 1-day lens), or at 10 days under square-root-of-time the
+     * 1-day fit's mean times 10 and standard deviation times the square root of 10 (z, the ES factor and the shape the 1-day fit's), the
+     * scenarios beyond counted on the lens's vector.
+     *
+     * @param lensed the lens's vector ({@code lens.apply(oneDay)})
+     * @param oneDay the 1-day vector it is read from
+     */
+    static ParametricVar.Figures figures(double[] lensed, double[] oneDay, com.ash.risk.market.calc.VarLens lens, MarketOptions options) {
+        ParametricVar.Settings st = options.parametric();
+        if (!lens.tenDay() || !options.pvarSquareRootOfTime()) {
+            return ParametricVar.of(lensed, lens.confidence(), lens.esConfidence(), st);
+        }
+        ParametricVar.Figures one = ParametricVar.of(oneDay, lens.confidence(), lens.esConfidence(), st);
+        ParametricVar.Fit f = one.fit();
+        int h = com.ash.risk.market.calc.VarLens.TEN;
+        ParametricVar.Fit scaled = new ParametricVar.Fit(f.n(), f.mu() * h, f.sigma() * Math.sqrt(h), f.skew(), f.excessKurtosis(), f.weights(), st);
+        double zs = one.z() * scaled.sigma();
+        double var = zs - scaled.mu();
+        int beyond = 0;
+        for (double x : lensed) {
+            if (x < -var) {
+                beyond++;
+            }
+        }
+        return new ParametricVar.Figures(scaled, one.confidence(), one.esConfidence(), one.z(), one.zEs(), one.esFactor(), var,
+                scaled.sigma() * one.esFactor() - scaled.mu(), zs, beyond);
+    }
+
     /** Every node's figures on the book's own 1-day vectors; each node's historical measures the session's, measured once. */
     Table nodes(MarketBooks.Built built) {
         return nodes(built.book(), null, built.derived());
@@ -75,8 +105,7 @@ final class MarketParametric {
         for (VarBook.Node x : b.nodes().values()) {
             double[] one = b.aggregate(x.id());
             double[] v = lens == null ? one : lens.apply(one);
-            ParametricVar.Figures f = lens == null ? figures(v)                // through a lens: at the lens's confidences
-                    : ParametricVar.of(v, lens.confidence(), lens.esConfidence(), options.parametric());
+            ParametricVar.Figures f = lens == null ? figures(v) : figures(v, one, lens, options);   // through a lens: at the lens's confidences
             VarCalc.Measures h = lens != null ? lens.measures(options.calc(), one, v) : derived != null ? derived.node(x.id()) : options.calc().measures(v);
             t.row(x.id(), x.hierarchy(), (long) v.length, f.fit().mu(), f.fit().sigma(), f.z(), f.var(), f.es(), h.var(),
                     (long) f.beyond(), f.expectedBeyond(), f.fit().skew(), f.fit().excessKurtosis(), f.zEs(), f.esFactor(), (long) h.k(),

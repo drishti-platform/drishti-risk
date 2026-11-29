@@ -211,7 +211,7 @@ final class MarketSession implements Session, Explaining {
                 default -> {
                     MarketWhatIf w = new MarketWhatIf(engine.descriptor(), o);
                     double[] rows = request.param("rows") instanceof java.util.Collection<?> rc && !rc.isEmpty()   // a row set: any scope
-                            ? new MarketScopes(engine.descriptor(), o, engine.sums(), this).usdRows(request, c.control) : null;
+                            ? new MarketScopes(engine.descriptor(), o, engine.sums(), this).rowsVector(request, c.control) : null;
                     yield w.table(c.get("what-if", () -> w.ask(b, request, rows)));
                 }
             };
@@ -236,7 +236,7 @@ final class MarketSession implements Session, Explaining {
     }
 
     /** True when a request asks a horizon or the stress set (node-pvar then fits each node's vector through that lens). */
-    private static boolean lensed(Request request) {
+    static boolean lensed(Request request) {
         return Boolean.TRUE.equals(request.param("stressed")) || "10d".equals(String.valueOf(request.param("horizon")))
                 || nonZero(request.param("lens-confidence")) || nonZero(request.param("lens-es-confidence"));
     }
@@ -318,10 +318,10 @@ final class MarketSession implements Session, Explaining {
                     out.put(MarketDay.SCENARIO_SET + "|normal", new Missing(MarketDay.SCENARIO_SET, MarketDay.CONTRACT.get(MarketDay.SCENARIO_SET),
                             snapshot, List.of("SCENARIO_SET_ID " + request.param("scenario-set")), normal));
                 }
-                if (book.contains("node-var-horizon") && Boolean.TRUE.equals(request.param("stressed"))
-                        && day.stressSet(engine.options().stressedPrefix()) == null) {
+                List<String> stressed = book.stream().filter(x -> x.equals("node-var-horizon") || MarketScopes.LENSED.contains(x)).toList();
+                if (!stressed.isEmpty() && Boolean.TRUE.equals(request.param("stressed")) && day.stressSet(engine.options().stressedPrefix()) == null) {
                     out.put(MarketDay.SCENARIO_SET + "|stress", new Missing(MarketDay.SCENARIO_SET, MarketDay.CONTRACT.get(MarketDay.SCENARIO_SET),
-                            snapshot, List.of("SET_TYPE STRESS"), List.of("node-var-horizon")));
+                            snapshot, List.of("SET_TYPE STRESS"), stressed));
                 }
             }
         }
@@ -372,6 +372,11 @@ final class MarketSession implements Session, Explaining {
      */
     MarketBooks.Built allBook(Request request, Control control, String currency) throws EngineException {
         return book(request, control, null, new Filter[] {Filter.ALL, Filter.ALL}, ALL, currency);
+    }
+
+    /** The same on {@code over} (the stress set; null: the request's set). */
+    MarketBooks.Built allBook(Request request, Control control, String currency, MarketDay.ScenarioSet over) throws EngineException {
+        return book(request, control, over, new Filter[] {Filter.ALL, Filter.ALL}, ALL, currency);
     }
 
     MarketDay day() {

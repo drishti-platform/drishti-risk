@@ -169,6 +169,7 @@ options:
     help: "True: the normal quantile and density use StrictMath, so the columns exact to relative 1e-12 (Z, PVAR, PES and the parametric parts) are the same bits on every JVM (specification 6.4 rule 9)."
   pvar-weighting: { type: enum, options: [ equal, ewma ], default: equal, label: Parametric weighting, help: "equal: 1/N with the sample variance (N - 1); ewma: RiskMetrics decay." }
   pvar-lambda: { type: number, default: 0.94, min: 0.51, max: 0.9999, label: EWMA decay }
+  pvar-horizon-rule: { type: enum, options: [ lens, square-root-of-time ], default: lens, label: Parametric horizon rule, help: "How a 10-day parametric figure is made (Drishti's drishti.var.parametric.horizon-rule). lens: the fit of the lens's own vector (the 1-day P&L times the square root of 10, or the overlapping 10-day sums); square-root-of-time: the 1-day fit's mean times 10 and standard deviation times the square root of 10 (z, the ES factor and the shape the 1-day fit's; the scenarios beyond counted on the lens's vector). 1-day figures are the same either way." }
   stressed-prefix: { type: text, default: HS-STRESS-, label: Stress set prefix, help: "A set is the stress set when its SET_TYPE is STRESS, or (no SET_TYPE) its id starts with this." }
   backtest-window: { type: int, default: 250, min: 10, max: 2000, label: Backtest window (days) }
   backtest-count: { type: enum, options: [ actual, hypothetical, higher ], default: actual, label: Exceptions counted, help: The count the zone and the multiplier read. }
@@ -205,7 +206,7 @@ params:
   stressed: { type: bool, default: false, label: Stressed, help: "True: the date's stress scenario set (stressed VaR)." }
   horizon: { type: enum, options: [ 1d, 10d ], default: 1d, label: Horizon }
   ten-day-method: { type: enum, options: [ sqrt10, sum ], default: sqrt10, label: 10-day method, help: "sqrt10: the 1-day figures times the square root of 10; sum: overlapping windows of 10 scenario days." }
-  lens-confidence: { type: number, default: 0, min: 0, max: 0.9999, label: Lens VaR confidence, help: "Another VaR confidence the host offers (0.975, 0.99, ...) for node-var-horizon and node-pvar; 0: the configured confidence." }
+  lens-confidence: { type: number, default: 0, min: 0, max: 0.9999, label: Lens VaR confidence, help: "Another VaR confidence the host offers (0.975, 0.99, ...) for node-var-horizon, node-pvar and the scope outputs; 0: the configured confidence." }
   lens-es-confidence: { type: number, default: 0, min: 0, max: 0.9999, label: Lens ES confidence, help: "Another ES confidence the host offers; 0: the configured es-confidence." }
   node: { type: text, default: "", label: Node, help: "A node id; empty: every hierarchy's root (or every node the output covers)." }
   period: { type: text, default: "", label: Period, help: "FY2026, FY2026Q1 or 2026-01-01..2026-03-31; empty: the fiscal year of the date." }
@@ -224,13 +225,16 @@ params:
   parts: { type: list, items: int, label: Parts, help: "The parts' row sets (ordinals of scope-index), one after another, each ended by -1: a node's child nodes, a scope's terms or positions." }
   part-nodes: { type: text, default: "", label: Part nodes, help: "Each part's node id when the part is a node (its stored aggregate is taken when the part is its members whole), comma-separated in the parts' order; empty for a part that is not a node." }
   days: { type: int, default: 250, min: 2, label: Days, help: "The replayed history's days: the newest N scenario days of a row set against its VaR (in-sample)." }
-  rows: { type: list, items: int, label: Rows, help: "The ordinals of scope-index a scope resolved to (the host resolves every scope kind; the caller's visibility selects from them)." }
+  rows: { type: list, items: int, label: Rows, help: "The ordinals of scope-index a scope resolved to (the host resolves every scope kind; the caller's visibility selects from them). On the stress set (stressed) each row is its trade's row of the stress set's book; a trade the stress set does not hold is left out." }
+  scenario-day: { type: text, default: "", label: Scenario, help: "One scenario of the lens's vector: its index in PNL (0 the oldest) or its date (YYYY-MM-DD; through the 10-day sums, the last day of a window); empty: none. scope-contributions then gives each part's P&L there (SCENARIO_PNL)." }
+  part-by: { type: enum, options: [ parts, position ], default: parts, label: Parts, help: "parts: the parts are the row sets of parts; position: each position of the row set (its rows in the set), in the book's order, listed by the engine (no parts sent)." }
+  top: { type: int, default: 0, min: 0, label: Largest parts, help: "With part-by position: at most this many positions are rows, the largest by gross size (Drishti's max-parts rule: the position's MARKET_VALUE when the set holds it whole, else its rows' absolute PV, else their absolute QUANTITY; ties the first), in the book's order, and one REST row (PART -1) for the others; 0: every position." }
   trades:
     type: table
     contract: risk/what-if-vector@1
     max-rows: 200
     label: Hypothetical trades
-    help: Each a label, a factor and its scenario P&L in USD on the scenario set asked (oldest first), supplied by whoever prices it.
+    help: Each a label, a factor and its scenario P&L in the reporting currency on the scenario set asked (oldest first), supplied by whoever prices it (a copy of a booked trade is its scope-var PNL in that currency).
 outputs:
   node-var:
     title: VaR and ES by hierarchy node
@@ -302,7 +306,7 @@ outputs:
       - { name: ES_UNITS, type: integer, nullable: false, label: ES (whole units) }
   node-pvar:
     title: Parametric VaR and ES by hierarchy node
-    about: For every node, the normal (variance-covariance) VaR z sigma - mu (z, PVAR and PES within relative 1e-12, as the normal quantile is computed with the platform's exp and log, whose last bit may differ between JVMs) and ES sigma phi(z_ES)/(1 - c_ES) - mu from the node's scenario P&L (equal or EWMA weights), with the historical VaR beside it, the scenarios beyond the parametric VaR, and the fit's shape (skewness, excess kurtosis) and the ES quantile and factor a host's tooltip shows. Through a horizon or the stress set (stressed, horizon, ten-day-method) the fit is of each node's vector through that lens (the 1-day P&L times the square root of 10, or overlapping sums of 10 days, on the normal or the stress set), HVAR and K the lens's historical figures.
+    about: For every node, the normal (variance-covariance) VaR z sigma - mu (z, PVAR and PES within relative 1e-12, as the normal quantile is computed with the platform's exp and log, whose last bit may differ between JVMs) and ES sigma phi(z_ES)/(1 - c_ES) - mu from the node's scenario P&L (equal or EWMA weights), with the historical VaR beside it, the scenarios beyond the parametric VaR, and the fit's shape (skewness, excess kurtosis) and the ES quantile and factor a host's tooltip shows. Through a horizon or the stress set (stressed, horizon, ten-day-method) the fit is of each node's vector through that lens (the 1-day P&L times the square root of 10, or overlapping sums of 10 days, on the normal or the stress set), HVAR and K the lens's historical figures; at 10 days under pvar-horizon-rule square-root-of-time, the 1-day fit scaled.
     params: [ scenario-set, window, currency, stressed, horizon, ten-day-method, lens-confidence, lens-es-confidence ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
@@ -648,8 +652,8 @@ outputs:
       - { name: LIMIT, type: number, nullable: true, label: Limit (reporting currency) }
   scope-var:
     title: VaR and ES of a row set
-    about: The VaR and ES of the rows named (any scope the host resolved), seen through the caller's visibility; a node whole takes its stored aggregate, anything else the planner's sum. PNL is the summed scenario P&L (the scope's path).
-    params: [ scenario-set, window, currency, rows, node ]
+    about: "The VaR and ES of the rows named (any scope the host resolved), seen through the caller's visibility; a node whole takes its stored aggregate, anything else the planner's sum. PNL is the summed scenario P&L (the scope's path). Through a lens (stressed, horizon, ten-day-method, lens-confidence, lens-es-confidence) the rows are summed on the lens's scenario set and the figures read from that 1-day vector as node-var-horizon reads a node's (Drishti's in-tree lens of a scope): PNL is then the lens's vector (times the square root of 10, or the overlapping 10-day sums) and VAR_SCENARIO its index."
+    params: [ scenario-set, window, currency, rows, node, stressed, horizon, ten-day-method, lens-confidence, lens-es-confidence ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
     key: [ MEMBERS ]
@@ -662,8 +666,8 @@ outputs:
       - { name: PNL, type: list, nullable: false, label: Scenario P&L }
   scope-path:
     title: The P&L path of a row set
-    about: The rows' summed scenario P&L (PNL, oldest first) as the caller sees it, ranked worst first (ORDER, scenario indices; near ties by scenario date, the older first), the VaR rank K and the ES count, and a histogram of BINS equal bins (EDGES, COUNTS); a node whole takes its stored aggregate. The VaR and ES are scope-var's to the bit.
-    params: [ scenario-set, window, currency, rows, node, bins ]
+    about: The rows' summed scenario P&L (PNL, oldest first) as the caller sees it, ranked worst first (ORDER, scenario indices; near ties by scenario date, the older first), the VaR rank K and the ES count, and a histogram of BINS equal bins (EDGES, COUNTS); a node whole takes its stored aggregate. The VaR and ES are scope-var's to the bit, through a lens too (PNL, ORDER, K and ES_COUNT are then the lens's; WINDOW_FROM and WINDOW_TO name each 10-day window's days).
+    params: [ scenario-set, window, currency, rows, node, bins, stressed, horizon, ten-day-method, lens-confidence, lens-es-confidence ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
     key: [ MEMBERS ]
@@ -679,10 +683,12 @@ outputs:
       - { name: ORDER, type: list, nullable: false, label: Scenarios worst first }
       - { name: EDGES, type: list, nullable: false, label: Histogram edges }
       - { name: COUNTS, type: list, nullable: false, label: Histogram counts }
+      - { name: WINDOW_FROM, type: list, nullable: true, label: First scenario of each 10-day window, help: "Through the 10-day sums: for each PNL entry the index (in scope-scenarios) of its window's first day; null otherwise." }
+      - { name: WINDOW_TO, type: list, nullable: true, label: Last scenario of each 10-day window, help: "Through the 10-day sums: for each PNL entry the index of its window's last day (the date a window is labelled with); null otherwise." }
   scope-backtest:
     title: The replayed history of a row set and its backtest
-    about: "The newest DAYS scenario days of the rows' summed P&L (as scope-var sums it) against the set's own VaR of the date: in-sample, not a regulatory backtest (Drishti's replay of a scope without official records). Each day's P&L is compared with the VaR before it, from the second day; the exceptions, the zone (Basel's 4/9 limits scaled for fewer than 250 days), Kupiec's and Christoffersen's tests (the likelihood ratios and p-values within relative 1e-12: the platform's log and exp). FIRST is the scenario index of the first replayed day; FLAGS one 0/1 per replayed day."
-    params: [ scenario-set, window, currency, rows, node, days ]
+    about: "The newest DAYS scenario days of the rows' summed P&L (as scope-var sums it) against the set's own VaR of the date: in-sample, not a regulatory backtest (Drishti's replay of a scope without official records). Each day's P&L is compared with the VaR before it, from the second day; the exceptions, the zone (Basel's 4/9 limits scaled for fewer than 250 days), Kupiec's and Christoffersen's tests (the likelihood ratios and p-values within relative 1e-12: the platform's log and exp). FIRST is the scenario index of the first replayed day; FLAGS one 0/1 per replayed day. Through the 10-day horizon or the stress set (Drishti's in-tree replay) the newest DAYS entries of the lens's vector are replayed against the lens's VaR and ES with no backtest (DAYS 0; EXCEPTIONS, ZONE and the tests null; FLAGS all 0): backtesting is 1-day on the normal set. Another confidence on the 1-day normal set does not change the answer: the Basel light is defined at the configured confidence."
+    params: [ scenario-set, window, currency, rows, node, days, stressed, horizon, ten-day-method, lens-confidence, lens-es-confidence ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
     key: [ MEMBERS ]
@@ -692,18 +698,18 @@ outputs:
       - { name: VAR, type: number, nullable: false, label: VaR, measure: true }
       - { name: ES, type: number, nullable: false, label: Expected shortfall, measure: true }
       - { name: DAYS, type: integer, nullable: false, label: Days tested }
-      - { name: EXCEPTIONS, type: integer, nullable: false, label: Exceptions }
-      - { name: ZONE, type: string, nullable: false, label: Zone }
-      - { name: KUPIEC_LR, type: number, nullable: false, label: Kupiec LR, exact: "relative:1e-12" }
-      - { name: KUPIEC_P, type: number, nullable: false, label: Kupiec p-value, exact: "relative:1e-12" }
-      - { name: CHRISTOFFERSEN_LR, type: number, nullable: false, label: Christoffersen LR, exact: "relative:1e-12" }
-      - { name: CHRISTOFFERSEN_P, type: number, nullable: false, label: Christoffersen p-value, exact: "relative:1e-12" }
+      - { name: EXCEPTIONS, type: integer, nullable: true, label: Exceptions }
+      - { name: ZONE, type: string, nullable: true, label: Zone }
+      - { name: KUPIEC_LR, type: number, nullable: true, label: Kupiec LR, exact: "relative:1e-12" }
+      - { name: KUPIEC_P, type: number, nullable: true, label: Kupiec p-value, exact: "relative:1e-12" }
+      - { name: CHRISTOFFERSEN_LR, type: number, nullable: true, label: Christoffersen LR, exact: "relative:1e-12" }
+      - { name: CHRISTOFFERSEN_P, type: number, nullable: true, label: Christoffersen p-value, exact: "relative:1e-12" }
       - { name: PNL, type: list, nullable: false, label: Replayed P&L }
       - { name: FLAGS, type: list, nullable: false, label: Exceptions by day }
   scope-contributions:
     title: Each part's VaR in a row set
-    about: The parts of a row set (any the host resolved: child nodes, terms, positions), each summed as scope-var sums a row set, with its standalone VaR and ES, its component VaR (Euler, averaged over ranks k ± h, scaled to the set's VaR) and component ES, its share of the VaR and its incremental VaR (the set's VaR less the VaR without the part); exactly how Drishti's in-tree route measures a scope's parts.
-    params: [ scenario-set, window, currency, rows, node, parts, part-nodes ]
+    about: The parts of a row set (any the host resolved: child nodes, terms, positions), each summed as scope-var sums a row set, with its standalone VaR and ES, its component VaR (Euler, averaged over ranks k ± h, scaled to the set's VaR) and component ES, its share of the VaR and its incremental VaR (the set's VaR less the VaR without the part); exactly how Drishti's in-tree route measures a scope's parts. Through a lens each part's vector is read through it (as Drishti's in-tree parts) and measured at the lens's confidences against the set's lens figures. With part-by position the engine lists the row set's positions itself (top: the largest, and a REST row of the others as one part, their vectors added in the book's order, with the totals over every position Drishti shows when it cuts).
+    params: [ scenario-set, window, currency, rows, node, parts, part-nodes, part-by, top, scenario-day, stressed, horizon, ten-day-method, lens-confidence, lens-es-confidence ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
     key: [ PART ]
@@ -716,10 +722,15 @@ outputs:
       - { name: COMPONENT_ES, type: number, nullable: false, label: Component ES, measure: true }
       - { name: PCT, type: number, nullable: false, label: Share of the VaR }
       - { name: INCREMENTAL_VAR, type: number, nullable: false, label: Incremental VaR, measure: true }
+      - { name: POSITION, type: integer, nullable: true, label: Position index, help: "With part-by position: the part's position (scope-positions); null otherwise and on the REST row." }
+      - { name: SCENARIO_PNL, type: number, nullable: true, label: P&L on the scenario, help: "With scenario-day: the part's P&L on that scenario of the lens's vector; null otherwise." }
+      - { name: PARTS, type: integer, nullable: true, label: Positions not shown, help: "On the REST row: how many positions it stands for; null otherwise." }
+      - { name: SUM_STANDALONE_VAR, type: number, nullable: true, label: Sum of standalone VaR (every position), help: "On the REST row: the standalone VaRs of every position, shown or not, added in the book's order (Drishti's total when it cuts to max-parts); null otherwise." }
+      - { name: SUM_COMPONENT_VAR, type: number, nullable: true, label: Sum of component VaR (every position), help: "On the REST row: the set's own component VaR (the positions partition it: Drishti's total when it cuts to max-parts); null otherwise." }
   scope-pcomponents:
     title: Each part's parametric component in a row set
-    about: The parts of a row set (any the host resolved: child nodes, positions, terms), each summed as scope-var sums a row set, with its parametric component VaR z cov/sigma - mu_i against the set's own normal fit (the parts of a partition add up to the set's PVAR), component ES, standalone and incremental parametric VaR, its correlation with the set and the moments the component is made of; as node-pvar-components measures a node's children, within relative 1e-12.
-    params: [ scenario-set, window, currency, rows, node, parts, part-nodes ]
+    about: The parts of a row set (any the host resolved: child nodes, positions, terms), each summed as scope-var sums a row set, with its parametric component VaR z cov/sigma - mu_i against the set's own normal fit (the parts of a partition add up to the set's PVAR), component ES, standalone and incremental parametric VaR, its correlation with the set and the moments the component is made of; as node-pvar-components measures a node's children, within relative 1e-12. Through a lens the set's fit is scope-pvar's (pvar-horizon-rule) and each part's vector is read through the lens.
+    params: [ scenario-set, window, currency, rows, node, parts, part-nodes, stressed, horizon, ten-day-method, lens-confidence, lens-es-confidence ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
     key: [ PART ]
@@ -735,8 +746,8 @@ outputs:
       - { name: COV, type: number, nullable: false, label: Covariance with the set, exact: "relative:1e-12" }
   scope-pmatrix:
     title: The parametric covariance and correlation of a row set's parts
-    about: "Each pair of the parts (row sets in the host's order, each summed as scope-var sums a row set), its covariance and correlation from ParametricVar.matrix: one dgemm through the bound linear algebra (OpenBLAS where bound, Java otherwise; within relative 1e-12 of another), named in ENGINE."
-    params: [ scenario-set, window, currency, parts, part-nodes ]
+    about: "Each pair of the parts (row sets in the host's order, each summed as scope-var sums a row set), its covariance and correlation from ParametricVar.matrix: one dgemm through the bound linear algebra (OpenBLAS where bound, Java otherwise; within relative 1e-12 of another), named in ENGINE. Through a lens each part's vector is read through it (summed on the stress set's book when stressed)."
+    params: [ scenario-set, window, currency, parts, part-nodes, stressed, horizon, ten-day-method, lens-confidence, lens-es-confidence ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
     key: [ I, J ]
@@ -746,12 +757,38 @@ outputs:
       - { name: COVARIANCE, type: number, nullable: false, label: Covariance, exact: "relative:1e-12" }
       - { name: CORRELATION, type: number, nullable: false, label: Correlation, exact: "relative:1e-12" }
       - { name: ENGINE, type: string, nullable: false, label: Linear algebra }
+  scope-pvar:
+    title: Parametric VaR and ES of a row set
+    about: "The normal fit of the rows named (summed as scope-var sums them, seen through the caller's visibility; a node whole its stored aggregate), as node-pvar fits a node: PVAR z sigma - mu and PES within relative 1e-12, the historical VaR beside it, the scenarios beyond, the shape and K. Through a lens the fit is of the lens's vector (at 10 days under pvar-horizon-rule square-root-of-time, the 1-day fit scaled), HVAR and K the lens's historical figures."
+    params: [ scenario-set, window, currency, rows, node, stressed, horizon, ten-day-method, lens-confidence, lens-es-confidence ]
+    needs: [ scenario-set, fx-scenario ]
+    needs-any: [ pnl-vector, scenario-pv ]
+    key: [ MEMBERS ]
+    columns:
+      - { name: MEMBERS, type: integer, nullable: false, label: Members }
+      - { name: HIDDEN, type: integer, nullable: false, label: Rows the caller may not see }
+      - { name: SCENARIOS, type: integer, nullable: false, label: Scenarios }
+      - { name: MU, type: number, nullable: false, label: Mean P&L }
+      - { name: SIGMA, type: number, nullable: false, label: Standard deviation, measure: true }
+      - { name: Z, type: number, nullable: false, label: z at the VaR confidence, exact: "relative:1e-12" }
+      - { name: PVAR, type: number, nullable: false, label: Parametric VaR, measure: true, exact: "relative:1e-12" }
+      - { name: PES, type: number, nullable: false, label: Parametric ES, measure: true, exact: "relative:1e-12" }
+      - { name: HVAR, type: number, nullable: false, label: Historical VaR, measure: true }
+      - { name: BEYOND, type: integer, nullable: false, label: Scenarios beyond }
+      - { name: EXPECTED_BEYOND, type: number, nullable: false, label: Expected beyond }
+      - { name: SKEW, type: number, nullable: false, label: Skewness, exact: "relative:1e-12" }
+      - { name: EXCESS_KURTOSIS, type: number, nullable: false, label: Excess kurtosis }
+      - { name: Z_ES, type: number, nullable: false, label: z at the ES confidence, exact: "relative:1e-12" }
+      - { name: ES_FACTOR, type: number, nullable: false, label: "ES factor phi(z_ES)/(1 - c_ES)", exact: "relative:1e-12" }
+      - { name: K, type: integer, nullable: false, label: Historical VaR rank }
+      - { name: SCENARIO_SET, type: string, nullable: false, label: Scenario set }
+      - { name: LAST_DAY, type: date, nullable: true, label: Newest scenario day }
   scope-scenarios:
     title: The scenario dates of a window
-    about: One row per scenario of the set's window, oldest first (INDEX is the position in a scope's PNL).
+    about: One row per scenario of the set's window, oldest first (INDEX is the position in a scope's 1-day PNL); stressed true, the stress set's.
     shape: series
     axis: DATE
-    params: [ scenario-set, window ]
+    params: [ scenario-set, window, stressed ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
     key: [ INDEX ]
@@ -775,7 +812,7 @@ outputs:
       - { name: AGAINST_VOLATILITY, type: number, nullable: true, label: Volatility of the other set P&L }
   what-if:
     title: What-if on supplied vectors
-    about: A node's VaR and ES (or a row set's, rows, summed as scope-var sums it) before and after hypothetical trades whose scenario P&L the caller supplies (the engine prices nothing), each trade's standalone, incremental and component VaR, and the stressed VaR of the worst window before and after.
+    about: A node's VaR and ES (or a row set's, rows, summed as scope-var sums it) before and after hypothetical trades whose scenario P&L the caller supplies (the engine prices nothing), each trade's standalone, incremental and component VaR, and the stressed VaR of the worst window before and after; in the reporting currency (the node's or the rows' vector in it, the trades' P&L as supplied in it).
     params: [ scenario-set, window, currency, node, rows, trades ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
