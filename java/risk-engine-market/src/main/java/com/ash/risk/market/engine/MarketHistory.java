@@ -380,13 +380,9 @@ final class MarketHistory {
         }
         int n = setting(request, "average-days", options.regulatory().averageDays());
         int weeks = setting(request, "stress-weeks", options.regulatory().stressWeeks());
-        long synthetic = 0;                                              // the official dates of the period whose records are synthetic (Drishti counts the store's)
-        for (Map.Entry<LocalDate, Map<String, Map<Double, MarketExtras.Official>>> e : recs.entrySet()) {
-            if (!e.getKey().isBefore(p.from()) && !e.getKey().isAfter(p.to()) && e.getValue().values().stream()
-                    .anyMatch(m -> m.values().stream().anyMatch(MarketExtras.Official::synthetic))) {
-                synthetic++;
-            }
-        }
+        // the node's records of the period (its finite points) that are synthetic: Drishti's VarPeriodStats.stats counts the asked node's
+        // points, never another node's record of the same date
+        long synthetic = pts.stream().filter(MarketExtras.Official::synthetic).count();
         Tables.Builder t = Tables.of(descriptor.schema("official-statistics"));
         if (pts.isEmpty()) {
             t.row(node, measure, p.name(), p.from().toString(), p.to().toString(), day(oldest), day(newest), 0L, null, null, null, null, null,

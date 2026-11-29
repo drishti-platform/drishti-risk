@@ -59,7 +59,6 @@ cases:
 
   - id: every-node-with-its-matured-items
     source: "by hand after VarViews.tree with matured and VarService.withMatured: each node's 1-day vector plus the same node's matured records (their book's planner sum): A [-5, -2, 3, 2] + M1 [-3, 0.1f, 1, -2] = [-8, -1.8999999985098839, 4, 0]: 8 (scenario 0); B [2, 1, -5.5, 0] + M2 [0, -2, 0.5, 1] = [2, -1, -5, 1]: 5 (scenario 2); the bank [-3, -1, -2.5, 2] + (M1 + M2) [-3, -1.8999999985098839, 1.5, -1] = [-6, -2.899999998509884, -1, 1]: 6 (scenario 0); MEMBERS the official rows"
-    laws: { skip: [ explain ], why: "the figures with matured items are not the official figures the cell explanations and the workbook recompute (Drishti: not the official figure); proven here by hand" }
     request: { outputs: [ node-var ], params: { scenario-set: "", window: 0, currency: USD, matured: true }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
     expect:
       status: complete
@@ -74,7 +73,6 @@ cases:
 
   - id: a-node-with-its-matured-items-and-the-matured-index
     source: "by hand: desk B (row 2, the node whole) with its matured records (node MGMT~B of the matured book: M2) is [2, -1, -5, 1]: VaR and ES 5 (scenario 2); scope-matured-index lists the matured records' own book: M1 and M2 sent whole (supplied: Drishti counts them as matured positions)"
-    laws: { skip: [ explain ], why: "the figures with matured items are not the official figures the cell explanations and the workbook recompute (Drishti: not the official figure); proven here by hand" }
     request: { outputs: [ scope-matured-index, scope-var ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 2 ], node: "MGMT~B", matured: true }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
     expect:
       status: complete
@@ -92,7 +90,6 @@ cases:
 
   - id: a-cross-desk-set-with-its-matured-rows
     source: "by hand: P1 + P3 (rows 0 and 2) [-4, 3, -4.5, 3] plus the matured rows the host resolved the same scope to (matured-rows [0]: M1, its float32 vector) is [-7, 3.100000001490116, -3.5, 1]: VaR and ES 7 (scenario 0); the path's PNL that vector"
-    laws: { skip: [ explain ], why: "the figures with matured items are not the official figures the cell explanations and the workbook recompute (Drishti: not the official figure); proven here by hand" }
     request: { outputs: [ scope-var, scope-path ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 2 ], matured: true, matured-rows: [ 0 ], bins: 2 }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
     expect:
       status: complete
@@ -109,7 +106,6 @@ cases:
 
   - id: a-basket-own-tree
     source: "by hand after VarViews.tree(within): the basket is row 0 (P1); desk A's part in it (P1, not the node whole) [-6, 2, 1, 3]: VaR and ES 6 (scenario 0); desk B holds none of it: left out; the bank's part is P1 again; node-pvar's mean of P1 0 and its historical VaR 6 (K 1)"
-    laws: { skip: [ explain ], why: "a basket's part in each node has no cell explanations yet (they explain a node's own aggregate); proven here by hand" }
     request: { outputs: [ node-var, node-pvar ], params: { scenario-set: "", window: 0, currency: USD, within-rows: [ 0 ] }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
     expect:
       status: complete
@@ -129,7 +125,6 @@ cases:
 
   - id: a-basket-own-tree-at-10-days
     source: "by hand: the basket P1 + P3 (rows 0, 2): desk A's part P1 [-6, 2, 1, 3], desk B's part P3 (the node whole, its aggregate) [2, 1, -5.5, 0], the bank's part [-4, 3, -4.5, 3]; at 10 days by sqrt(10): 6, 5.5 and 4.5 times sqrt(10)"
-    laws: { skip: [ explain ], why: "a basket's part in each node has no cell explanations yet (they explain a node's own aggregate); proven here by hand" }
     request: { outputs: [ node-var-horizon ], params: { scenario-set: "", window: 0, currency: USD, within-rows: [ 0, 2 ], horizon: 10d, ten-day-method: sqrt10 }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
     expect:
       status: complete

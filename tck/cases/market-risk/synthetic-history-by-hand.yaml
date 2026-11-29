@@ -155,7 +155,7 @@ cases:
             - { BUSINESS_DATE: "2026-01-08", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, HYPO_PNL: -6, SYNTHETIC: true }
             - { BUSINESS_DATE: "2026-01-09", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, HYPO_PNL: 2, SYNTHETIC: false }
             - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 7, ES: 6, CONFIDENCE: 0.99, SVAR: 8, HYPO_PNL: -5.5, SYNTHETIC: false }
-    laws: { skip: [ explain ], why: "official-history and official-statistics have no measure cells to explain (they are read as stored)" }
+    laws: { skip: [ explain ], why: "held until the owner decides on explaining synthetic records (i9a pre-build review, section 6); not a gap: the outputs' measure cells are each explained as one stated step (the record as stored, MarketAnswered) and the law holds on this case without the skip" }
     request: { outputs: [ official-history ], params: { node: "MGMT~A", days: 250 }, visibility: { var-history: all }, seed: 0 }
     expect:
       status: complete
@@ -170,7 +170,29 @@ cases:
 
   - id: statistics-count-the-synthetic-dates
     source: "by hand after VarEngineHistory.statistics: FY2026 holds the four official dates, two of them (01-07, 01-08) synthetic: 4 records, 2 synthetic"
-    laws: { skip: [ explain ], why: "official-history and official-statistics have no measure cells to explain (they are read as stored)" }
+    laws: { skip: [ explain ], why: "held until the owner decides on explaining synthetic records (i9a pre-build review, section 6); not a gap: the outputs' measure cells are each explained as one stated step (the record as stored, MarketAnswered) and the law holds on this case without the skip" }
+    request: { outputs: [ official-statistics ], params: { node: "MGMT~A", period: "", measure: var }, visibility: { var-history: all, desk-pnl: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        official-statistics:
+          subset: true
+          columns: [ NODE_ID, MEASURE, RECORDS, SYNTHETIC ]
+          rows:
+            - [ "MGMT~A", var, 4, 2 ]
+
+  - id: statistics-count-the-asked-nodes-synthetic-records-only
+    source: "by hand after Drishti's VarPeriodStats.stats (synthetic: the asked node's points of the period whose record is synthetic): desk A's records 01-07 and 01-08 are synthetic, 01-09 and 01-12 are not; the bank's records of 01-09 and 01-12 are synthetic and do not count for desk A: 4 records, 2 synthetic (a count of the dates where any node's record is synthetic would say 4)"
+    given:
+      inputs:
+        var-history:
+          rows:
+            - { BUSINESS_DATE: "2026-01-07", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: true }
+            - { BUSINESS_DATE: "2026-01-08", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: true }
+            - { BUSINESS_DATE: "2026-01-09", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: false }
+            - { BUSINESS_DATE: "2026-01-09", HIERARCHY: MGMT, NODE_ID: "MGMT~BANK", LEVEL: bank, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: true }
+            - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 7, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: false }
+            - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~BANK", LEVEL: bank, RESULT_VERSION: 1, VAR: 7, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: true }
     request: { outputs: [ official-statistics ], params: { node: "MGMT~A", period: "", measure: var }, visibility: { var-history: all, desk-pnl: all }, seed: 0 }
     expect:
       status: complete

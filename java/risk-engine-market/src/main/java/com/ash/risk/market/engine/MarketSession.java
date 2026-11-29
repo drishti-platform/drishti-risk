@@ -37,6 +37,7 @@ import com.ash.risk.market.calc.VarLens;
 import com.ash.risk.market.frtb.calc.FrtbSa;
 import java.io.IOException;
 import java.io.OutputStream;
+import com.ash.risk.market.calc.VarCalc;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -483,15 +484,14 @@ final class MarketSession implements Session, Explaining {
         MarketOptions o = engine.options();
         MarketExplain historical = new MarketExplain(o, engine.sums());
         String out = cell.output();
+        if (MarketAnswered.handles(request, out)) {
+            Answer a = ask(request, control);
+            if (a.table(out) == null) {
+                throw new EngineException("ENG-3005", Kind.REFUSED, "the cell is not in this request's answer");
+            }
+            return answered(request, control, out, a.table(out)).explain(cell);
+        }
         if (BOOK.contains(out)) {
-            if (MarketScopes.nodesOver(request, out)) {
-                throw new EngineException("ENG-3005", Kind.REFUSED, out + " of a basket's own tree (within-rows) or with matured items is not "
-                        + "explained yet: its cells explain a node's own official aggregate");
-            }
-            if (out.equals("node-pvar") && lensed(request)) {
-                throw new EngineException("ENG-3005", Kind.REFUSED, "node-pvar is explained on the 1-day normal set; through a horizon or the "
-                        + "stress set its cells are not explained yet");
-            }
             MarketBooks.Built b = out.equals("node-var-horizon") ? c.horizon() : c.book();
             if (b == null) {
                 throw new EngineException("ENG-3005", Kind.REFUSED, "the cell is not in this request's answer: the reporting currency has no FX");
@@ -524,6 +524,44 @@ final class MarketSession implements Session, Explaining {
         };
     }
 
+    /**
+     * The explain contract of an output read from its answer ({@link MarketAnswered}): each row's measured vector, the scope's (its PNL
+     * list, or scope-var's for the replay and the parametric fit), a node's of a basket's own tree, with matured items or through a lens.
+     */
+    private MarketAnswered answered(Request request, Control control, String out, Table t) throws EngineException {
+        MarketOptions o = engine.options();
+        VarCalc base = o.calc();
+        VarCalc lensCalc = lensed(request) ? new MarketHorizon(engine.descriptor(), o).lens(request).calc(base) : base;
+        List<String> key = engine.descriptor().output(out).key();
+        MarketAnswered.Vectors vs = null;
+        switch (out) {
+            case "scope-var", "scope-path" -> vs = r -> t.isNull("PNL", r) ? null : new MarketAnswered.Vector(t.lists("PNL")[r], lensCalc);
+            case "scope-backtest", "scope-pvar" -> {
+                MarketAnswered.Vector[] held = {null};
+                vs = r -> {
+                    if (held[0] == null) {
+                        Table sv = new MarketScopes(engine.descriptor(), o, engine.sums(), this).table(request, control, "scope-var");
+                        held[0] = sv == null || sv.rows() == 0 ? new MarketAnswered.Vector(new double[0], lensCalc)
+                                : new MarketAnswered.Vector(sv.lists("PNL")[0], lensCalc);
+                    }
+                    return held[0].v().length == 0 ? null : held[0];
+                };
+            }
+            case "node-var", "node-var-horizon", "node-pvar" -> {
+                java.util.Map<String, double[]> byNode = new java.util.HashMap<>();
+                new MarketScopes(engine.descriptor(), o, engine.sums(), this).nodes(request, control, out, byNode);
+                VarCalc calc = out.equals("node-var") ? base : lensCalc;
+                vs = r -> {
+                    double[] v = byNode.get(t.texts("NODE_ID")[r]);
+                    return v == null ? null : new MarketAnswered.Vector(v, calc);
+                };
+            }
+            default -> {
+            }
+        }
+        return new MarketAnswered(out, t, key, vs);
+    }
+
     @Override
     public void workbook(Request request, OutputStream out, Control control) throws EngineException, IOException {
         engine.running();
@@ -533,8 +571,12 @@ final class MarketSession implements Session, Explaining {
         List<AnswerBook.Part> parts = new ArrayList<>();
         boolean varDone = false;
         for (String name : request.outputs()) {
-            if (a.table(name) == null || MarketScopes.nodesOver(request, name)) {
-                continue;                                               // a basket's own tree or matured items: no workbook part yet
+            if (a.table(name) == null) {
+                continue;
+            }
+            if (MarketAnswered.handles(request, name)) {                 // read from the answer: scopes, a basket's own tree, matured, stored
+                parts.add(answered(request, control, name, a.table(name)));
+                continue;
             }
             switch (name) {
                 case "node-var", "node-components", "basket-var", "headline" -> {
@@ -543,11 +585,8 @@ final class MarketSession implements Session, Explaining {
                         parts.add(new MarketWorkbook(c.book(), o, request.outputs().contains("headline")));
                     }
                 }
-                case "node-pvar" -> {
-                    if (!lensed(request)) {                                // through a horizon or the stress set: no workbook part yet
-                        parts.add(new MarketParametric(engine.descriptor(), o).part(c.book(), request.outputs().contains("node-pvar-components")));
-                    }
-                }
+                case "node-pvar" -> parts.add(new MarketParametric(engine.descriptor(), o).part(c.book(),
+                        request.outputs().contains("node-pvar-components")));
                 case "node-pvar-components" -> {
                     if (!request.outputs().contains("node-pvar")) {
                         parts.add(new MarketParametric(engine.descriptor(), o).part(c.book(), true));

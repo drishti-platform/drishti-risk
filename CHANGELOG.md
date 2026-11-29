@@ -1,8 +1,22 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.2.0 (unreleased)
 
+- Version 0.2.0-SNAPSHOT (2026-11-29, i9a pre-build review F7): 0.1.0 is released (`release/0.1.0`), so the next JARs never reuse its
+  name; Drishti's pin follows.
+- `market-risk` (2026-11-29, i9a pre-build review F5, F6 and the explain gap): through the stressed lens the parts of `part-by position`
+  and `part-by trade` are keyed by the normal set's positions (`POSITION`, `PART_KEYS`: scope-index's, what the host maps), not the stress
+  book's, which shift when the stress set lacks a trade. `official-statistics` `SYNTHETIC` counts the asked node's records of the period
+  that are synthetic (Drishti's `VarPeriodStats`), never another node's record of the same date. The explain contract now covers the
+  scope outputs (`scope-var`, `scope-path`, `scope-backtest`, `scope-contributions`, `scope-pcomponents`, `scope-pvar`,
+  `scope-correlation`), a node output of a basket's own tree or with matured items, `node-pvar` through a lens, and `official-history`
+  and `official-statistics`: a VaR or ES (or HVAR) ranked from the vector it was measured on (through the lens), PVaR and PES from the
+  row's fit, every other cell one stated step (a stored record, a period statistic, a contribution) naming its workbook cell; the workbook
+  recomputes the ranked figures with `-SMALL` over the vectors. `node-var-horizon`'s workbook names point at the answer's first row (the
+  least NODE_ID), not the book's first node. Kit cases: the stress set without a trade (`scope-lens-by-hand`), the asked node's synthetic
+  records (`synthetic-history-by-hand`); 31 explain skips removed (the two synthetic-history skips stay until the owner decides).
+- `ccr` kit case `today-mtm-from-stored-members-by-hand` runs every law but absence (was `laws: []`), the skip's reason stated.
 - `market-risk` (2026-11-29, i9a C20, the engine asks of the refusal sweep): `scope-path` takes parts (`parts` and `part-nodes`, or
   `part-by` position or trade with `top`) and answers the part that lost most on each scenario (`FROM`, the first part on a tie;
   `FROM_PNL`; `PART_KEYS` with part-by), Drishti's ranked table's `from` for an expression, a list, a leaf's largest positions or a
@@ -11,7 +25,7 @@
   currency's official records apart; `official-history` and `official-backtest` take `currency`, every other output reads the USD
   records. `official-statistics` takes `average-days` and `stress-weeks` (0: the settings), echoed in `AVERAGE_N_DAYS` and
   `STRESS_WEEKS`. A label with an apostrophe in a flow mapping (backtest-days `SYNTHETIC`) made the descriptor unreadable: quoted.
-  Kit cases `c20-asks-by-hand`; the read-as-stored synthetic-history cases skip the explain law.
+  Kit cases `c20-asks-by-hand`.
 - `market-risk` (2026-11-29, i9a gaps C4 and C9, engine halves): `scope-scenarios` names the set its days are of on every row
   (`SCENARIO_SET`, never a window's label; `DESCRIPTION`; `SYNTHETIC`), read from the new optional `scenario-set` columns `DESCRIPTION`
   and `SYNTHETIC` (a true flag or the text true in any case), so a host says Drishti's `lens.stressSet` (id, days, description,
@@ -26,13 +40,18 @@
   `exposure-contributions-trades`: by trade, each trade part's columns as the run holds them (netting set, product, desk, book, asset
   class, notional, maturity, today's MtM), in the contributions' order (Drishti's trade rows of the contributions). Hand case
   `profile-all-and-trade-columns-by-hand`. Contributions `alone` and `profile` (C13) were already answered (E2).
-
 - `ccr` (2026-11-29, i9a integration): today's MtM on a date without trade valuations is each netting set's stored members' MtM (new
   optional input `netting-set-trade`, the TRADES child rows of `risk/netting-set@1`), as Drishti's loader reads it; before, the paths'
   mean at the first grid date stood in, so CE and EEPE differed from in-tree on the 10,000-trade lake (hand case
   `today-mtm-from-stored-members-by-hand`). Each book's netting-set collateral views are computed once a book, not on every netting
   set's scope ask.
 
+## 0.1.0
+
+- Known at release (2026-11-29; fixed in the next release): the kit's scan of `drishti-risk-market-0.1.0.jar` reports two findings the release
+  build does not gate on (`MarketKitIT` skipped; `MarketRecordedIT` and `CcrRecordedIT`, the recorded bit-for-bit runs, pass): `delivery / links
+  closed` (`org.bytedeco.javacpp.tools.Slf4jLogger`, referenced from `org.bytedeco.javacpp.tools.Logger`, resolves nowhere) and `scan / closed`
+  (72 findings in the hostcompat classes: reflection by name, mutable static state, threads that are not the host's). The JAR's answers are unchanged.
 - `market-risk`, kit (2026-11-28, Drishti lane S2b): the workbooks use only the functions Excel, LibreOffice and Google Sheets share and
   whole ranges (expected shortfall as the sum of the k smallest by `SMALL`, k by `ROUNDUP`, `NORM.S.INV`, the normal density by `EXP` and
   `PI`, variances and covariances from `SUMPRODUCT` of ranges, gross sensitivity by `SUMIF`); the node-pvar names point at the answer's
@@ -43,7 +62,6 @@
   Jackson in risk-kernel or risk-market main; risk-kernel's unused Arrow, SLF4J and Jackson dependencies removed). Three hand cases
   corrected to the outputs' key order (node-var-horizon, sensitivity-ladder, what-if) and the what-if factor given as a number.
   The kit's scan: 338 findings to 58.
-
 - `market-risk`, R2 speed (2026-11-28, Drishti lane S2; R2 engine speed design steps 2, 5, 8, 9): `descriptor()` read once per engine
   object; the planner looks only at the books a set touches; each node's and whole position's measures and each visibility's rows kept
   with the built book as session state (`MarketDerived`); a scope's parts summed as Drishti's in-tree parts (a node whole its aggregate, a
@@ -52,7 +70,6 @@
   host's kept image (`MarketImage`: the hot layout of `VarHotFile` written through the host's `ImageWriter` and read back in place), so a
   restart or a second session maps it; option `zero-copy` and `HostRows` removed (the image replaces them). The open names its stage
   (`Control.progress`: "reading 62,000 of 100,000 rows") for a host that shows "preparing". Kit case `headline-mapped-by-hand`.
-
 - `ccr`: the rest of Drishti's SIMM on the engine: params `simm-overrides` (key=value parameter what-ifs, as the workbook's Config tab
   names them: never the regulatory figure), `simm-addon-fixed`, `simm-addon-multipliers`, `simm-addon-factors`, `simm-addon-lines` (the
   CSA's add-on terms and the scope's notional lines, the host's; each notional converted by `fx-spot`); `simm-scope: EXAMPLE` runs the
@@ -105,7 +122,6 @@
   aggregates stay float64. Drishti sets it from its tier (`drishti.var.tier.mode`), so row-set figures, position parts and every other
   currency are the in-tree route's raw bits on the mapped tier too. `VarHotFileTest`: a heap book with float32 rows equals a hot file's
   book to the bit (every position, trade, scope, random set and node, 1 and 4 threads).
-
 - `market-risk` (R2 lane G, part 4): `official-history` and `official-backtest` over `var-history`: a node's official records to the
   session's date (the latest result version of each date at the engine's confidence, the newest `days`), each record's VaR, ES and
   hypothetical P&L as stored, and their backtest (each day's hypothetical P&L against the record before: days, exceptions, the scaled
@@ -120,7 +136,6 @@
   and have no workbook part yet (refused in words). `scope-pmatrix`: the parts' parametric covariance and correlation (row sets in the
   host's order, each summed as `scope-var` sums it; one `dgemm` through the bound linear algebra, named): Drishti's contributions'
   `matrix=true` on the engine path.
-
 - `market-risk` (R2 lane G, part 3): `scope-backtest`, the replayed history of a row set (the newest `days` scenario P&Ls, summed as
   `scope-var` sums the rows, against the set's VaR of the date, each day tested against the VaR before it by `Backtest`: days,
   exceptions, the zone with Basel's limits scaled under 250 days, Kupiec's and Christoffersen's tests; in-sample): Drishti's history of

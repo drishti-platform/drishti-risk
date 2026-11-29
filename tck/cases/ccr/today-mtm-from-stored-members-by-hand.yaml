@@ -46,7 +46,7 @@ cases:
   - id: ce-and-eepe-from-the-stored-members
     source: "by hand: NS-1 CE 50 - 20 = 30 (not the paths' mean 20), EEE max(30, EE) = 30 at every point, EEPE 30 x (91 + 91 + 183)/365 = 30; EPE 25 as before; NS-2 CE max(-4, 0) = 0, EEE 10, 12.5, 12.5: EEPE 11.876712328767123 as before"
     reference: true
-    laws: []                 # the absence law (an optional input never changes an answer) cannot hold here: the stored members' MtM is what the case shows
+    laws: { skip: [ absence ], why: "the absence law (an optional input never changes an answer) cannot hold here: with the optional netting-set members absent, today's MtM falls back to the paths' mean, so the CE and EEPE change; the stored members' MtM is what the case shows" }
     request: { outputs: [ netting-set-summary ], params: {}, visibility: { exposure-path: all }, seed: 0 }
     expect:
       status: complete

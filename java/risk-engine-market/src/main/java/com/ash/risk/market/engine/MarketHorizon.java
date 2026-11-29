@@ -218,8 +218,14 @@ final class MarketHorizon {
                             .formula(2, "(-" + MarketWorkbook.worstSum(range, kes) + "/" + kes + ")" + f, ms.es(), "decimal");
                 }
                 if (!nodes.isEmpty()) {
-                    wb.name(AnswerBook.name("node-var-horizon", "VAR"), main.name(), "$B$" + firstRow);
-                    wb.name(AnswerBook.name("node-var-horizon", "ES"), main.name(), "$C$" + firstRow);
+                    int answerFirst = 0;                                // the answer's first row is its least NODE_ID (the output's key order)
+                    for (int i = 1; i < nodes.size(); i++) {
+                        if (nodes.get(i).id().compareTo(nodes.get(answerFirst).id()) < 0) {
+                            answerFirst = i;
+                        }
+                    }
+                    wb.name(AnswerBook.name("node-var-horizon", "VAR"), main.name(), "$B$" + (firstRow + answerFirst));
+                    wb.name(AnswerBook.name("node-var-horizon", "ES"), main.name(), "$C$" + (firstRow + answerFirst));
                 }
                 return row;
             }

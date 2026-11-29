@@ -196,6 +196,11 @@ final class MarketScopes {
             return usd == index ? there : index.book().tradeOrdinal(usd.book().tradeId(there));
         }
 
+        /** The position of a row of the lens's book in the index's book (itself on the normal set; the trade's position in scope-index). */
+        int indexPosition(int there) {
+            return usd == index ? usd.book().positionOf(there) : index.book().positionOf(indexRow(there));
+        }
+
         /** The configured calculator (a lens measures at its own confidences from it). */
         VarCalc base() {
             return options.calc();
@@ -568,9 +573,11 @@ final class MarketScopes {
     /**
      * The parts of a request, each summed as a row set: the host's ({@code parts}, {@code part-nodes}: {@code positions} and {@code trades}
      * null), or with {@code part-by} the row set's own positions ({@code positions} each part's position) or trades ({@code trades} each
-     * part's row of scope-index, {@code positions} its position), in the book's order.
+     * part's row of scope-index, {@code positions} its position), in the book's order. The keys are the normal set's (scope-index's
+     * rows and positions, what the host maps); {@code there} holds each part's position in the lens's book (the stress set's, whose
+     * positions may differ when it lacks a trade), for sizing.
      */
-    private record Listed(List<Summed> parts, List<Integer> positions, List<Integer> trades) {
+    private record Listed(List<Summed> parts, List<Integer> positions, List<Integer> trades, List<Integer> there) {
 
         /** True when the engine listed the parts (each has a key the host maps). */
         boolean keyed() {
@@ -588,8 +595,9 @@ final class MarketScopes {
         switch (partBy(request)) {
             case "position" -> {
                 List<Integer> positions = new ArrayList<>();
-                List<Summed> ps = positionParts(request, control, o, set, positions);
-                return ps == null ? null : new Listed(ps, positions, null);
+                List<Integer> there = new ArrayList<>();
+                List<Summed> ps = positionParts(request, control, o, set, there, positions);
+                return ps == null ? null : new Listed(ps, positions, null, there);
             }
             case "trade" -> {
                 VarBook b = o.usd.book();
@@ -597,6 +605,7 @@ final class MarketScopes {
                 set.forEach(rows::add);
                 List<Summed> ps = new ArrayList<>(rows.size());
                 List<Integer> positions = new ArrayList<>(rows.size());
+                List<Integer> there = new ArrayList<>(rows.size());
                 List<Integer> trades = new ArrayList<>(rows.size());
                 for (int r : rows) {
                     control.check();
@@ -605,14 +614,15 @@ final class MarketScopes {
                         return null;
                     }
                     ps.add(s);
-                    positions.add(b.positionOf(r));
+                    there.add(b.positionOf(r));
+                    positions.add(o.indexPosition(r));
                     trades.add(o.indexRow(r));
                 }
-                return new Listed(ps, positions, trades);
+                return new Listed(ps, positions, trades, there);
             }
             default -> {
                 List<Summed> ps = hostParts(request, control, o);
-                return ps == null ? null : new Listed(ps, null, null);
+                return ps == null ? null : new Listed(ps, null, null, null);
             }
         }
     }
@@ -665,21 +675,26 @@ final class MarketScopes {
 
     /**
      * The positions of a set of the lens's book (its rows there), in the book's order (the first row of each), each its rows in the set
-     * summed as a part ({@link #part}): a position the set holds whole is its own row. {@code positions} receives each part's position.
+     * summed as a part ({@link #part}): a position the set holds whole is its own row. {@code there} receives each part's position in the
+     * lens's book, {@code positions} the same position of the normal set's book (scope-index's, what the host maps the key against).
      */
-    private List<Summed> positionParts(Request request, Control control, Over o, OrdinalSet set, List<Integer> positions) throws EngineException {
+    private List<Summed> positionParts(Request request, Control control, Over o, OrdinalSet set, List<Integer> there, List<Integer> positions)
+            throws EngineException {
         VarBook b = o.usd.book();
         java.util.BitSet seen = new java.util.BitSet();
         List<Integer> order = new ArrayList<>();
+        List<Integer> firsts = new ArrayList<>();
         set.forEach(r -> {
             int pi = b.positionOf(r);
             if (pi >= 0 && !seen.get(pi)) {
                 seen.set(pi);
                 order.add(pi);
+                firsts.add(r);
             }
         });
         List<Summed> out = new ArrayList<>(order.size());
-        for (int pi : order) {
+        for (int x = 0; x < order.size(); x++) {
+            int pi = order.get(x);
             control.check();
             OrdinalSet.Builder m = new OrdinalSet.Builder();
             b.forEachPositionMemberIn(pi, set, m::add);
@@ -688,7 +703,8 @@ final class MarketScopes {
                 return null;
             }
             out.add(s);
-            positions.add(pi);
+            there.add(pi);
+            positions.add(o.indexPosition(firsts.get(x)));
         }
         return out;
     }
@@ -715,7 +731,7 @@ final class MarketScopes {
                 size[i] = trade.applyAsDouble(ls.parts().get(i).set().first());   // the trade's row of the lens's book
                 continue;
             }
-            int pi = ls.positions().get(i);
+            int pi = ls.there().get(i);
             double m = mv == null ? Double.NaN : mv[pi];
             if (!Double.isNaN(m) && b.positionWithin(pi, set)) {
                 size[i] = Math.abs(m);
@@ -977,6 +993,11 @@ final class MarketScopes {
      * scope-var sums a row set (the node whole: its stored aggregate), through the request's lens as node-var-horizon and node-pvar read one.
      */
     Table nodes(Request request, Control control, String out) throws EngineException {
+        return nodes(request, control, out, null);
+    }
+
+    /** {@link #nodes(Request, Control, String)}, each node's measured vector put in {@code vectors} (by NODE_ID) when given: the explain contract. */
+    Table nodes(Request request, Control control, String out, Map<String, double[]> vectors) throws EngineException {
         MarketBooks.Built usd = session.allBook(request, control, "USD");
         if (usd == null) {
             return null;
@@ -1010,6 +1031,9 @@ final class MarketScopes {
                     VarCalc.Measures official = a.measures(o.calc());
                     Summed w = matured ? withMatured(request, control, o, a, n.id()) : a;
                     VarCalc.Measures ms = w == a ? official : w.measures(o.calc());
+                    if (vectors != null) {
+                        vectors.put(n.id(), w.v());
+                    }
                     // the node's limit in the reporting currency, as a converted book holds it; none in a basket's own tree
                     Double limit = basket || Double.isNaN(n.limit()) ? null : MarketBooks.limitIn(o.index, String.valueOf(request.param("currency")), n.limit());
                     Double use = limit == null || limit == 0 ? null : official.var() / limit;
@@ -1018,7 +1042,11 @@ final class MarketScopes {
                 }
                 case "node-var-horizon" -> {
                     double[] one = a.v();
-                    VarCalc.Measures ms = horizon.measures(options.calc(), one, horizon.apply(one));
+                    double[] lensed = horizon.apply(one);
+                    VarCalc.Measures ms = horizon.measures(options.calc(), one, lensed);
+                    if (vectors != null) {
+                        vectors.put(n.id(), lensed);
+                    }
                     t.row(n.id(), n.hierarchy(), setId, horizon.horizon(), horizon.methodName(), (long) horizon.width(one.length), ms.var(), ms.es());
                 }
                 default -> {
@@ -1027,6 +1055,9 @@ final class MarketScopes {
                             options.calc().confidence(), options.calc().esConfidence(), options.parametric())
                             : MarketParametric.figures(l.v(), a.v(), o.lens, options);
                     VarCalc.Measures h = l.ms();
+                    if (vectors != null) {
+                        vectors.put(n.id(), l.v());
+                    }
                     VarBook b = o.usd.book();
                     String label = b.scenarioSet().replaceFirst("/\\d+$", "");
                     String last = b.scenarioDates().isEmpty() ? null : b.scenarioDates().get(b.scenarioDates().size() - 1).toString();
