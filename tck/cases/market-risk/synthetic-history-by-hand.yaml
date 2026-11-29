@@ -155,7 +155,6 @@ cases:
             - { BUSINESS_DATE: "2026-01-08", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, HYPO_PNL: -6, SYNTHETIC: true }
             - { BUSINESS_DATE: "2026-01-09", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, HYPO_PNL: 2, SYNTHETIC: false }
             - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 7, ES: 6, CONFIDENCE: 0.99, SVAR: 8, HYPO_PNL: -5.5, SYNTHETIC: false }
-    laws: { skip: [ explain ], why: "held until the owner decides on explaining synthetic records (i9a pre-build review, section 6); not a gap: the outputs' measure cells are each explained as one stated step (the record as stored, MarketAnswered) and the law holds on this case without the skip" }
     request: { outputs: [ official-history ], params: { node: "MGMT~A", days: 250 }, visibility: { var-history: all }, seed: 0 }
     expect:
       status: complete
@@ -170,7 +169,6 @@ cases:
 
   - id: statistics-count-the-synthetic-dates
     source: "by hand after VarEngineHistory.statistics: FY2026 holds the four official dates, two of them (01-07, 01-08) synthetic: 4 records, 2 synthetic"
-    laws: { skip: [ explain ], why: "held until the owner decides on explaining synthetic records (i9a pre-build review, section 6); not a gap: the outputs' measure cells are each explained as one stated step (the record as stored, MarketAnswered) and the law holds on this case without the skip" }
     request: { outputs: [ official-statistics ], params: { node: "MGMT~A", period: "", measure: var }, visibility: { var-history: all, desk-pnl: all }, seed: 0 }
     expect:
       status: complete
