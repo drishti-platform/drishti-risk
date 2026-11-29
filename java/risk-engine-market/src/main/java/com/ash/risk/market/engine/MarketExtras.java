@@ -68,11 +68,12 @@ final class MarketExtras {
 
     /**
      * One official record of a node on a date (its latest result version), as the backtest and the statistics read it; {@code backtestVar}
-     * is the record's VaR at the backtest's other confidence {@code backtestConfidence} (contract 1.6; NaN on a record published before).
+     * is the record's VaR at the backtest's other confidence {@code backtestConfidence} (contract 1.6; NaN on a record published before);
+     * {@code synthetic} is the record's SYNTHETIC flag (contract 1.7; false when the column is absent: an official record).
      */
     record Official(LocalDate date, String hierarchy, String node, String name, String parent, String level, double var, double es,
             double confidence, double svar, double ses, double hypo, double version, String capture, double backtestConfidence,
-            double backtestVar) {
+            double backtestVar, boolean synthetic) {
 
         /** The record's VaR at a confidence: VAR at its own, BACKTEST_VAR at the backtest's other one, else NaN. */
         double varAt(double q) {
@@ -135,7 +136,7 @@ final class MarketExtras {
                     node, InputRows.text(r, "NODE_NAME"), InputRows.text(r, "PARENT_ID"), InputRows.text(r, "LEVEL"), InputRows.number(r, "VAR"),
                     InputRows.number(r, "ES"), conf, InputRows.number(r, "SVAR"), InputRows.number(r, "SES"), InputRows.number(r, "HYPO_PNL"),
                     InputRows.number(r, "RESULT_VERSION"), InputRows.text(r, "CAPTURE_ID"), InputRows.number(r, "BACKTEST_CONFIDENCE"),
-                    InputRows.number(r, "BACKTEST_VAR")));
+                    InputRows.number(r, "BACKTEST_VAR"), InputRows.flag(r, "SYNTHETIC")));
         }
         List<DeskPnl> desk = new ArrayList<>();
         for (Map<String, Object> r : rows.get(DESK_PNL)) {
