@@ -64,7 +64,21 @@ final class MarketScopes {
 
     static final Set<String> OUTPUTS = Set.of("scope-index", "scope-positions", "scope-position-values", "scope-nodes", "scope-words",
             "scope-limits", "scope-var", "scope-correlation", "scope-path", "scope-scenarios",
-            "scope-contributions", "scope-backtest", "scope-pmatrix", "scope-pcomponents", "scope-pvar");
+            "scope-contributions", "scope-backtest", "scope-pmatrix", "scope-pcomponents", "scope-pvar", "scope-matured-index", "scope-row-values");
+
+    /** The node outputs a basket's own tree ({@code within-rows}) is answered for (node-var with matured items too). */
+    static final Set<String> NODES = Set.of("node-var", "node-var-horizon", "node-pvar");
+
+    /** True when {@code out} is a node output answered here: within-rows given, or node-var with matured items. */
+    static boolean nodesOver(Request request, String out) {
+        return NODES.contains(out) && (request.param("within-rows") instanceof Collection<?> c && !c.isEmpty()
+                || out.equals("node-var") && matured(request));
+    }
+
+    /** True when the request asks the figures with matured items (Drishti's matured-items switch). */
+    static boolean matured(Request request) {
+        return Boolean.TRUE.equals(request.param("matured"));
+    }
 
     /** The outputs a lens reads (the stress set's book when stressed). */
     static final Set<String> LENSED = Set.of("scope-var", "scope-path", "scope-backtest", "scope-contributions", "scope-pcomponents",
@@ -104,6 +118,12 @@ final class MarketScopes {
             return null;
         }
         VarBook b = usd.book();
+        if (out.equals("scope-matured-index")) {
+            return maturedIndex(session.maturedBook(request, control).book());
+        }
+        if (out.equals("scope-row-values")) {
+            return rowValues(request, control, usd);
+        }
         if (out.equals("scope-index") || out.equals("scope-positions") || out.equals("scope-position-values") || out.equals("scope-nodes")) {
             return switch (out) {
                 case "scope-index" -> index(b);
@@ -286,6 +306,7 @@ final class MarketScopes {
         if (a == null) {
             return null;                                                // the reporting currency has no FX on the set: named as missing
         }
+        a = withMatured(request, control, o, a, request.param("node"));
         Lensed l = a.through(o);
         VarCalc.Measures ms = l.ms();
         Tables.Builder t = Tables.of(descriptor.schema("scope-var"));
@@ -304,6 +325,7 @@ final class MarketScopes {
         if (a == null) {
             return null;
         }
+        a = withMatured(request, control, o, a, request.param("node"));
         Lensed l = a.through(o);
         VarCalc.Measures ms = l.ms();
         Object bp = request.param("bins");
@@ -717,6 +739,187 @@ final class MarketScopes {
         Double beta = syy == 0 ? null : sxy / syy;
         Tables.Builder t = Tables.of(descriptor.schema("scope-correlation"));
         t.row((long) a.members(), (long) b.members(), (long) n, corr, beta, n < 2 ? null : Math.sqrt(sxx / (n - 1)), n < 2 ? null : Math.sqrt(syy / (n - 1)));
+        return t.build();
+    }
+
+    // ------------------------------------------------------------------------------------------- matured items, a basket's own tree (i9a, V3 V4 V5)
+
+    /**
+     * {@code a} with its scope's matured records added (Drishti's {@code VarService.withMatured}), or {@code a} itself when the request does
+     * not ask them or the scope has none: the same scope on the matured records' book ({@code matured-rows}, ordinals of scope-matured-index;
+     * else the node's members there, {@code node}), the caller's visibility selecting; their vector (the book's planner sum, in USD, or in the
+     * reporting currency by {@code CurrencyTotals} as in-tree) added to the scope's 1-day vector, scenario by scenario; the measures then
+     * taken of that sum (through the lens after). Refused, in Drishti's words, on the stress set, when the matured records are more than 1% of
+     * the date's (over 100: VarMaturedItems keeps none), and when the reporting currency lacks a rate of theirs.
+     */
+    private Summed withMatured(Request request, Control control, Over o, Summed a, Object nodeParam) throws EngineException {
+        if (!matured(request)) {
+            return a;
+        }
+        if (o.lens != null && o.lens.stressed()) {
+            throw new EngineException("ENG-3001", Kind.REFUSED, "stressed VaR revalues today's positions: matured items are not added to it");
+        }
+        MarketBooks.Built m = session.maturedBook(request, control);
+        VarBook mb = m.book();
+        int booked = o.index.book().tradeCount();
+        if (mb.tradeCount() > 100 && mb.tradeCount() > 0.01 * (booked + mb.tradeCount())) {
+            throw new EngineException("ENG-3001", Kind.REFUSED, mb.tradeCount() + " matured records are more than 1% of the date's records: "
+                    + "not kept, so the switch cannot add them on this date");
+        }
+        if (mb.tradeCount() == 0) {
+            return a;                                                   // none on the date: the figure is the official one
+        }
+        String node = nodeParam == null ? "" : String.valueOf(nodeParam);
+        Object mr = request.param("matured-rows");
+        OrdinalSet set;
+        if (mr instanceof Collection<?>) {
+            set = rows(mr, mb.tradeCount());
+            if (!node.isBlank()) {
+                VarBook.Node n = mb.node(node);
+                set = n == null ? OrdinalSet.range(0, 0) : set.and(n.members());
+            }
+        } else if (!node.isBlank()) {
+            VarBook.Node n = mb.node(node);
+            set = n == null ? OrdinalSet.range(0, 0) : n.members();
+        } else {
+            throw new EngineException("ENG-3001", Kind.REFUSED, "matured items of a row set that is not a node need matured-rows: the ordinals "
+                    + "of scope-matured-index the scope resolves to");
+        }
+        set = set.and(visible(request, m, control));
+        if (set.isEmpty()) {
+            return a;                                                   // the scope names nothing matured
+        }
+        String currency = String.valueOf(request.param("currency")).toUpperCase(java.util.Locale.ROOT);
+        double[] add;
+        if ("USD".equals(currency) || currency.isBlank() || "NULL".equals(currency)) {
+            add = mb.vector(set, sums);
+        } else {
+            add = com.ash.risk.market.calc.CurrencyTotals.of(mb, set, m.fx(), sums).in(m.fx(), currency);
+            if (add == null) {
+                throw new EngineException("ENG-3001", Kind.REFUSED, "the date's FX lacks a currency of its matured items: they are added in USD only");
+            }
+        }
+        double[] one = a.v().clone();
+        for (int j = 0; j < one.length && j < add.length; j++) {
+            one[j] += add[j];
+        }
+        return new Summed(one, a.members(), a.hidden(), null, a.set());
+    }
+
+    /** The matured records' own index (scope-matured-index): what matured-rows names. */
+    private Table maturedIndex(VarBook mb) {
+        Tables.Builder t = Tables.of(descriptor.schema("scope-matured-index"));
+        for (int o = 0; o < mb.tradeCount(); o++) {
+            t.row((long) o, mb.tradeId(o), (long) mb.positionOf(o), mb.supplied(o));
+        }
+        return t.build();
+    }
+
+    /**
+     * The trade columns the parts of a scope are grouped by (Drishti's {@code by=desk}, {@code book}, {@code attribute:<COLUMN>} over a
+     * column of the VaR book's trades): each visible row's value of each column asked, long form, a null value left out.
+     */
+    private Table rowValues(Request request, Control control, MarketBooks.Built usd) throws EngineException {
+        VarBook b = usd.book();
+        Columns tc = b.trades();
+        Object cp = request.param("columns");
+        List<String> cols = new ArrayList<>();
+        for (String c : (cp == null ? "" : String.valueOf(cp)).split(",")) {
+            String x = c.strip().toUpperCase(java.util.Locale.ROOT);
+            if (!x.isEmpty() && !cols.contains(x)) {
+                cols.add(x);
+            }
+        }
+        if (cols.isEmpty()) {
+            throw new EngineException("ENG-3001", Kind.REFUSED, "scope-row-values needs columns: the trade columns to list, comma-separated");
+        }
+        List<String> have = tc == null ? List.of() : tc.textColumns();
+        for (String c : cols) {
+            if (!have.contains(c)) {
+                throw new EngineException("ENG-3001", Kind.REFUSED, c + " is not a column of the book's trades (" + String.join(", ", have)
+                        + "): a trade valuation's column is the host's to join by TRADE_ID");
+            }
+        }
+        OrdinalSet rows = request.param("rows") instanceof Collection<?> ? rows(request.param("rows"), b.tradeCount())
+                : OrdinalSet.range(0, b.tradeCount());
+        rows = rows.and(visible(request, usd, control));
+        Tables.Builder t = Tables.of(descriptor.schema("scope-row-values"));
+        rows.forEach(o -> {
+            for (String c : cols) {
+                String v = tc.text(c, o);
+                if (v != null) {
+                    t.row((long) o, c, v);
+                }
+            }
+        });
+        return t.build();
+    }
+
+    /**
+     * node-var, node-var-horizon or node-pvar of a basket's own tree (Drishti's {@code VarViews.tree} within: each node's figures those of
+     * {@code (within) & NODE:id}, a node none of the rows are in left out, no limits) or, node-var with {@code matured}, every node with its
+     * matured records added ({@code VarViews.walk} with the switch: limit use stays on the official VaR). Each node's part summed as
+     * scope-var sums a row set (the node whole: its stored aggregate), through the request's lens as node-var-horizon and node-pvar read one.
+     */
+    Table nodes(Request request, Control control, String out) throws EngineException {
+        MarketBooks.Built usd = session.allBook(request, control, "USD");
+        if (usd == null) {
+            return null;
+        }
+        Over o = over(request, control, usd, !out.equals("node-var"));
+        if (o == null) {
+            return null;
+        }
+        VarBook ib = o.index.book();
+        Object wr = request.param("within-rows");
+        boolean basket = wr instanceof Collection<?> c && !c.isEmpty();
+        OrdinalSet within = basket ? rows(wr, ib.tradeCount()) : OrdinalSet.range(0, ib.tradeCount());
+        OrdinalSet sees = visible(request, o.index, control);
+        boolean matured = out.equals("node-var") && matured(request);
+        VarLens horizon = out.equals("node-var-horizon") ? new MarketHorizon(descriptor, options).lens(request) : null;
+        String setId = out.equals("node-var-horizon") ? session.setOf(request) : null;
+        Tables.Builder t = Tables.of(descriptor.schema(out));
+        for (VarBook.Node n : ib.nodes().values()) {
+            control.check();
+            OrdinalSet asked = within.and(n.members());
+            OrdinalSet set = asked.and(sees);
+            if (set.isEmpty()) {
+                continue;                                               // none of the rows (or none the caller sees) in the node: left out
+            }
+            Summed a = summedThere(request, control, o, o.there(set), n.id(), false, asked.size() - set.size());
+            if (a == null) {
+                return null;
+            }
+            switch (out) {
+                case "node-var" -> {
+                    VarCalc.Measures official = a.measures(o.calc());
+                    Summed w = matured ? withMatured(request, control, o, a, n.id()) : a;
+                    VarCalc.Measures ms = w == a ? official : w.measures(o.calc());
+                    // the node's limit in the reporting currency, as a converted book holds it; none in a basket's own tree
+                    Double limit = basket || Double.isNaN(n.limit()) ? null : MarketBooks.limitIn(o.index, String.valueOf(request.param("currency")), n.limit());
+                    Double use = limit == null || limit == 0 ? null : official.var() / limit;
+                    t.row(n.id(), n.hierarchy(), n.parent(), n.level(), n.name(), (long) a.members(), ms.var(), ms.es(), Math.round(ms.var()),
+                            Math.round(ms.es()), ms.varScenario() < 0 ? null : (long) ms.varScenario(), limit, use);
+                }
+                case "node-var-horizon" -> {
+                    double[] one = a.v();
+                    VarCalc.Measures ms = horizon.measures(options.calc(), one, horizon.apply(one));
+                    t.row(n.id(), n.hierarchy(), setId, horizon.horizon(), horizon.methodName(), (long) horizon.width(one.length), ms.var(), ms.es());
+                }
+                default -> {
+                    Lensed l = a.through(o);
+                    com.ash.risk.market.calc.ParametricVar.Figures f = o.lens == null ? com.ash.risk.market.calc.ParametricVar.of(a.v(),
+                            options.calc().confidence(), options.calc().esConfidence(), options.parametric())
+                            : MarketParametric.figures(l.v(), a.v(), o.lens, options);
+                    VarCalc.Measures h = l.ms();
+                    VarBook b = o.usd.book();
+                    String label = b.scenarioSet().replaceFirst("/\\d+$", "");
+                    String last = b.scenarioDates().isEmpty() ? null : b.scenarioDates().get(b.scenarioDates().size() - 1).toString();
+                    t.row(n.id(), n.hierarchy(), (long) l.v().length, f.fit().mu(), f.fit().sigma(), f.z(), f.var(), f.es(), h.var(),
+                            (long) f.beyond(), f.expectedBeyond(), f.fit().skew(), f.fit().excessKurtosis(), f.zEs(), f.esFactor(), (long) h.k(), label, last);
+                }
+            }
+        }
         return t.build();
     }
 

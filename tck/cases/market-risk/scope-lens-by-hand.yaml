@@ -153,7 +153,7 @@ cases:
             - [ 1, 1, "0x403c75e34235a6bd", "0x403c75e34235a6bd", "0x4012f9422c23c47d", "0xc0194c583ada5b53", "0x3fc7fffffffffffe", "0xc0194c583ada5b54", null, "0xc03c75e34235a6bd", null, null, null ]
 
   - id: the-bank-by-position-the-largest-two-and-the-rest
-    source: "by hand after Drishti's max-parts cut: the bank's positions by gross size (PV 100, 300, 200): P2 and P3 are rows, P1 the REST row (PART -1, one position); SUM_STANDALONE_VAR the three standalone VaRs added in the book's order, SUM_COMPONENT_VAR the bank's own component over its tail (scenarios 2, 0, 9); scenario 3: P2 6, P3 1, P1 -2"
+    source: "by hand after Drishti's max-parts cut: the bank's positions by gross size (PV 100, 300, 200): P2 and P3 are rows, P1 the REST row (PART -1, one position); SUM_STANDALONE_VAR the three standalone VaRs added in the book's order, SUM_COMPONENT_VAR the bank's own component over its tail (scenarios 2, 0, 9); scenario 3: P2 6, P3 1, P1 -2. Drishti's in-tree contributions (VarViews.listed, largest) keep P2 and P3 with no REST row and take the two totals over every position (VarPartTotals, VarMath.component); the engine's rows come in the output's key order (PART: the REST row first), the host sorts them as in-tree does (by component VaR, or by the scenario's P&L)"
     laws: { skip: [ explain ], why: "the scope outputs and node-pvar through a lens have no cell explanations yet (MarketSession.explain answers the 1-day node outputs); their figures are proven here by hand" }
     request: { outputs: [ scope-contributions ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1, 2 ], node: "MGMT~BANK", part-by: position, top: 2, scenario-day: "3" }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
     expect:
@@ -162,9 +162,9 @@ cases:
         scope-contributions:
           columns: [ PART, MEMBERS, STANDALONE_VAR, STANDALONE_ES, COMPONENT_VAR, COMPONENT_ES, PCT, INCREMENTAL_VAR, POSITION, SCENARIO_PNL, PARTS, SUM_STANDALONE_VAR, SUM_COMPONENT_VAR ]
           rows:
+            - [ -1, 1, 10, 10, "0x4004000000000000", -3, "0x3fe0000000000000", -3, null, -2, 1, 27, 5 ]
             - [ 1, 1, 8, 8, "0xbfe0000000000000", -1, "0xbfb999999999999a", -3, 1, 6, null, null, null ]
             - [ 2, 1, 9, 9, 3, 9, "0x3fe3333333333333", -1, 2, 1, null, null, null ]
-            - [ -1, 1, 10, 10, "0x4004000000000000", -3, "0x3fe0000000000000", -3, null, -2, 1, 27, 5 ]
 
   - id: the-parametric-fit-of-a-node-whole-at-10-days-is-node-pvar
     source: "by hand after ParametricVar.of on desk A's P&L times sqrt(10) (the lens rule): mean and sample standard deviation, z at 0.99, PVaR z sigma - mu, PES sigma phi(z_ES)/0.025 - mu; HVAR the lens's VaR (6 times sqrt(10)); node-pvar's MGMT~A row through the same lens"

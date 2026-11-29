@@ -37,8 +37,8 @@ import java.util.List;
  */
 final class MarketBooks {
 
-    /** What a book is made of; equal keys give the same bits. */
-    record Key(String set, int window, String currency, String visibility) {}
+    /** What a book is made of; equal keys give the same bits ({@code matured}: the book of the date's matured records). */
+    record Key(String set, int window, String currency, String visibility, boolean matured) {}
 
     /** A built book, with the scenario dates and FX of its window, and what the session derives from it ({@link MarketDerived}). */
     record Built(VarBook book, List<LocalDate> scenarios, ScenarioFx fx, MarketDerived derived) {
@@ -58,6 +58,17 @@ final class MarketBooks {
      */
     static Built build(MarketDay day, MarketDay.ScenarioSet set, int window, String currency, Filter pvSee, Filter pnlSee, MarketOptions o,
             ParallelSums sums, Images images, String visibility, Control control) throws EngineException {
+        return build(day, set, window, currency, pvSee, pnlSee, o, sums, images, visibility, false, control);
+    }
+
+    /**
+     * The same, or ({@code matured}) the book of the date's matured records instead (Drishti's matured-items switch: VarIntake leaves a
+     * record out of the book when its status is live and its {@code MATURITY_DATE} is before the date, or its status is {@code MATURED};
+     * VarMaturedItems keeps each such record's USD vector as float32 and VarLoader.maturedBook builds their own book on the heap with the
+     * date's hierarchies and no limits). A matured record with a short vector or a currency without FX is not kept, as in-tree.
+     */
+    static Built build(MarketDay day, MarketDay.ScenarioSet set, int window, String currency, Filter pvSee, Filter pnlSee, MarketOptions o,
+            ParallelSums sums, Images images, String visibility, boolean matured, Control control) throws EngineException {
         List<LocalDate> scen = set.dates();
         int w = window <= 0 || window > scen.size() ? scen.size() : window;
         List<ScenarioFx.Rates> rates = new ArrayList<>();
@@ -77,16 +88,16 @@ final class MarketBooks {
         String label = set.id() + (w == scen.size() ? "" : "/" + w);
         HeapBook heap = () -> {
             VarBook.Builder b = new VarBook.Builder(day.date, label, cut, MarketOptions.ROWS_PER_CHUNK, Long.MAX_VALUE);
-            b.columnHierarchies(o.hierarchies(), day.nodeLimits);
+            b.columnHierarchies(o.hierarchies(), matured ? java.util.Map.of() : day.nodeLimits);
             b.currencyRates(c -> wfx.rates(c).orElse(null));
             PositionRules rules = o.positions();
-            Adder add = new Adder(b, rules, w);
+            Adder add = new Adder(b, rules, w, matured);
             InputTable pvIn = day.vectors(MarketDay.PV_INPUT);
             if (pvIn != null) {
                 MarketRows rows = MarketRows.read(pvIn, MarketDay.PV_INPUT.key(), null, control);
                 double[] pnl = new double[scen.size()];
                 rows.eachVector(pvIn, MarketDay.PV_INPUT.vector(), control, (n, p, len) -> {
-                    if (!set.id().equals(n.text("SCENARIO_SET_ID")) || !rules.live(n.text("TRADE_STATUS")) || !visible(pvSee, n)) {
+                    if (!set.id().equals(n.text("SCENARIO_SET_ID")) || !kept(n, rules, day.date, matured) || !visible(pvSee, n)) {
                         return;
                     }
                     ScenarioFx.Rates r = fx.rates(n.text("CURRENCY")).orElse(null);
@@ -102,7 +113,7 @@ final class MarketBooks {
             if (pnlIn != null) {
                 MarketRows rows = MarketRows.read(pnlIn, MarketDay.PNL_INPUT.key(), null, control);
                 rows.eachVector(pnlIn, MarketDay.PNL_INPUT.vector(), control, (n, v, len) -> {
-                    if (!set.id().equals(n.text("SCENARIO_SET_ID")) || !rules.live(n.text("TRADE_STATUS")) || !visible(pnlSee, n)) {
+                    if (!set.id().equals(n.text("SCENARIO_SET_ID")) || !kept(n, rules, day.date, matured) || !visible(pnlSee, n)) {
                         return;
                     }
                     add.row(n, v, len, n.number("PV"), null);
@@ -113,6 +124,9 @@ final class MarketBooks {
         };
         // the mapped tier: the book's rows and aggregates in the host's kept image (found, or built once from the heap book and written)
         String tag = "|" + label + "|" + visibility;
+        if (matured) {
+            return new Built(heap.build(), cut, wfx, o.calc());           // USD, on the heap (VarLoader.maturedBook)
+        }
         VarBook usd = o.float32Rows() ? images.book("book|USD" + tag, heap) : heap.build();
         if (currency == null || currency.isBlank() || "USD".equalsIgnoreCase(currency)) {
             return new Built(usd, cut, wfx, o.calc());
@@ -160,6 +174,28 @@ final class MarketBooks {
         return trade != null ? trade : n.text("POSITION_ID");
     }
 
+    /**
+     * Whether a row belongs in the book ({@code matured} false: a live status and no {@code MATURITY_DATE} before the date, VarIntake's
+     * live rule) or in the matured records' book ({@code matured} true: a live status past its maturity, or the status {@code MATURED}).
+     */
+    static boolean kept(MarketRows.Row n, PositionRules rules, LocalDate date, boolean matured) {
+        String status = n.text("TRADE_STATUS");
+        boolean past = pastMaturity(n.text("MATURITY_DATE"), date);
+        return matured ? rules.live(status) && past || "MATURED".equalsIgnoreCase(status) : rules.live(status) && !past;
+    }
+
+    /** A maturity (its first 10 characters an ISO date) before the date; a missing or unreadable one is not. */
+    static boolean pastMaturity(String maturity, LocalDate date) {
+        if (maturity == null || maturity.length() < 10) {
+            return false;
+        }
+        try {
+            return LocalDate.parse(maturity.substring(0, 10)).isBefore(date);
+        } catch (java.time.format.DateTimeParseException e) {
+            return false;
+        }
+    }
+
     private static boolean visible(Filter see, MarketRows.Row n) {
         return see == Filter.ALL || see.test(n::text);
     }
@@ -180,8 +216,11 @@ final class MarketBooks {
         private final int security;
         private final int pvCurrency;
         private final double[] scratch;
+        /** The matured records' book: each vector kept as float32 (VarMaturedItems), a short one left out rather than refused. */
+        private final boolean matured;
 
-        Adder(VarBook.Builder b, PositionRules rules, int window) {
+        Adder(VarBook.Builder b, PositionRules rules, int window, boolean matured) {
+            this.matured = matured;
             this.b = b;
             this.rules = rules;
             this.window = window;
@@ -197,12 +236,20 @@ final class MarketBooks {
 
         /** One row: {@code v[0..length)} its vector (read now, not kept), its PV in USD and the currency its PVs came in. */
         void row(MarketRows.Row n, double[] v, int length, double pvUsd, String pvCcy) {
+            if (length < window && matured) {
+                return;                                                 // a matured record that would be refused: not kept either (VarIntake)
+            }
             if (length < window) {
                 // the set's dates say n scenarios and a row's vector holds fewer: the supplier's error, named (never padded, never cut short)
                 throw new IllegalArgumentException(n.key() + ": its scenario vector holds " + length + " values and the scenario set's window needs "
                         + window);
             }
             System.arraycopy(v, length - window, scratch, 0, window);  // the newest window scenarios; the builder copies the row
+            if (matured) {
+                for (int j = 0; j < window; j++) {
+                    scratch[j] = (float) scratch[j];                    // as VarMaturedItems keeps a matured record's vector
+                }
+            }
             String[] texts = new String[cols.size()];
             for (int c = 0; c < texts.length; c++) {
                 texts[c] = n.text(cols.get(c));

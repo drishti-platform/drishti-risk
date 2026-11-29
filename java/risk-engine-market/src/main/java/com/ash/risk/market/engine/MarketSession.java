@@ -189,6 +189,9 @@ final class MarketSession implements Session, Explaining {
         if (MarketScopes.OUTPUTS.contains(out)) {
             return new MarketScopes(engine.descriptor(), o, engine.sums(), this).table(c.request, c.control, out);
         }
+        if (MarketScopes.nodesOver(request, out)) {                    // a basket's own tree, or every node with its matured items
+            return new MarketScopes(engine.descriptor(), o, engine.sums(), this).nodes(c.request, c.control, out);
+        }
         if (BOOK.contains(out)) {
             boolean lensed = out.equals("node-var-horizon") || out.equals("node-pvar") && lensed(request);   // node-pvar through a lens
             MarketBooks.Built b = lensed ? c.horizon() : c.book();
@@ -245,7 +248,7 @@ final class MarketSession implements Session, Explaining {
         return q instanceof Number n ? n.doubleValue() != 0 : q != null && !String.valueOf(q).isBlank() && Double.parseDouble(String.valueOf(q)) != 0;
     }
 
-    private String setOf(Request request) {
+    String setOf(Request request) {
         if (Boolean.TRUE.equals(request.param("stressed"))) {
             MarketDay.ScenarioSet s = day.stressSet(engine.options().stressedPrefix());
             return s == null ? "" : s.id();
@@ -379,19 +382,29 @@ final class MarketSession implements Session, Explaining {
         return book(request, control, over, new Filter[] {Filter.ALL, Filter.ALL}, ALL, currency);
     }
 
+    /** The book of every matured record of the date (USD, the request's set and window; MarketBooks.build with matured), built once. */
+    MarketBooks.Built maturedBook(Request request, Control control) throws EngineException {
+        return book(request, control, null, new Filter[] {Filter.ALL, Filter.ALL}, ALL, "USD", true);
+    }
+
     MarketDay day() {
         return day;
     }
 
     private MarketBooks.Built book(Request request, Control control, MarketDay.ScenarioSet over, Filter[] see, String signature,
             String currency) throws EngineException {
+        return book(request, control, over, see, signature, currency, false);
+    }
+
+    private MarketBooks.Built book(Request request, Control control, MarketDay.ScenarioSet over, Filter[] see, String signature,
+            String currency, boolean matured) throws EngineException {
         MarketDay.ScenarioSet set = over != null ? over : day.set(String.valueOf(request.param("scenario-set")));
         if (set == null) {
             throw new EngineException("ENG-3005", Kind.REFUSED, "the date has no such scenario set");
         }
         int window = ((Number) request.param("window")).intValue();
         window = window <= 0 || window >= set.dates().size() ? 0 : window;    // the whole set however asked: one book
-        MarketBooks.Key key = new MarketBooks.Key(set.id(), window, currency, signature);
+        MarketBooks.Key key = new MarketBooks.Key(set.id(), window, currency, signature, matured);
         MarketBooks.Built have = books.get(key);
         if (have != null) {
             engine.meter().cacheHit();
@@ -409,7 +422,7 @@ final class MarketSession implements Session, Explaining {
             MarketBooks.Built b;
             try {
                 b = MarketBooks.build(day, set, window, currency, see[0], see[1], engine.options(), engine.sums(), this::kept,
-                        ALL.equals(signature) ? "all" : signature, control);
+                        ALL.equals(signature) ? "all" : signature, matured, control);
             } catch (RuntimeException e) {
                 hold.close();
                 throw e;
@@ -461,6 +474,10 @@ final class MarketSession implements Session, Explaining {
         MarketExplain historical = new MarketExplain(o, engine.sums());
         String out = cell.output();
         if (BOOK.contains(out)) {
+            if (MarketScopes.nodesOver(request, out)) {
+                throw new EngineException("ENG-3005", Kind.REFUSED, out + " of a basket's own tree (within-rows) or with matured items is not "
+                        + "explained yet: its cells explain a node's own official aggregate");
+            }
             if (out.equals("node-pvar") && lensed(request)) {
                 throw new EngineException("ENG-3005", Kind.REFUSED, "node-pvar is explained on the 1-day normal set; through a horizon or the "
                         + "stress set its cells are not explained yet");
@@ -506,8 +523,8 @@ final class MarketSession implements Session, Explaining {
         List<AnswerBook.Part> parts = new ArrayList<>();
         boolean varDone = false;
         for (String name : request.outputs()) {
-            if (a.table(name) == null) {
-                continue;
+            if (a.table(name) == null || MarketScopes.nodesOver(request, name)) {
+                continue;                                               // a basket's own tree or matured items: no workbook part yet
             }
             switch (name) {
                 case "node-var", "node-components", "basket-var", "headline" -> {

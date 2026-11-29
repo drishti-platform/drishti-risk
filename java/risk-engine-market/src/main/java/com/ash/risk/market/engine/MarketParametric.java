@@ -257,6 +257,12 @@ final class MarketParametric {
                 return at + n;
             }
 
+            /** The historical VaR of a range at the configured confidence: the k-th smallest negated (the interpolated rule between two ranks). */
+            private String hvar(String v, int k) {
+                return options.calc().rule() == com.ash.risk.market.calc.VarMath.RankRule.INTERPOLATED
+                        ? MarketHorizon.interpolated(v, n, options.calc().confidence()) : "-SMALL(" + v + "," + k + ")";
+            }
+
             private String mean(String v, String w, boolean equal) {
                 return equal ? "AVERAGE(" + v + ")" : "SUMPRODUCT(" + w + "," + v + ")";
             }
@@ -287,8 +293,9 @@ final class MarketParametric {
                         ParametricVar.esFactor(ce), "decimal");
                 int row = at + 3;
                 main.row(row).text(0, components ? "NODE_ID / CHILD" : "NODE_ID", "header").text(1, "MU", "header").text(2, "SIGMA", "header")
-                        .text(3, "PVAR", "header").text(4, "PES", "header");
+                        .text(3, "PVAR", "header").text(4, "PES", "header").text(5, "HVAR", "header");
                 int firstRow = row + 1;
+                int kHist = com.ash.risk.market.calc.VarMath.rank(n, c);
                 for (int i = 0; i < nodes.size(); i++) {
                     row++;
                     String v = AnswerBook.range(i + 2, first + 1, first + n);
@@ -296,7 +303,8 @@ final class MarketParametric {
                     main.row(row).text(0, nodes.get(i).id(), "normal").formula(1, mean(v, w, equal), f.fit().mu(), "decimal")
                             .formula(2, sigma(v, w, equal), f.fit().sigma(), "decimal")
                             .formula(3, "$B$" + zRow + "*C" + row + "-B" + row, f.var(), "decimal")
-                            .formula(4, "C" + row + "*$B$" + fRow + "-B" + row, f.es(), "decimal");
+                            .formula(4, "C" + row + "*$B$" + fRow + "-B" + row, f.es(), "decimal")
+                            .formula(5, hvar(v, kHist), options.calc().measures(vectors.get(i)).var(), "decimal");   // the historical VaR beside it
                 }
                 if (!nodes.isEmpty()) {
                     int answerFirst = 0;                                // the answer's first row is its least NODE_ID (the output's key order)
@@ -309,6 +317,7 @@ final class MarketParametric {
                     wb.name(AnswerBook.name("node-pvar", "SIGMA"), main.name(), "$C$" + named);
                     wb.name(AnswerBook.name("node-pvar", "PVAR"), main.name(), "$D$" + named);
                     wb.name(AnswerBook.name("node-pvar", "PES"), main.name(), "$E$" + named);
+                    wb.name(AnswerBook.name("node-pvar", "HVAR"), main.name(), "$F$" + named);
                 }
                 if (!components) {
                     return row;

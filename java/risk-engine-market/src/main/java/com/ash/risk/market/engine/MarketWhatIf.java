@@ -236,8 +236,9 @@ final class MarketWhatIf {
                             .formula(2, es(own, kes), x.standaloneEs(), "decimal")
                             .formula(3, "(" + var(upTo, n, k) + ")-(" + var(prior, n, k) + ")", x.incrementalVar(), "decimal");
                 }
-                wb.name(AnswerBook.name("what-if", "VAR"), main.name(), "$B$" + beforeRow);
-                wb.name(AnswerBook.name("what-if", "ES"), main.name(), "$C$" + beforeRow);
+                // the answer's first row is AFTER (the output's key order: AFTER, BEFORE, TRADE:...): the names point at its cells
+                wb.name(AnswerBook.name("what-if", "VAR"), main.name(), "$B$" + (beforeRow + 1));
+                wb.name(AnswerBook.name("what-if", "ES"), main.name(), "$C$" + (beforeRow + 1));
                 wb.name(AnswerBook.name("what-if", "INCREMENTAL_VAR"), main.name(), "$D$" + (beforeRow + 1));
                 return row;
             }
