@@ -1,7 +1,12 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0
+
+- Known at release (2026-11-29; fixed in the next release): the kit's scan of `drishti-risk-market-0.1.0.jar` reports two findings the release
+  build does not gate on (`MarketKitIT` skipped; `MarketRecordedIT` and `CcrRecordedIT`, the recorded bit-for-bit runs, pass): `delivery / links
+  closed` (`org.bytedeco.javacpp.tools.Slf4jLogger`, referenced from `org.bytedeco.javacpp.tools.Logger`, resolves nowhere) and `scan / closed`
+  (72 findings in the hostcompat classes: reflection by name, mutable static state, threads that are not the host's). The JAR's answers are unchanged.
 
 - `market-risk`, kit (2026-11-28, Drishti lane S2b): the workbooks use only the functions Excel, LibreOffice and Google Sheets share and
   whole ranges (expected shortfall as the sum of the k smallest by `SMALL`, k by `ROUNDUP`, `NORM.S.INV`, the normal density by `EXP` and
