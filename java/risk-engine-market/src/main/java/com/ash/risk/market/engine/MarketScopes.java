@@ -191,6 +191,11 @@ final class MarketScopes {
             return out.build();
         }
 
+        /** A row of the lens's book as the index's row (itself on the normal set; the stress set's trade's row of scope-index). */
+        int indexRow(int there) {
+            return usd == index ? there : index.book().tradeOrdinal(usd.book().tradeId(there));
+        }
+
         /** The configured calculator (a lens measures at its own confidences from it). */
         VarCalc base() {
             return options.calc();
@@ -352,9 +357,43 @@ final class MarketScopes {
                 to[i] = i + VarLens.TEN - 1;
             }
         }
+        double[] worst = null;
+        double[] worstPnl = null;
+        double[] keys = null;
+        if (!"parts".equals(partBy(request)) || request.param("parts") instanceof Collection<?>) {
+            Listed ls = listed(request, control, o, a.set());
+            if (ls == null) {
+                return null;
+            }
+            boolean[] shown = shown(request, control, o, a.set(), ls);
+            List<double[]> vs = new ArrayList<>();
+            List<Integer> kept = new ArrayList<>();
+            for (int i = 0; i < ls.parts().size(); i++) {
+                if (shown[i]) {
+                    vs.add(o.apply(ls.parts().get(i).v()));
+                    kept.add(ls.key(i));
+                }
+            }
+            if (!vs.isEmpty()) {                                        // Drishti's ranked table: the part that lost most (the first on a tie)
+                int n = l.v().length;
+                worst = new double[n];
+                worstPnl = new double[n];
+                for (int j = 0; j < n; j++) {
+                    int w = 0;
+                    for (int i = 1; i < vs.size(); i++) {
+                        if (vs.get(i)[j] < vs.get(w)[j]) {
+                            w = i;
+                        }
+                    }
+                    worst[j] = w;
+                    worstPnl[j] = vs.get(w)[j];
+                }
+                keys = ls.keyed() ? toDoubles(kept) : null;
+            }
+        }
         Tables.Builder t = Tables.of(descriptor.schema("scope-path"));
         t.row((long) a.members(), (long) a.hidden(), ms.var(), ms.es(), ms.varScenario() < 0 ? null : (long) ms.varScenario(), (long) ms.k(),
-                (long) ms.esCount(), l.v().clone(), order, h.edges().clone(), counts, from, to);
+                (long) ms.esCount(), l.v().clone(), order, h.edges().clone(), counts, from, to, worst, worstPnl, keys);
         return t.build();
     }
 
@@ -464,22 +503,16 @@ final class MarketScopes {
         if (a == null) {
             return null;
         }
-        boolean byPosition = "position".equals(String.valueOf(request.param("part-by")));
-        if (!byPosition && !(request.param("parts") instanceof Collection<?>)) {
+        String by = partBy(request);
+        if (by.equals("parts") && !(request.param("parts") instanceof Collection<?>)) {
             throw new EngineException("ENG-3001", Kind.REFUSED, "scope-contributions needs parts: row sets of scope-index, each ended by -1 "
-                    + "(or part-by position)");
+                    + "(or part-by position or trade)");
         }
-        List<Summed> ps;
-        List<Integer> positions = null;
-        if (byPosition) {
-            positions = new ArrayList<>();
-            ps = positionParts(request, control, o, a.set(), positions);
-        } else {
-            ps = hostParts(request, control, o);
-        }
-        if (ps == null) {
+        Listed ls = listed(request, control, o, a.set());
+        if (ls == null) {
             return null;
         }
+        List<Summed> ps = ls.parts();
         Lensed l = a.through(o);
         VarCalc calc = o.calc();
         List<VarCalc.Part> parts = new ArrayList<>(ps.size());
@@ -491,12 +524,10 @@ final class MarketScopes {
         }
         List<VarCalc.Contribution> cs = calc.contributions(l.v(), l.ms(), parts, i -> o.lens == null ? ps.get(i).own() : null);
         int scen = scenario(request, o, l.v().length);
-        int top = request.param("top") instanceof Number n ? n.intValue() : 0;
-        boolean[] shown = new boolean[ps.size()];
-        java.util.Arrays.fill(shown, true);
-        boolean cut = byPosition && top > 0 && ps.size() > top;
-        if (cut) {
-            shown = largest(request, control, o, a.set(), positions, top);
+        boolean[] shown = shown(request, control, o, a.set(), ls);
+        boolean cut = false;
+        for (boolean x : shown) {
+            cut |= !x;
         }
         Tables.Builder t = Tables.of(descriptor.schema("scope-contributions"));
         for (int i = 0; i < cs.size(); i++) {
@@ -505,9 +536,10 @@ final class MarketScopes {
             }
             VarCalc.Contribution c = cs.get(i);
             t.row((long) i, (long) ps.get(i).members(), c.standaloneVar(), c.standaloneEs(), c.componentVar(), c.componentEs(), c.pct(),
-                    c.incrementalVar(), positions == null ? null : (long) positions.get(i), scen < 0 ? null : vectors.get(i)[scen], null, null, null);
+                    c.incrementalVar(), ls.positions() == null ? null : (long) ls.positions().get(i), scen < 0 ? null : vectors.get(i)[scen], null,
+                    null, null, ls.trades() == null ? null : (long) ls.trades().get(i));
         }
-        if (cut) {                                                      // the others as one part, and the totals over every position
+        if (cut) {                                                      // the others as one part, and the totals over every part
             double[] rest = new double[l.v().length];
             int members = 0;
             int count = 0;
@@ -522,9 +554,81 @@ final class MarketScopes {
             }
             VarCalc.Contribution c = calc.contributions(l.v(), l.ms(), List.of(new VarCalc.Part("REST", null, null, rest, Double.NaN))).get(0);
             t.row(-1L, (long) members, c.standaloneVar(), c.standaloneEs(), c.componentVar(), c.componentEs(), c.pct(), c.incrementalVar(), null,
-                    scen < 0 ? null : rest[scen], (long) count, sumAlone, VarMath.component(l.v(), l.ms().tail(), l.ms().scale()));
+                    scen < 0 ? null : rest[scen], (long) count, sumAlone, VarMath.component(l.v(), l.ms().tail(), l.ms().scale()), null);
         }
         return t.build();
+    }
+
+    /** The request's {@code part-by}: {@code parts} (the host's row sets), {@code position} or {@code trade} (the engine's own). */
+    private static String partBy(Request request) {
+        Object p = request.param("part-by");
+        return p == null ? "parts" : String.valueOf(p);
+    }
+
+    /**
+     * The parts of a request, each summed as a row set: the host's ({@code parts}, {@code part-nodes}: {@code positions} and {@code trades}
+     * null), or with {@code part-by} the row set's own positions ({@code positions} each part's position) or trades ({@code trades} each
+     * part's row of scope-index, {@code positions} its position), in the book's order.
+     */
+    private record Listed(List<Summed> parts, List<Integer> positions, List<Integer> trades) {
+
+        /** True when the engine listed the parts (each has a key the host maps). */
+        boolean keyed() {
+            return positions != null;
+        }
+
+        /** A part's key: its trade's row (part-by trade), its position (part-by position); its index for the host's parts. */
+        int key(int i) {
+            return trades != null ? trades.get(i) : positions != null ? positions.get(i) : i;
+        }
+    }
+
+    /** The request's parts ({@link Listed}); null: no FX on the set. */
+    private Listed listed(Request request, Control control, Over o, OrdinalSet set) throws EngineException {
+        switch (partBy(request)) {
+            case "position" -> {
+                List<Integer> positions = new ArrayList<>();
+                List<Summed> ps = positionParts(request, control, o, set, positions);
+                return ps == null ? null : new Listed(ps, positions, null);
+            }
+            case "trade" -> {
+                VarBook b = o.usd.book();
+                List<Integer> rows = new ArrayList<>();
+                set.forEach(rows::add);
+                List<Summed> ps = new ArrayList<>(rows.size());
+                List<Integer> positions = new ArrayList<>(rows.size());
+                List<Integer> trades = new ArrayList<>(rows.size());
+                for (int r : rows) {
+                    control.check();
+                    Summed s = summedThere(request, control, o, OrdinalSet.of(r), null, true, 0);
+                    if (s == null) {
+                        return null;
+                    }
+                    ps.add(s);
+                    positions.add(b.positionOf(r));
+                    trades.add(o.indexRow(r));
+                }
+                return new Listed(ps, positions, trades);
+            }
+            default -> {
+                List<Summed> ps = hostParts(request, control, o);
+                return ps == null ? null : new Listed(ps, null, null);
+            }
+        }
+    }
+
+    /**
+     * Which parts are rows: every one, or with {@code part-by} and {@code top} (more parts than it) the largest {@code top} by gross size as
+     * Drishti's max-parts cut ranks them ({@link #largest}).
+     */
+    private boolean[] shown(Request request, Control control, Over o, OrdinalSet set, Listed ls) throws EngineException {
+        int top = request.param("top") instanceof Number n ? n.intValue() : 0;
+        boolean[] shown = new boolean[ls.parts().size()];
+        if (!ls.keyed() || top <= 0 || shown.length <= top) {
+            java.util.Arrays.fill(shown, true);
+            return shown;
+        }
+        return largest(request, control, o, set, ls, top);
     }
 
     /**
@@ -590,30 +694,35 @@ final class MarketScopes {
     }
 
     /**
-     * Which of the positions are rows when they are more than {@code top}: the largest by gross size as Drishti's max-parts cut ranks them
-     * ({@code VarViews.Sizer} and {@code largest}: the position's MARKET_VALUE when the set holds it whole, else its rows' absolute PV, else
-     * their absolute QUANTITY; ties the first), on the book in the reporting currency.
+     * Which of the parts are rows when they are more than {@code top}: the largest by gross size as Drishti's max-parts cut ranks them
+     * ({@code VarViews.Sizer} and {@code largest}: a position's MARKET_VALUE when the set holds it whole, else its rows' absolute PV, else
+     * their absolute QUANTITY; a trade's absolute PV, else its absolute QUANTITY; ties the first), on the book in the reporting currency.
      */
-    private boolean[] largest(Request request, Control control, Over o, OrdinalSet set, List<Integer> positions, int top) throws EngineException {
+    private boolean[] largest(Request request, Control control, Over o, OrdinalSet set, Listed ls, int top) throws EngineException {
         VarBook b = inCurrency(request, control, o.usd, o.set).book();
         double[] mv = b.positions() == null ? null : b.positions().numberColumn("MARKET_VALUE");
         double[] pv = b.trades() == null ? null : b.trades().numberColumn("PV");
         double[] qty = b.trades() == null ? null : b.trades().numberColumn("QUANTITY");
-        int n = positions.size();
+        java.util.function.IntToDoubleFunction trade = r -> {
+            double p = pv == null ? Double.NaN : pv[r];
+            double q = qty == null ? Double.NaN : qty[r];
+            return Double.isNaN(p) ? Math.abs(Double.isNaN(q) ? 0 : q) : Math.abs(p);
+        };
+        int n = ls.parts().size();
         double[] size = new double[n];
         for (int i = 0; i < n; i++) {
-            int pi = positions.get(i);
+            if (ls.trades() != null) {
+                size[i] = trade.applyAsDouble(ls.parts().get(i).set().first());   // the trade's row of the lens's book
+                continue;
+            }
+            int pi = ls.positions().get(i);
             double m = mv == null ? Double.NaN : mv[pi];
             if (!Double.isNaN(m) && b.positionWithin(pi, set)) {
                 size[i] = Math.abs(m);
                 continue;
             }
             double[] s = {0};
-            b.forEachPositionMemberIn(pi, set, r -> {
-                double p = pv == null ? Double.NaN : pv[r];
-                double q = qty == null ? Double.NaN : qty[r];
-                s[0] += Double.isNaN(p) ? Math.abs(Double.isNaN(q) ? 0 : q) : Math.abs(p);
-            });
+            b.forEachPositionMemberIn(pi, set, r -> s[0] += trade.applyAsDouble(r));
             size[i] = s[0];
         }
         Integer[] idx = new Integer[n];

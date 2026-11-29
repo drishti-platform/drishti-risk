@@ -1,0 +1,256 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of i9a C20 (engine asks, I9A_C20_ENGINE_ASKS.md): the five shapes the host still sent in-tree. Read through Drishti's
+# in-tree route: VarViews.path (the ranked table's "from": the part that lost most on each scenario, the first part on a tie, over the
+# parts VarViews.parts lists: child nodes, terms, the largest max-parts positions of a leaf, a position's trades), VarViews.contributions
+# with by=trade (VarViews.listed "trade": each trade of the scope a part, the largest max-parts by |PV| else |QUANTITY|, the totals over all),
+# VarOfficialStore (a currency's official records are its own: var/official/<CCY>/, never converted) and VarEngineHistory.statistics with
+# the regulatory options (drishti.var.stress.average-days / average-weeks). The day: three trades, four scenarios, MGMT over DESK: T1 and
+# T2 are position P1 on desk A (one security, S1: the position rule keys on SECURITY_ID), T3 is position P2 on desk B (ordinals 0, 1, 2; positions 0, 1). P1 = T1 + T2 = [-8, -1, 4, 3], P2 = T3 =
+# [4, -8, -1, 6], the bank [-4, -9, 3, 9]. Every value was worked by hand and checked in IEEE doubles in the same order of operations as
+# VarMath and VarCalc (component VaR over the tail ranks 1..3 scaled to the VaR).
+suite: market-risk/c20-asks-by-hand
+engine: market-risk
+since: "0.1"
+description: scope-path parts (host row sets, part-by position with top, part-by trade) and the part that lost most per scenario; scope-contributions part-by trade (with top); official-history and official-backtest in a currency of their own; official-statistics with average-days and stress-weeks.
+given:
+  snapshot: { date: "2026-01-13" }
+  options:
+    hierarchies:
+      - { id: MGMT, title: Management, levels: DESK, level-names: desk, ids: leaf, root-id: BANK, root-name: Bank }
+    position-rules:
+      - { name: listed, key: [ SECURITY_ID ] }
+  inputs:
+    scenario-pv: absent
+    pnl-vector:
+      rows:
+        - { VECTOR_ID: V1, SCENARIO_SET_ID: HS-4, TRADE_ID: T1, POSITION_ID: P1, SECURITY_ID: S1, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PV: 100, PNL: [ -10, 5, 3, -2 ] }
+        - { VECTOR_ID: V2, SCENARIO_SET_ID: HS-4, TRADE_ID: T2, POSITION_ID: P1, SECURITY_ID: S1, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PV: 50, PNL: [ 2, -6, 1, 5 ] }
+        - { VECTOR_ID: V3, SCENARIO_SET_ID: HS-4, TRADE_ID: T3, POSITION_ID: P2, SECURITY_ID: S2, TRADE_STATUS: NEW, CURRENCY: USD, DESK: B, TT_BOOK: B1, PV: 300, PNL: [ 4, -8, -1, 6 ] }
+    scenario-set:
+      rows:
+        - { SCENARIO_SET_ID: HS-4, SET_TYPE: HISTORICAL, SCENARIO_DATES: "2026-01-07,2026-01-08,2026-01-09,2026-01-12" }
+    fx-scenario:
+      rows:
+        - { FX_SCENARIO_ID: FX-EUR, SCENARIO_SET_ID: HS-4, CURRENCY: EUR, RATE: 1.25, RATES: [ 1.25, 1.25, 1.25, 1.25 ] }
+    var-limit: absent
+    system-basket: absent
+    var-history:
+      rows:
+        - { BUSINESS_DATE: "2026-01-02", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 20, HYPO_PNL: 0 }
+        - { BUSINESS_DATE: "2026-01-07", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, HYPO_PNL: 1, CURRENCY: USD }
+        - { BUSINESS_DATE: "2026-01-08", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 9, HYPO_PNL: -6, CURRENCY: USD }
+        - { BUSINESS_DATE: "2026-01-09", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 10, HYPO_PNL: 2, CURRENCY: USD }
+        - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 7, ES: 6, CONFIDENCE: 0.99, SVAR: 11, HYPO_PNL: -5.5, CURRENCY: USD }
+        - { BUSINESS_DATE: "2026-01-07", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 4, ES: 5, CONFIDENCE: 0.99, SVAR: 30, HYPO_PNL: 1, CURRENCY: EUR }
+        - { BUSINESS_DATE: "2026-01-08", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 4, ES: 5, CONFIDENCE: 0.99, SVAR: 30, HYPO_PNL: -6, CURRENCY: EUR }
+        - { BUSINESS_DATE: "2026-01-09", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 4, ES: 5, CONFIDENCE: 0.99, SVAR: 30, HYPO_PNL: 2, CURRENCY: EUR }
+        - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 6, ES: 5, CONFIDENCE: 0.99, SVAR: 30, HYPO_PNL: -3, CURRENCY: EUR }
+cases:
+  - id: the-path-of-the-bank-and-the-desk-that-lost-most
+    source: "by hand after VarViews.path: the bank [-4, -9, 3, 9] ranked worst first (scenarios 1, 0, 2, 3), VaR and ES 9 at k = 1; its parts are the desks (host row sets, each its node: desk A's stored aggregate [-8, -1, 4, 3], desk B's [4, -8, -1, 6]); on scenario 0 A lost most (-8), on 1 B (-8), on 2 B (-1), on 3 A (3, the smaller gain): FROM [0, 1, 1, 0] in the parts' order, FROM_PNL that part's P&L; no part-by: PART_KEYS null"
+    laws: { skip: [ explain ], why: "the scope outputs have no cell explanations yet (MarketSession.explain answers the 1-day node outputs); their figures are proven here by hand" }
+    request: { outputs: [ scope-index, scope-path ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1, 2 ], node: "MGMT~BANK", bins: 2, parts: [ 0, 1, -1, 2, -1 ], part-nodes: "MGMT~A,MGMT~B" }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-index:
+          subset: true
+          columns: [ ORDINAL, TRADE_ID, POSITION ]
+          rows:
+            - [ 0, T1, 0 ]
+            - [ 1, T2, 0 ]
+            - [ 2, T3, 1 ]
+        scope-path:
+          subset: true
+          columns: [ MEMBERS, VAR, ES, K, ES_COUNT, PNL, ORDER, FROM, FROM_PNL, PART_KEYS ]
+          rows:
+            - [ 3, 9, 9, 1, 1, [ -4, -9, 3, 9 ], [ 1, 0, 2, 3 ], [ 0, 1, 1, 0 ], [ -8, -8, -1, 3 ], null ]
+
+  - id: the-part-that-lost-most-through-the-10-day-lens
+    source: "by hand after VarViews.path through a lens (each part's vector through VarLens.apply, as the path's own): the same parts times sqrt(10); the worst part on each scenario is unchanged ([0, 1, 1, 0]), its P&L -8, -8, -1 and 3 times sqrt(10)"
+    laws: { skip: [ explain ], why: "the scope outputs have no cell explanations yet (MarketSession.explain answers the 1-day node outputs); their figures are proven here by hand" }
+    request: { outputs: [ scope-path ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1, 2 ], node: "MGMT~BANK", bins: 2, parts: [ 0, 1, -1, 2, -1 ], part-nodes: "MGMT~A,MGMT~B", horizon: 10d, ten-day-method: sqrt10 }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-path:
+          subset: true
+          columns: [ MEMBERS, FROM, FROM_PNL ]
+          rows:
+            - [ 3, [ 0, 1, 1, 0 ], [ "0xc0394c583ada5b53", "0xc0394c583ada5b53", "0xc0094c583ada5b53", "0x4022f9422c23c47e" ] ]
+
+  - id: the-path-of-an-expression-by-its-terms
+    source: "by hand after VarViews.path over an expression's terms (VarSelection.parts: each term's rows not in an earlier term): the host sends the terms' row sets with no node (T1 alone [-10, 5, 3, -2]; T2 + T3 [6, -14, 0, 11]); scenario 0: T1 -10; 1: the second -14; 2: the second 0 (T1 3); 3: T1 -2; a tie takes the first part (none here)"
+    laws: { skip: [ explain ], why: "the scope outputs have no cell explanations yet (MarketSession.explain answers the 1-day node outputs); their figures are proven here by hand" }
+    request: { outputs: [ scope-path ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1, 2 ], bins: 2, parts: [ 0, -1, 1, 2, -1 ] }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-path:
+          subset: true
+          columns: [ MEMBERS, VAR, FROM, FROM_PNL ]
+          rows:
+            - [ 3, 9, [ 0, 1, 1, 0 ], [ -10, -14, 0, -2 ] ]
+
+  - id: a-tie-takes-the-first-part
+    source: "by hand after VarViews.path (a part replaces the worst only when strictly lower): P2's row set sent twice as two parts, equal on every scenario: the first part (0) on each, its P&L P2's [4, -8, -1, 6]"
+    laws: { skip: [ explain ], why: "the scope outputs have no cell explanations yet (MarketSession.explain answers the 1-day node outputs); their figures are proven here by hand" }
+    request: { outputs: [ scope-path ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 2 ], bins: 2, parts: [ 2, -1, 2, -1 ] }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-path:
+          subset: true
+          columns: [ MEMBERS, FROM, FROM_PNL ]
+          rows:
+            - [ 1, [ 0, 0, 0, 0 ], [ 4, -8, -1, 6 ] ]
+
+  - id: the-path-by-position-keeps-the-largest
+    source: "by hand after VarViews.listed and largest (max-parts 1): the bank's positions by gross size, P1 |100| + |50| = 150 (no MARKET_VALUE: its rows' absolute PV), P2 300: P2 alone is a part, so the part that lost most is P2 on every scenario; PART_KEYS its position index 1"
+    laws: { skip: [ explain ], why: "the scope outputs have no cell explanations yet (MarketSession.explain answers the 1-day node outputs); their figures are proven here by hand" }
+    request: { outputs: [ scope-path ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1, 2 ], node: "MGMT~BANK", bins: 2, part-by: position, top: 1 }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-path:
+          subset: true
+          columns: [ MEMBERS, VAR, FROM, FROM_PNL, PART_KEYS ]
+          rows:
+            - [ 3, 9, [ 0, 0, 0, 0 ], [ 4, -8, -1, 6 ], [ 1 ] ]
+
+  - id: the-path-by-position-every-one
+    source: "by hand: the bank's two positions uncut (top 0), in the book's order P1, P2: the same worst parts as the desks' ([0, 1, 1, 0]), PART_KEYS [0, 1]"
+    laws: { skip: [ explain ], why: "the scope outputs have no cell explanations yet (MarketSession.explain answers the 1-day node outputs); their figures are proven here by hand" }
+    request: { outputs: [ scope-path ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1, 2 ], node: "MGMT~BANK", bins: 2, part-by: position }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-path:
+          subset: true
+          columns: [ MEMBERS, FROM, FROM_PNL, PART_KEYS ]
+          rows:
+            - [ 3, [ 0, 1, 1, 0 ], [ -8, -8, -1, 3 ], [ 0, 1 ] ]
+
+  - id: the-path-of-a-position-by-its-trades
+    source: "by hand after VarViews.path of a position (its parts are its trades): P1 [-8, -1, 4, 3], VaR 8; T1 [-10, 5, 3, -2] and T2 [2, -6, 1, 5]: scenario 0 T1 (-10), 1 T2 (-6), 2 T2 (1 against 3), 3 T1 (-2); PART_KEYS the trades' rows 0 and 1"
+    laws: { skip: [ explain ], why: "the scope outputs have no cell explanations yet (MarketSession.explain answers the 1-day node outputs); their figures are proven here by hand" }
+    request: { outputs: [ scope-path ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1 ], bins: 2, part-by: trade }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-path:
+          subset: true
+          columns: [ MEMBERS, VAR, FROM, FROM_PNL, PART_KEYS ]
+          rows:
+            - [ 2, 8, [ 0, 1, 1, 0 ], [ -10, -6, 1, -2 ], [ 0, 1 ] ]
+
+  - id: the-trades-of-a-position
+    source: "by hand after VarViews.contributions by=trade: P1 [-8, -1, 4, 3] ranked 0, 1, 3, 2: VaR and ES 8; tail ranks 1..3 (scenarios 0, 1, 3) sum -6, smoothed VaR 2, scale 8 / 2 = 4. T1: standalone 10 (scenario 0), component -(-10 + 5 - 2) / 3 x 4 = 28/3, component ES 10, share 28/3 / 8, incremental 8 - VaR(T2) = 2; T2: standalone 6, component -(2 - 6 + 5) / 3 x 4 = -4/3, component ES -2, incremental 8 - 10 = -2; POSITION 0 (P1) for both, TRADE each one's row"
+    laws: { skip: [ explain ], why: "the scope outputs have no cell explanations yet (MarketSession.explain answers the 1-day node outputs); their figures are proven here by hand" }
+    request: { outputs: [ scope-contributions ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1 ], part-by: trade }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-contributions:
+          subset: true
+          columns: [ PART, MEMBERS, STANDALONE_VAR, STANDALONE_ES, COMPONENT_VAR, COMPONENT_ES, PCT, INCREMENTAL_VAR, POSITION, TRADE, PARTS, SUM_STANDALONE_VAR, SUM_COMPONENT_VAR ]
+          rows:
+            - [ 0, 1, 10, 10, "0x4022aaaaaaaaaaab", 10, "0x3ff2aaaaaaaaaaab", 2, 0, 0, null, null, null ]
+            - [ 1, 1, 6, 6, "0xbff5555555555555", -2, "0xbfc5555555555555", -2, 0, 1, null, null, null ]
+
+  - id: the-largest-trade-and-the-rest
+    source: "by hand after VarViews.listed by=trade and largest (max-parts 1): T1 |PV| 100 against T2 50: T1 is a row, T2 the REST row (PART -1, one trade, its own figures against P1's); SUM_STANDALONE_VAR 10 + 6 = 16 over every trade, SUM_COMPONENT_VAR P1's own component over its tail -(-6) / 3 x 4 = 8 (the trades partition it)"
+    laws: { skip: [ explain ], why: "the scope outputs have no cell explanations yet (MarketSession.explain answers the 1-day node outputs); their figures are proven here by hand" }
+    request: { outputs: [ scope-contributions ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1 ], part-by: trade, top: 1 }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-contributions:
+          subset: true
+          columns: [ PART, MEMBERS, STANDALONE_VAR, COMPONENT_VAR, COMPONENT_ES, INCREMENTAL_VAR, POSITION, TRADE, PARTS, SUM_STANDALONE_VAR, SUM_COMPONENT_VAR ]
+          rows:
+            - [ -1, 1, 6, "0xbff5555555555555", -2, -2, null, null, 1, 16, 8 ]
+            - [ 0, 1, 10, "0x4022aaaaaaaaaaab", 10, 2, 0, 0, null, null, null ]
+
+  - id: the-bank-by-position-the-largest-and-the-totals-over-all
+    source: "by hand after Drishti's max-parts cut (the host asks every position and the engine cuts): P2 (300) is the row, P1 (150) the REST row; SUM_STANDALONE_VAR P1's 8 + P2's 8 = 16 over every position; SUM_COMPONENT_VAR the bank's own component: tail scenarios 1, 0, 2 sum -10, smoothed 10/3, scale 9 / (10/3), -(-10) / 3 x scale"
+    laws: { skip: [ explain ], why: "the scope outputs have no cell explanations yet (MarketSession.explain answers the 1-day node outputs); their figures are proven here by hand" }
+    request: { outputs: [ scope-contributions ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1, 2 ], node: "MGMT~BANK", part-by: position, top: 1 }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-contributions:
+          subset: true
+          columns: [ PART, MEMBERS, STANDALONE_VAR, POSITION, TRADE, PARTS, SUM_STANDALONE_VAR, SUM_COMPONENT_VAR ]
+          rows:
+            - [ -1, 2, 8, null, null, 1, 16, "0x4022000000000000" ]
+            - [ 1, 1, 8, 1, null, null, null, null ]
+
+  - id: the-official-history-in-its-own-currency
+    source: "by hand after VarOfficialStore.history(node, date, days, EUR): the EUR records are their own (var/official/EUR/), read as stored: VaR 4, 4, 4, 6; the hypothetical P&L 1, -6, 2, -3 against the record before (4, 4, 4): -6 < -4 is an exception (01-08), -3 is not; the USD records of the same dates are not read"
+    laws: { skip: [ explain ], why: "official-history and official-backtest have no measure cells to explain (they are read as stored)" }
+    request: { outputs: [ official-history, official-backtest ], params: { node: "MGMT~A", days: 250, currency: EUR }, visibility: { var-history: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        official-history:
+          subset: true
+          columns: [ NODE_ID, DATE, VAR, ES, HYPO_PNL, EXCEPTION ]
+          rows:
+            - [ "MGMT~A", "2026-01-07", 4, 5, 1, false ]
+            - [ "MGMT~A", "2026-01-08", 4, 5, -6, true ]
+            - [ "MGMT~A", "2026-01-09", 4, 5, 2, false ]
+            - [ "MGMT~A", "2026-01-12", 6, 5, -3, false ]
+        official-backtest:
+          subset: true
+          columns: [ NODE_ID, RECORDS, DAYS, EXCEPTIONS ]
+          rows:
+            - [ "MGMT~A", 4, 3, 1 ]
+
+  - id: the-official-history-in-usd-without-a-currency-column
+    source: "by hand: USD (the default) reads the USD records, a record without CURRENCY counting as USD (01-02, as published before): VaR 5, 5, 5, 5, 7; hypothetical 0, 1, -6, 2, -5.5 against the record before (5): 01-08 and 01-12 are exceptions"
+    laws: { skip: [ explain ], why: "official-history and official-backtest have no measure cells to explain (they are read as stored)" }
+    request: { outputs: [ official-history, official-backtest ], params: { node: "MGMT~A", days: 250 }, visibility: { var-history: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        official-history:
+          subset: true
+          columns: [ NODE_ID, DATE, VAR, HYPO_PNL, EXCEPTION ]
+          rows:
+            - [ "MGMT~A", "2026-01-02", 5, 0, false ]
+            - [ "MGMT~A", "2026-01-07", 5, 1, false ]
+            - [ "MGMT~A", "2026-01-08", 5, -6, true ]
+            - [ "MGMT~A", "2026-01-09", 5, 2, false ]
+            - [ "MGMT~A", "2026-01-12", 7, -5.5, true ]
+        official-backtest:
+          subset: true
+          columns: [ NODE_ID, RECORDS, DAYS, EXCEPTIONS ]
+          rows:
+            - [ "MGMT~A", 5, 4, 2 ]
+
+  - id: statistics-with-the-settings
+    source: "by hand after VarEngineHistory.statistics with the engine's settings (60 days, 12 weeks): the USD records only (the EUR ones are another currency's), 5 in FY2026; the VaR average of the newest 60 records takes all 5: 27 / 5; the stressed average of the 12 weeks to 01-12 (from 2025-10-21) all 5: 58 / 5"
+    laws: { skip: [ explain ], why: "official-statistics has no measure cells to explain (it is read as stored)" }
+    request: { outputs: [ official-statistics ], params: { node: "MGMT~A", period: "", measure: var }, visibility: { var-history: all, desk-pnl: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        official-statistics:
+          subset: true
+          columns: [ NODE_ID, RECORDS, AVERAGE, AVERAGE_N_DAYS, AVERAGE_N_RECORDS, AVERAGE_N_FROM, AVERAGE_N, STRESS_WEEKS, STRESS_FROM, STRESSED_RECORDS, STRESSED_AVERAGE ]
+          rows:
+            - [ "MGMT~A", 5, 5.4, 60, 5, "2026-01-02", 5.4, 12, "2025-10-21", 5, 11.6 ]
+
+  - id: statistics-with-the-hosts-regulatory-options
+    source: "by hand after VarEngineHistory.statistics with average-days 2 and stress-weeks 1 (the host's drishti.var.stress options): the VaR average of the newest 2 records (01-12 and 01-09): (7 + 5) / 2 = 6 from 01-09; the stressed VaR of the week to 01-12 (from 01-06: 01-07, 01-08, 01-09, 01-12; 01-02 is before it): (8 + 9 + 10 + 11) / 4 = 9.5; both options echoed"
+    laws: { skip: [ explain ], why: "official-statistics has no measure cells to explain (it is read as stored)" }
+    request: { outputs: [ official-statistics ], params: { node: "MGMT~A", period: "", measure: var, average-days: 2, stress-weeks: 1 }, visibility: { var-history: all, desk-pnl: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        official-statistics:
+          subset: true
+          columns: [ NODE_ID, RECORDS, AVERAGE_N_DAYS, AVERAGE_N_RECORDS, AVERAGE_N_FROM, AVERAGE_N, STRESS_WEEKS, STRESS_FROM, STRESSED_RECORDS, STRESSED_AVERAGE, STRESSED_DATES ]
+          rows:
+            - [ "MGMT~A", 5, 2, 2, "2026-01-09", 6, 1, "2026-01-06", 4, 9.5, "2026-01-07,2026-01-08,2026-01-09,2026-01-12" ]

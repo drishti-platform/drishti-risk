@@ -67,11 +67,19 @@ final class MarketHistory {
 
     // ------------------------------------------------------------------------------------------------------------- the official records
 
-    /** The official records a request sees, to the session's date: by date, then node id, then confidence. */
+    /** The USD official records a request sees, to the session's date: by date, then node id, then confidence. */
     private Map<LocalDate, Map<String, Map<Double, MarketExtras.Official>>> officials(Filter see) {
+        return officials(see, "USD");
+    }
+
+    /**
+     * The official records of one reporting currency a request sees ({@code currency}: Drishti's records of that currency, kept apart and
+     * never converted; a record without CURRENCY is USD), to the session's date: by date, then node id, then confidence.
+     */
+    private Map<LocalDate, Map<String, Map<Double, MarketExtras.Official>>> officials(Filter see, String currency) {
         Map<LocalDate, Map<String, Map<Double, MarketExtras.Official>>> out = new TreeMap<>();
         for (MarketExtras.Official o : day.extras().officials) {
-            if (o.date().isAfter(day.date)) {
+            if (o.date().isAfter(day.date) || !o.currency().equals(currency)) {
                 continue;
             }
             Map<String, Object> keys = new HashMap<>();
@@ -298,8 +306,10 @@ final class MarketHistory {
             throw new EngineException("ENG-3001", Kind.REFUSED, "days is 2 or more, not " + days);
         }
         double q = options.calc().confidence();
+        Object cp = request.param("currency");
+        String currency = cp == null || String.valueOf(cp).isBlank() ? "USD" : String.valueOf(cp).strip().toUpperCase(java.util.Locale.ROOT);
         List<MarketExtras.Official> list = new ArrayList<>();
-        for (Map<String, Map<Double, MarketExtras.Official>> date : officials(see).values()) {
+        for (Map<String, Map<Double, MarketExtras.Official>> date : officials(see, currency).values()) {
             MarketExtras.Official o = at(date, node, q);
             if (o != null) {
                 list.add(o);
@@ -368,8 +378,8 @@ final class MarketHistory {
                 pts.add(o);
             }
         }
-        int n = options.regulatory().averageDays();
-        int weeks = options.regulatory().stressWeeks();
+        int n = setting(request, "average-days", options.regulatory().averageDays());
+        int weeks = setting(request, "stress-weeks", options.regulatory().stressWeeks());
         long synthetic = 0;                                              // the official dates of the period whose records are synthetic (Drishti counts the store's)
         for (Map.Entry<LocalDate, Map<String, Map<Double, MarketExtras.Official>>> e : recs.entrySet()) {
             if (!e.getKey().isBefore(p.from()) && !e.getKey().isAfter(p.to()) && e.getValue().values().stream()
@@ -455,6 +465,11 @@ final class MarketHistory {
                 String.join(",", missing), (long) n, lastN[0], lastN[1], lastN[2], (long) weeks, stressed[0], stressed[1], stressed[2],
                 stressed[3], stressed[4], synthetic);
         return t.build();
+    }
+
+    /** A regulatory option the request names ({@code average-days}, {@code stress-weeks}: the host's), else the engine's setting (0 or absent). */
+    private static int setting(Request request, String name, int configured) {
+        return request.param(name) instanceof Number v && v.intValue() > 0 ? v.intValue() : configured;
     }
 
     private static String day(LocalDate d) {

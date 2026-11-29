@@ -61,12 +61,12 @@ inputs:
     columns: [ PORTFOLIO_ID, NAME, TYPE, OWNER, SCOPE ]
   var-history:
     contract: risk/var-official@1
-    about: The official VaR records of earlier business dates (stored outputs the host keeps), one row per node, date and result version; the latest version of a date is read. BACKTEST_VAR is the record's VaR at the backtest's other confidence BACKTEST_CONFIDENCE (var-official contract 1.6; absent on older records), tested beside VAR. SYNTHETIC (var-official contract 1.7, the kind var-official-synthetic: a demo server's seeded history; absent or false on official records) marks a record as synthetic: the backtest, the history and the statistics count it as in the store. Backtesting, period statistics and the regulatory reports read them; they are never recomputed.
+    about: The official VaR records of earlier business dates (stored outputs the host keeps), one row per node, date and result version; the latest version of a date is read. BACKTEST_VAR is the record's VaR at the backtest's other confidence BACKTEST_CONFIDENCE (var-official contract 1.6; absent on older records), tested beside VAR. SYNTHETIC (var-official contract 1.7, the kind var-official-synthetic: a demo server's seeded history; absent or false on official records) marks a record as synthetic: the backtest, the history and the statistics count it as in the store. CURRENCY is the reporting currency the record was captured in (Drishti keeps each currency's records apart, never converted; absent or empty: USD): official-history and official-backtest read the records of the currency asked, every other output the USD records. Backtesting, period statistics and the regulatory reports read them; they are never recomputed.
     required: false
     per: []
     key: [ BUSINESS_DATE, NODE_ID, RESULT_VERSION ]
     columns: [ BUSINESS_DATE, HIERARCHY, NODE_ID, NODE_NAME, PARENT_ID, LEVEL, RESULT_VERSION, CAPTURE_ID, VAR, ES, CONFIDENCE, SVAR, SES, HYPO_PNL,
-               BACKTEST_CONFIDENCE, BACKTEST_VAR, SYNTHETIC ]
+               BACKTEST_CONFIDENCE, BACKTEST_VAR, SYNTHETIC, CURRENCY ]
     scope-columns: [ HIERARCHY, NODE_ID ]
   desk-pnl:
     contract: risk/desk-pnl@1
@@ -224,11 +224,13 @@ params:
   bins: { type: int, default: 40, label: Histogram bins, help: "The P&L path histogram's equal bins." }
   parts: { type: list, items: int, label: Parts, help: "The parts' row sets (ordinals of scope-index), one after another, each ended by -1: a node's child nodes, a scope's terms or positions." }
   part-nodes: { type: text, default: "", label: Part nodes, help: "Each part's node id when the part is a node (its stored aggregate is taken when the part is its members whole), comma-separated in the parts' order; empty for a part that is not a node." }
+  average-days: { type: int, default: 0, min: 0, max: 250, label: VaR average (business days), help: "official-statistics: the records the capital formula's VaR average takes (the host's regulatory option); 0: the engine's setting average-days." }
+  stress-weeks: { type: int, default: 0, min: 0, max: 52, label: Stressed VaR average (weeks), help: "official-statistics: the weeks the stressed VaR average takes (the host's regulatory option); 0: the engine's setting stress-weeks." }
   days: { type: int, default: 250, min: 2, label: Days, help: "The replayed history's days: the newest N scenario days of a row set against its VaR (in-sample)." }
   rows: { type: list, items: int, label: Rows, help: "The ordinals of scope-index a scope resolved to (the host resolves every scope kind; the caller's visibility selects from them). On the stress set (stressed) each row is its trade's row of the stress set's book; a trade the stress set does not hold is left out." }
   scenario-day: { type: text, default: "", label: Scenario, help: "One scenario of the lens's vector: its index in PNL (0 the oldest) or its date (YYYY-MM-DD; through the 10-day sums, the last day of a window); empty: none. scope-contributions then gives each part's P&L there (SCENARIO_PNL)." }
-  part-by: { type: enum, options: [ parts, position ], default: parts, label: Parts, help: "parts: the parts are the row sets of parts; position: each position of the row set (its rows in the set), in the book's order, listed by the engine (no parts sent)." }
-  top: { type: int, default: 0, min: 0, label: Largest parts, help: "With part-by position: at most this many positions are rows, the largest by gross size (Drishti's max-parts rule: the position's MARKET_VALUE when the set holds it whole, else its rows' absolute PV, else their absolute QUANTITY; ties the first), in the book's order, and one REST row (PART -1) for the others; 0: every position." }
+  part-by: { type: enum, options: [ parts, position, trade ], default: parts, label: Parts, help: "parts: the parts are the row sets of parts; position: each position of the row set (its rows in the set), in the book's order, listed by the engine (no parts sent); trade: each row of the row set (a trade), in the book's order, listed by the engine." }
+  top: { type: int, default: 0, min: 0, label: Largest parts, help: "With part-by position or trade: at most this many parts are rows, the largest by gross size (Drishti's max-parts rule: a position's MARKET_VALUE when the set holds it whole, else its rows' absolute PV, else their absolute QUANTITY; a trade's absolute PV, else its absolute QUANTITY; ties the first), in the book's order; scope-contributions adds one REST row (PART -1) for the others, scope-path takes the part that lost most among the largest only; 0: every part." }
   matured: { type: bool, default: false, label: With matured items, help: "True: the figures with the scope's matured records added (Drishti's matured-items switch; never the official figure): a record whose status is live and whose MATURITY_DATE is before the date, or whose status is MATURED, is never a row of the book; the switch adds the same scope's matured records (their own book, each vector kept as float32 as Drishti keeps them) to the scope's 1-day vector, then the lens. node-var: each node's own matured records; scope-var and scope-path: the node's (node) or matured-rows. Refused on the stress set and when the matured records are more than 1% of the date's (over 100)." }
   matured-rows: { type: list, items: int, label: Matured rows, help: "With matured: the ordinals of scope-matured-index the scope resolves to on the matured records (the host resolves the scope over them as over scope-index); absent: the node's (node) matured records." }
   within-rows: { type: list, items: int, label: Within, help: "A basket's own tree (Drishti's tree within): node-var, node-var-horizon and node-pvar answer each node's part of these rows (ordinals of scope-index, the caller's visibility selecting), a node the rows are not in left out, no limits; a node's part that is the node whole is its stored aggregate." }
@@ -424,13 +426,13 @@ outputs:
       - { name: HYPOTHETICAL, type: number, nullable: false, label: Hypothetical P&L }
       - { name: RTPL, type: number, nullable: true, label: Risk-theoretical P&L }
       - { name: EXCEPTION, type: boolean, nullable: false, label: Exception }
-      - { name: SYNTHETIC, type: boolean, nullable: false, label: Synthetic day (the record of the day before or the day's own is synthetic) }
+      - { name: SYNTHETIC, type: boolean, nullable: false, label: "Synthetic day (the record of the day before or the day's own is synthetic)" }
   official-history:
     title: A node's official history
-    about: "One row per official date of a node (SYNTHETIC: the record is a demo server's seeded history; its latest result version at the engine's confidence, to the date; the newest DAYS of them, oldest first): the record's VaR, ES and hypothetical P&L as stored, never recomputed, and EXCEPTION when the day's hypothetical P&L is below minus the VaR of the record before it (Drishti's history of a node with official records)."
+    about: "One row per official date of a node (SYNTHETIC: the record is a demo server's seeded history; its latest result version at the engine's confidence, to the date; the newest DAYS of them, oldest first): the record's VaR, ES and hypothetical P&L as stored, never recomputed, and EXCEPTION when the day's hypothetical P&L is below minus the VaR of the record before it (Drishti's history of a node with official records). currency: the records captured in that reporting currency (the var-history column CURRENCY; Drishti's own records of a currency, never converted), USD by default."
     shape: series
     axis: DATE
-    params: [ node, days ]
+    params: [ node, days, currency ]
     needs: [ var-history ]
     key: [ NODE_ID, DATE ]
     columns:
@@ -443,8 +445,8 @@ outputs:
       - { name: SYNTHETIC, type: boolean, nullable: false, label: Synthetic record }
   official-backtest:
     title: The backtest of a node's official history
-    about: "The days of official-history tested against the record of the day before (from the second day): the exceptions, the zone (Basel's 4/9 limits scaled for fewer than 250 days), Kupiec's and Christoffersen's tests (the likelihood ratios and p-values within relative 1e-12: the platform's log and exp). One row; none when the node has no official record."
-    params: [ node, days ]
+    about: "The days of official-history tested against the record of the day before (from the second day): the exceptions, the zone (Basel's 4/9 limits scaled for fewer than 250 days), Kupiec's and Christoffersen's tests (the likelihood ratios and p-values within relative 1e-12: the platform's log and exp). One row; none when the node has no official record. currency: as official-history."
+    params: [ node, days, currency ]
     needs: [ var-history ]
     key: [ NODE_ID ]
     columns:
@@ -481,8 +483,8 @@ outputs:
       - { name: MISSING_DAYS, type: integer, nullable: false, label: Weekdays without a record }
   official-statistics:
     title: A node's period statistics as a host shows them
-    about: "One row per node asked: period-stats' figures with what a page shows beside them, read from the official records (never recomputed): the period end, high and low with each record's date, result version and capture id; the average; the official dates overall (the oldest and the newest to the date: a period still open is a preview); the weekdays from the first record or the period's start to its end or the newest record without a record of the measure (a weekday whose desk P&L input is delivered and holds no row is a holiday), as dates; SYNTHETIC counts the official dates of the period whose records are synthetic; the capital formula's averages (VaR measure only) with the records they take: the last AVERAGE_N_DAYS records' VaR (the mean as a compensated sum, newest first) and the stressed VaR of the STRESS_WEEKS weeks to the period end, with the dates used and the records without one."
-    params: [ node, period, measure ]
+    about: "One row per node asked: period-stats' figures with what a page shows beside them, read from the official records (never recomputed): the period end, high and low with each record's date, result version and capture id; the average; the official dates overall (the oldest and the newest to the date: a period still open is a preview); the weekdays from the first record or the period's start to its end or the newest record without a record of the measure (a weekday whose desk P&L input is delivered and holds no row is a holiday), as dates; SYNTHETIC counts the official dates of the period whose records are synthetic; the capital formula's averages (VaR measure only) with the records they take: the last AVERAGE_N_DAYS records' VaR (the mean as a compensated sum, newest first) and the stressed VaR of the STRESS_WEEKS weeks to the period end, with the dates used and the records without one. AVERAGE_N_DAYS and STRESS_WEEKS are the params average-days and stress-weeks when given (the host's regulatory options), else the engine's settings. The USD records only."
+    params: [ node, period, measure, average-days, stress-weeks ]
     needs: [ var-history ]
     key: [ NODE_ID ]
     columns:
@@ -697,8 +699,8 @@ outputs:
       - { name: PNL, type: list, nullable: false, label: Scenario P&L }
   scope-path:
     title: The P&L path of a row set
-    about: The rows' summed scenario P&L (PNL, oldest first) as the caller sees it, ranked worst first (ORDER, scenario indices; near ties by scenario date, the older first), the VaR rank K and the ES count, and a histogram of BINS equal bins (EDGES, COUNTS); a node whole takes its stored aggregate. The VaR and ES are scope-var's to the bit, through a lens too (PNL, ORDER, K and ES_COUNT are then the lens's; WINDOW_FROM and WINDOW_TO name each 10-day window's days). WINDOW_FROM: through the 10-day sums, for each PNL entry the index (in scope-scenarios) of its window's first day; WINDOW_TO the index of its window's last day (the date a window is labelled with); both null otherwise.
-    params: [ scenario-set, window, currency, rows, node, bins, stressed, horizon, ten-day-method, lens-confidence, lens-es-confidence, matured, matured-rows ]
+    about: The rows' summed scenario P&L (PNL, oldest first) as the caller sees it, ranked worst first (ORDER, scenario indices; near ties by scenario date, the older first), the VaR rank K and the ES count, and a histogram of BINS equal bins (EDGES, COUNTS); a node whole takes its stored aggregate. The VaR and ES are scope-var's to the bit, through a lens too (PNL, ORDER, K and ES_COUNT are then the lens's; WINDOW_FROM and WINDOW_TO name each 10-day window's days). WINDOW_FROM: through the 10-day sums, for each PNL entry the index (in scope-scenarios) of its window's first day; WINDOW_TO the index of its window's last day (the date a window is labelled with); both null otherwise. With parts (the host's row sets, part-nodes as scope-contributions) or part-by position or trade (the engine's own, top the largest only): FROM, for each PNL entry the index of the part that lost most there (the first part on a tie; Drishti's ranked table's from), FROM_PNL that part's P&L (through the lens, as each part's own path), PART_KEYS with part-by each part's position (scope-positions) or row (scope-index) in FROM's order; all null without parts. The parts are the official rows (matured records are not a part).
+    params: [ scenario-set, window, currency, rows, node, bins, parts, part-nodes, part-by, top, stressed, horizon, ten-day-method, lens-confidence, lens-es-confidence, matured, matured-rows ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
     key: [ MEMBERS ]
@@ -716,6 +718,9 @@ outputs:
       - { name: COUNTS, type: list, nullable: false, label: Histogram counts }
       - { name: WINDOW_FROM, type: list, nullable: true, label: First scenario of each 10-day window }
       - { name: WINDOW_TO, type: list, nullable: true, label: Last scenario of each 10-day window }
+      - { name: FROM, type: list, nullable: true, label: The part that lost most on each scenario }
+      - { name: FROM_PNL, type: list, nullable: true, label: "That part's P&L on each scenario" }
+      - { name: PART_KEYS, type: list, nullable: true, label: "Each part's position or row (part-by)" }
   scope-backtest:
     title: The replayed history of a row set and its backtest
     about: "The newest DAYS scenario days of the rows' summed P&L (as scope-var sums it) against the set's own VaR of the date: in-sample, not a regulatory backtest (Drishti's replay of a scope without official records). Each day's P&L is compared with the VaR before it, from the second day; the exceptions, the zone (Basel's 4/9 limits scaled for fewer than 250 days), Kupiec's and Christoffersen's tests (the likelihood ratios and p-values within relative 1e-12: the platform's log and exp). FIRST is the scenario index of the first replayed day; FLAGS one 0/1 per replayed day. Through the 10-day horizon or the stress set (Drishti's in-tree replay) the newest DAYS entries of the lens's vector are replayed against the lens's VaR and ES with no backtest (DAYS 0; EXCEPTIONS, ZONE and the tests null; FLAGS all 0): backtesting is 1-day on the normal set. Another confidence on the 1-day normal set does not change the answer: the Basel light is defined at the configured confidence."
@@ -739,7 +744,7 @@ outputs:
       - { name: FLAGS, type: list, nullable: false, label: Exceptions by day }
   scope-contributions:
     title: Each part's VaR in a row set
-    about: The parts of a row set (any the host resolved: child nodes, terms, positions), each summed as scope-var sums a row set, with its standalone VaR and ES, its component VaR (Euler, averaged over ranks k ± h, scaled to the set's VaR) and component ES, its share of the VaR and its incremental VaR (the set's VaR less the VaR without the part); exactly how Drishti's in-tree route measures a scope's parts. Through a lens each part's vector is read through it (as Drishti's in-tree parts) and measured at the lens's confidences against the set's lens figures. With part-by position the engine lists the row set's positions itself (top: the largest, and a REST row of the others as one part, their vectors added in the book's order, with the totals over every position Drishti shows when it cuts). The rows come in key order (PART; the REST row, PART -1, first): the host sorts them as Drishti's in-tree contributions do (by SCENARIO_PNL ascending with scenario-day, else by COMPONENT_VAR descending). POSITION: with part-by position the part's position (scope-positions), null otherwise and on the REST row. SCENARIO_PNL: with scenario-day the part's P&L on that scenario of the lens's vector, null otherwise. On the REST row only (null on the others): PARTS how many positions it stands for; SUM_STANDALONE_VAR the standalone VaRs of every position, shown or not, added in the book's order (Drishti's total when it cuts to max-parts); SUM_COMPONENT_VAR the set's own component VaR (the positions partition it: Drishti's total when it cuts).
+    about: The parts of a row set (any the host resolved: child nodes, terms, positions), each summed as scope-var sums a row set, with its standalone VaR and ES, its component VaR (Euler, averaged over ranks k ± h, scaled to the set's VaR) and component ES, its share of the VaR and its incremental VaR (the set's VaR less the VaR without the part); exactly how Drishti's in-tree route measures a scope's parts. Through a lens each part's vector is read through it (as Drishti's in-tree parts) and measured at the lens's confidences against the set's lens figures. With part-by position the engine lists the row set's positions itself, with part-by trade its trades (each row a part, as Drishti's parts of a position); top: the largest, and a REST row of the others as one part, their vectors added in the book's order, with the totals over every part Drishti shows when it cuts. The rows come in key order (PART; the REST row, PART -1, first): the host sorts them as Drishti's in-tree contributions do (by SCENARIO_PNL ascending with scenario-day, else by COMPONENT_VAR descending). POSITION: with part-by position or trade the part's position (scope-positions), null otherwise and on the REST row. TRADE: with part-by trade the part's row (scope-index), null otherwise and on the REST row. SCENARIO_PNL: with scenario-day the part's P&L on that scenario of the lens's vector, null otherwise. On the REST row only (null on the others): PARTS how many positions it stands for; SUM_STANDALONE_VAR the standalone VaRs of every part, shown or not, added in the book's order (Drishti's total when it cuts to max-parts); SUM_COMPONENT_VAR the set's own component VaR (the parts partition it: Drishti's total when it cuts).
     params: [ scenario-set, window, currency, rows, node, parts, part-nodes, part-by, top, scenario-day, stressed, horizon, ten-day-method, lens-confidence, lens-es-confidence ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
@@ -758,6 +763,7 @@ outputs:
       - { name: PARTS, type: integer, nullable: true, label: Positions not shown }
       - { name: SUM_STANDALONE_VAR, type: number, nullable: true, label: Sum of standalone VaR (every position) }
       - { name: SUM_COMPONENT_VAR, type: number, nullable: true, label: Sum of component VaR (every position) }
+      - { name: TRADE, type: integer, nullable: true, label: Trade row }
   scope-pcomponents:
     title: Each part's parametric component in a row set
     about: The parts of a row set (any the host resolved: child nodes, positions, terms), each summed as scope-var sums a row set, with its parametric component VaR z cov/sigma - mu_i against the set's own normal fit (the parts of a partition add up to the set's PVAR), component ES, standalone and incremental parametric VaR, its correlation with the set and the moments the component is made of; as node-pvar-components measures a node's children, within relative 1e-12. Through a lens the set's fit is scope-pvar's (pvar-horizon-rule) and each part's vector is read through the lens.
