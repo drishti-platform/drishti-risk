@@ -112,7 +112,7 @@ final class CcrSession implements Session, Explaining {
     static final Set<String> PATHS = Set.of("exposure-summary", "exposure-profile", "exposure-contributions", "scope-resolution", "netting-set-summary", "counterparty-summary",
             "exposure-tree", "exposure-tree-ee", "exposure-run", "exposure-flags", "exposure-distribution", "exposure-histogram", "exposure-fan",
             "netting-set-collateral", "pre-deal", "pre-deal-buckets", "exposure-what-if", "exposure-what-if-profile", "exposure-official", "exposure-official-profile", "exposure-trade-ee", "exposure-by-netting-set", "exposure-contributions-profile", "trade-index",
-            "exposure-profile-all", "exposure-contributions-trades");
+            "exposure-contributions-trades");
     /** The inputs each output cannot be answered without, beyond the run and the paths. */
     static final Map<String, List<String>> NEEDS = Map.ofEntries(
             Map.entry("pre-deal", List.of(CcrExtras.LIMIT, CcrExtras.BUCKET)),
@@ -326,11 +326,10 @@ final class CcrSession implements Session, Explaining {
             }
             tables.add(switch (out) {
                 case "exposure-summary" -> summary(c.book(), request, c.paths());
-                case "exposure-profile" -> profile(c.book(), request, c.paths());
+                case "exposure-profile" -> profile(c.book(), request, c.paths(), "all".equals(String.valueOf(request.param("dates"))));
                 case "exposure-contributions" -> contributionTable(c.book(), request, c.contributed(), c.paths());
                 case "exposure-contributions-profile" -> contributionProfile(c.book(), c.contributed());
                 case "exposure-contributions-trades" -> contributionTrades(c.book(), c.contributed());
-                case "exposure-profile-all" -> profileAll(c.book(), c.evaluated(), c.paths());
                 case "trade-index" -> tradeIndexTable(c.book());
                 case "scope-resolution" -> resolution(c.book(), request);
                 case "netting-set-summary" -> sets(c.book(), c.paths(), control);
@@ -573,38 +572,33 @@ final class CcrSession implements Session, Explaining {
         ExposureGrid g = b.grid();
         String peakDate = g.date(g.primaryAt(s.peakAt[q])).toString();
         return Tables.of(engine.descriptor().schema("exposure-summary"))
-                .row(e.scope(), (long) e.result().trades.size(), s.ce, s.epe, s.eepe, s.peakEe, s.peakPfe[q], peakDate).build();
+                .row(e.scope(), (long) e.result().trades.size(), s.ce, s.epe, s.eepe, s.peakEe, s.peakPfe[q], peakDate, s.horizon).build();
     }
 
-    private Table profile(ExposureBook b, Request request, ExposureBook.TradePaths tp) throws EngineException {
+    /**
+     * The scope's profile: at the primary points ({@code POINT} the primary index), or ({@code all}, Drishti's {@code dates=all}) at every
+     * grid date ({@code POINT} the grid index): a look-back point with its uncollateralised EE only, its tenor and other figures null.
+     */
+    private Table profile(ExposureBook b, Request request, ExposureBook.TradePaths tp, boolean all) throws EngineException {
         Evaluated e = evaluate(b, request, tp);
         ExposureMath.Stats s = e.result().stats;
         int q = s.at(e.q());
         ExposureGrid g = b.grid();
         Tables.Builder t = Tables.of(engine.descriptor().schema("exposure-profile"));
-        for (int i = 0; i < g.primaryCount(); i++) {
-            int k = g.primaryAt(i);
-            t.row((long) i, g.date(k).toString(), g.tenor(k), s.ee[i], s.ene[i], s.eee[i], s.pfe[q][i], s.eeUncoll[i]);
+        if (!all) {
+            for (int i = 0; i < g.primaryCount(); i++) {
+                int k = g.primaryAt(i);
+                t.row((long) i, g.date(k).toString(), g.tenor(k), s.ee[i], s.ene[i], s.eee[i], s.pfe[q][i], s.eeUncoll[i]);
+            }
+            return t.build();
         }
-        return t.build();
-    }
-
-    /**
-     * The scope's profile at every grid date (Drishti's {@code dates=all}): a primary point with its figures as {@link #profile}; a look-back
-     * point with its uncollateralised EE only, the other figures null.
-     */
-    private Table profileAll(ExposureBook b, Evaluated e, ExposureBook.TradePaths tp) {
-        ExposureMath.Stats s = e.result().stats;
-        int q = s.at(e.q());
-        ExposureGrid g = b.grid();
         double[] look = g.primaryCount() < g.size() ? lookbackUncoll(b, e.result(), tp) : null;
-        Tables.Builder t = Tables.of(engine.descriptor().schema("exposure-profile-all"));
         for (int k = 0; k < g.size(); k++) {
             int i = g.primaryIndex(k);
             if (i >= 0) {
-                t.row((long) k, (long) i, g.date(k).toString(), "PRIMARY", g.tenor(k), g.time(k), s.ee[i], s.ene[i], s.eee[i], s.pfe[q][i], s.eeUncoll[i]);
+                t.row((long) k, g.date(k).toString(), g.tenor(k), s.ee[i], s.ene[i], s.eee[i], s.pfe[q][i], s.eeUncoll[i]);
             } else {
-                t.row((long) k, null, g.date(k).toString(), "LOOKBACK", null, g.time(k), null, null, null, null, look[k]);
+                t.row((long) k, g.date(k).toString(), null, null, null, null, null, look[k]);
             }
         }
         return t.build();
@@ -1174,7 +1168,7 @@ final class CcrSession implements Session, Explaining {
 
     /** The exposure part: the scope's EE and PFE profile as values; the peaks as MAX formulas, EPE, EEPE and CE the engine's. */
     private AnswerBook.Part exposurePart(ExposureBook b, Request request, ExposureBook.TradePaths tp) throws EngineException {
-        Table p = profile(b, request, tp);
+        Table p = profile(b, request, tp, false);
         Table s = summary(b, request, tp);
         return new AnswerBook.Part() {
             private int first;

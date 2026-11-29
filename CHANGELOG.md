@@ -3,9 +3,11 @@
 
 ## 0.1.0 (unreleased)
 
-- `ccr` (2026-11-29, i9a gaps C12, C15): new output `exposure-profile-all`, the scope's profile at every grid date (Drishti's
-  `dates=all`): a primary point with the figures of `exposure-profile`, a look-back point with its uncollateralised EE only (each netting
-  set's mean of max(V, 0), a cut set its scope trades' paths summed), with `GRID_POINT`, `ROLE` and `T` (days / 365). New output
+- `ccr` (2026-11-29, i9a gaps C12, C15 and the scope's horizon): `exposure-profile` takes `dates` (primary, the default, or all): with
+  all it answers every grid date of the run (Drishti's `dates=all`; `POINT` then the grid index), a look-back point with its
+  uncollateralised EE only (each netting set's mean of max(V, 0), a cut set its scope trades' paths summed), its tenor and other figures
+  null (EE, ENE, EEE and PFE now nullable). `exposure-summary` gains `HORIZON_YEARS`, min(1, the scope's longest life), the span EPE and
+  EEPE average over (Drishti's `horizonYears`); the recorder's cases carry it (computed from the recorded trades' maturities). New output
   `exposure-contributions-trades`: by trade, each trade part's columns as the run holds them (netting set, product, desk, book, asset
   class, notional, maturity, today's MtM), in the contributions' order (Drishti's trade rows of the contributions). Hand case
   `profile-all-and-trade-columns-by-hand`. Contributions `alone` and `profile` (C13) were already answered (E2).

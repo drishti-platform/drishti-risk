@@ -65,9 +65,9 @@ cases:
           rows:
             - [ XR-2, 2, 3, 3 ]
         exposure-summary:
-          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE ]
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
           rows:
-            - [ BANK, 3, 30, "0x4041cfc7e3f1f8fd", 39.38356164383562, 42.5, 60, "2026-07-14" ]
+            - [ BANK, 3, 30, "0x4041cfc7e3f1f8fd", 39.38356164383562, 42.5, 60, "2026-07-14", 1 ]
         exposure-flags:
           columns: [ SCOPE, NETTING_SETS, FLAGS, RUN_ID, RUN_FLAGS ]
           rows:
@@ -84,9 +84,9 @@ cases:
           rows:
             - [ XR-1, 2, 3, 3 ]
         exposure-summary:
-          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE ]
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
           rows:
-            - [ BANK, 1, 10, 18.753424657534246, 21.26027397260274, 25, 50, "2026-07-14" ]
+            - [ BANK, 1, 10, 18.753424657534246, 21.26027397260274, 25, 50, "2026-07-14", 1 ]
         exposure-profile:
           columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]
           rows:
@@ -107,9 +107,9 @@ cases:
       status: complete
       tables:
         exposure-summary:
-          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE ]
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
           rows:
-            - [ BANK, 1, 10, 18.753424657534246, 21.26027397260274, 25, 50, "2026-07-14" ]
+            - [ BANK, 1, 10, 18.753424657534246, 21.26027397260274, 25, 50, "2026-07-14", 1 ]
         exposure-flags:
           columns: [ SCOPE, NETTING_SETS, FLAGS, RUN_ID, RUN_FLAGS ]
           rows:
@@ -171,9 +171,9 @@ cases:
       status: complete
       tables:
         exposure-summary:
-          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE ]
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
           rows:
-            - [ BANK, 3, 30, "0x4041cfc7e3f1f8fd", 39.38356164383562, 42.5, 60, "2026-07-14" ]
+            - [ BANK, 3, 30, "0x4041cfc7e3f1f8fd", 39.38356164383562, 42.5, 60, "2026-07-14", 1 ]
         exposure-profile:
           columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]
           rows:

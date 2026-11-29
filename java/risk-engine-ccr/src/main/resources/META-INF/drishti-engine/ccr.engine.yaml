@@ -167,6 +167,7 @@ params:
   member-scopes: { type: list, items: text, label: Scope member names, help: "The name of each row set of member-rows, in order." }
   run: { type: text, default: "", label: Run, help: "The simulation run (RUN_ID) of the date the answer is computed on; empty: the date's run (its newest complete one). A run the date does not hold is refused (RSK-3104). A run asked by name is held beside the date's (never two others: the last is let go)." }
   strict: { type: bool, default: false, label: Strict, help: "True: a run that is not consistent (run-not-complete, run-currency, run-batch; exposure-flags names them) is refused (RSK-3105) instead of answered with its flags." }
+  dates: { type: enum, options: [ primary, all ], default: primary, label: Profile dates, help: "primary: exposure-profile at the primary grid points; all: at every grid date, the look-back points with their uncollateralised EE only (Drishti's dates=all)." }
   alone: { type: bool, default: false, label: Alone, help: "True, by trade: each trade's peak PFE as if it had no netting set (its own paths floored at zero, uncollateralised, at the request's confidence) and that peak's tenor, in exposure-contributions." }
   simm-scope: { type: text, default: "", label: SIMM netting set, help: "NSET:<id> or CPTY:<id>; EXAMPLE: the hand-built examples (SIMM.md section 15, no data read); empty: every netting set of the sensitivities." }
   simm-overrides: { type: list, items: text, label: SIMM parameter overrides, help: "key=value, a key as the workbook's Config tab names it (InterestRate.concentration-thresholds.delta.1=3000); any override makes the figures not regulatory." }
@@ -195,21 +196,22 @@ outputs:
       - { name: PEAK_EE, type: number, nullable: false, label: Peak EE, measure: true }
       - { name: PEAK_PFE, type: number, nullable: false, label: Peak PFE, measure: true }
       - { name: PEAK_PFE_DATE, type: date, nullable: true, label: Peak PFE date }
+      - { name: HORIZON_YEARS, type: number, nullable: false, label: Horizon (years) }
   exposure-profile:
     title: Exposure profile of a scope
-    about: One row per primary grid point.
+    about: "One row per primary grid point (POINT its primary index); with dates all, one row per grid date of the run (POINT its grid index, Drishti's dates=all): a look-back point with its uncollateralised EE only (each netting set's mean over the paths of max(V, 0), a whole set its netted value, a cut set its scope trades' paths summed, added over the sets), its tenor and other figures null."
     shape: series
     axis: POINT
-    params: [ scope, standalone, confidence, collateral, groups, run, strict ]
+    params: [ scope, standalone, confidence, collateral, groups, run, strict, dates ]
     key: [ POINT ]
     columns:
       - { name: POINT, type: integer, nullable: false, label: Point }
       - { name: DATE, type: date, nullable: false, label: Date }
       - { name: TENOR, type: string, nullable: true, label: Tenor }
-      - { name: EE, type: number, nullable: false, label: EE, measure: true }
-      - { name: ENE, type: number, nullable: false, label: ENE, measure: true }
-      - { name: EEE, type: number, nullable: false, label: Effective EE, measure: true }
-      - { name: PFE, type: number, nullable: false, label: PFE, measure: true }
+      - { name: EE, type: number, nullable: true, label: EE, measure: true }
+      - { name: ENE, type: number, nullable: true, label: ENE, measure: true }
+      - { name: EEE, type: number, nullable: true, label: Effective EE, measure: true }
+      - { name: PFE, type: number, nullable: true, label: PFE, measure: true }
       - { name: EE_UNCOLL, type: number, nullable: false, label: EE uncollateralised, measure: true }
   exposure-contributions:
     title: Contributions to a scope's exposure
@@ -252,25 +254,6 @@ outputs:
       - { name: NOTIONAL, type: number, nullable: false, label: Notional }
       - { name: MATURITY, type: string, nullable: true, label: Maturity }
       - { name: MTM, type: number, nullable: false, label: MtM today }
-  exposure-profile-all:
-    title: Exposure profile of a scope at every grid date
-    about: "One row per grid date of the run (Drishti's dates=all): a primary point with the figures of exposure-profile; a look-back point with its uncollateralised EE only (the mean over the paths of each netting set's positive value, whole sets their netted value, a cut set its scope trades' paths summed, added over the sets), its other figures null. T is the years from the business date (days / 365)."
-    shape: series
-    axis: GRID_POINT
-    params: [ scope, standalone, confidence, collateral, groups, run, strict ]
-    key: [ GRID_POINT ]
-    columns:
-      - { name: GRID_POINT, type: integer, nullable: false, label: Grid point }
-      - { name: POINT, type: integer, nullable: true, label: Primary point }
-      - { name: DATE, type: date, nullable: false, label: Date }
-      - { name: ROLE, type: string, nullable: false, label: Role }
-      - { name: TENOR, type: string, nullable: true, label: Tenor }
-      - { name: T, type: number, nullable: false, label: Years }
-      - { name: EE, type: number, nullable: true, label: EE, measure: true }
-      - { name: ENE, type: number, nullable: true, label: ENE, measure: true }
-      - { name: EEE, type: number, nullable: true, label: Effective EE, measure: true }
-      - { name: PFE, type: number, nullable: true, label: PFE, measure: true }
-      - { name: EE_UNCOLL, type: number, nullable: false, label: EE uncollateralised, measure: true }
   trade-index:
     title: The run's trade index
     about: "Each trade of the run the request sees, in trade order, under its ordinal: the rows a host names in member-rows (its own scopes resolved to trades). The index is the viewer's: the trades it sees, numbered as a session of those rows alone numbers them."
