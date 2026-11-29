@@ -161,3 +161,29 @@ cases:
     source: "VarAttributeGroups: a column that is not the VaR book's is refused, named (the host joins the trade valuations by TRADE_ID itself)"
     request: { outputs: [ scope-row-values ], params: { scenario-set: "", window: 0, columns: "TRADER_ID" }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
     expect: { refused: ENG-3001 }
+
+  - id: row-values-take-the-reporting-currency
+    source: "i9a gap C6: the host sends the reporting currency with every output (VarEnginePath.params); scope-row-values answers the same rows in any currency (the values are texts of the trades, not amounts): EUR changes nothing"
+    request: { outputs: [ scope-row-values ], params: { scenario-set: "", window: 0, currency: EUR, columns: "DESK" }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-row-values:
+          columns: [ ORDINAL, COLUMN, TEXT ]
+          rows:
+            - [ 0, DESK, A ]
+            - [ 1, DESK, A ]
+            - [ 2, DESK, B ]
+
+  - id: the-currency-attribute-of-the-rows
+    source: "i9a gap C7: CURRENCY is a column of the VaR book's trades (VarBook.TRADE_TEXTS; VarAttributeGroups.values: tc.has(CURRENCY)), so attribute:CURRENCY groups by it: each row's CURRENCY (the trade's own TRADE_CURRENCY when sent, else the row's CURRENCY), with the reporting currency asked beside"
+    request: { outputs: [ scope-row-values ], params: { scenario-set: "", window: 0, currency: USD, columns: "CURRENCY" }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-row-values:
+          columns: [ ORDINAL, COLUMN, TEXT ]
+          rows:
+            - [ 0, CURRENCY, USD ]
+            - [ 1, CURRENCY, USD ]
+            - [ 2, CURRENCY, USD ]
