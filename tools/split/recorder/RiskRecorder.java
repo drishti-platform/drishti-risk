@@ -389,7 +389,9 @@ public final class RiskRecorder {
         int p = run.get("PATHS").asInt();
         ExposureBook.Builder b = new ExposureBook.Builder(g, p, run.get("RUN_ID").asText(), run.get("BATCH_ID").asText(), Map.of(), ExposureMath.Model.LAGGED, 0);
         Map<String, double[]> tradePaths = new HashMap<>();
+        Map<String, String> maturities = new HashMap<>();
         for (JsonNode n : paths) {
+            maturities.put(n.get("TRADE_ID").asText(), text(n, "MATURITY_DATE"));
             double[] values = doubles(n.get("MTM"));
             String t = n.get("TRADE_ID").asText();
             int k = n.get("GRID_INDEX").asInt();
@@ -431,10 +433,11 @@ public final class RiskRecorder {
             y.append("    request: { outputs: [ exposure-summary, exposure-profile ], params: { scope: ").append(q(scope))
                     .append(", standalone: false }, visibility: { exposure-path: all }, seed: 0 }\n");
             y.append("    expect:\n      status: complete\n      tables:\n");
-            y.append("        exposure-summary:\n          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE ]\n          rows:\n");
+            y.append("        exposure-summary:\n          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]\n          rows:\n");
             y.append("            - [ ").append(q(scope)).append(", ").append(res.trades.size()).append(", ").append(bits(s.ce)).append(", ").append(bits(s.epe))
                     .append(", ").append(bits(s.eepe)).append(", ").append(bits(s.peakEe)).append(", ").append(bits(s.peakPfe[q])).append(", ")
-                    .append(q(g.date(g.primaryAt(s.peakAt[q])).toString())).append(" ]\n");
+                    .append(q(g.date(g.primaryAt(s.peakAt[q])).toString())).append(", ")
+                    .append(bits(horizon(LocalDate.parse(run.get("BUSINESS_DATE").asText()), res.trades, maturities))).append(" ]\n");
             y.append("        exposure-profile:\n          columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]\n          rows:\n");
             for (int i = 0; i < g.primaryCount(); i++) {
                 int k = g.primaryAt(i);
@@ -633,5 +636,17 @@ public final class RiskRecorder {
         Files.createDirectories(file.getParent());
         Files.writeString(file, text, StandardCharsets.UTF_8);
         System.out.println("recorded " + file + " (" + text.lines().count() + " lines)");
+    }
+
+    /** The scope's HORIZON_YEARS as Drishti's route words it: min(1, the longest life of its trades in years from the business date; days / 365). */
+    private static double horizon(LocalDate date, Iterable<String> trades, Map<String, String> maturities) {
+        double life = 0;
+        for (String t : trades) {
+            String m = maturities.get(t);
+            if (m != null && m.length() >= 10) {
+                life = Math.max(life, Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(date, LocalDate.parse(m.substring(0, 10))) / 365.0));
+            }
+        }
+        return Math.min(1.0, life);
     }
 }
