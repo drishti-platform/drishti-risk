@@ -424,7 +424,7 @@ outputs:
       - { name: HYPOTHETICAL, type: number, nullable: false, label: Hypothetical P&L }
       - { name: RTPL, type: number, nullable: true, label: Risk-theoretical P&L }
       - { name: EXCEPTION, type: boolean, nullable: false, label: Exception }
-      - { name: SYNTHETIC, type: boolean, nullable: false, label: Synthetic day (the record of the day before or the day's own is synthetic) }
+      - { name: SYNTHETIC, type: boolean, nullable: false, label: "Synthetic day (the record of the day before or the day's own is synthetic)" }
   official-history:
     title: A node's official history
     about: "One row per official date of a node (SYNTHETIC: the record is a demo server's seeded history; its latest result version at the engine's confidence, to the date; the newest DAYS of them, oldest first): the record's VaR, ES and hypothetical P&L as stored, never recomputed, and EXCEPTION when the day's hypothetical P&L is below minus the VaR of the record before it (Drishti's history of a node with official records)."
