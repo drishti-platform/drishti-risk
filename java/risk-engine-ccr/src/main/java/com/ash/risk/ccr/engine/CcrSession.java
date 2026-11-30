@@ -790,7 +790,8 @@ final class CcrSession implements Session, Explaining {
     private Table resolution(ExposureBook b, Request request) {
         String scope = String.valueOf(request.param("scope"));
         ExposureScopes.Resolution r = new ExposureScopes(b, groups(request)).resolve(scope == null || scope.isBlank() ? "BANK" : scope);
-        return Tables.of(engine.descriptor().schema("scope-resolution")).row(scope, r.canonical(), r.kind(), r.id(), (long) r.trades().size()).build();
+        return Tables.of(engine.descriptor().schema("scope-resolution")).row(scope, r.canonical(), r.kind(), r.id(), (long) r.trades().size(),
+                String.join("\n", r.unknown()), String.join("\n", r.notes())).build();
     }
 
     private Table sets(ExposureBook b, ExposureBook.TradePaths tp, Control control) throws EngineException {

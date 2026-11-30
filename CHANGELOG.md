@@ -3,6 +3,8 @@
 
 ## 0.2.0 (unreleased)
 
+- `ccr` (2026-11-30, i9a): `scope-resolution` adds `UNKNOWN` (the scope's names the date does not hold) and `NOTES` (how its groups
+  read), one a line, so the host's provenance states them on the engine path as in-tree does.
 - Version 0.2.0-SNAPSHOT (2026-11-29, i9a pre-build review F7): 0.1.0 is released (`release/0.1.0`), so the next JARs never reuse its
   name; Drishti's pin follows.
 - `market-risk` (2026-11-29, i9a pre-build review F5, F6 and the explain gap): through the stressed lens the parts of `part-by position`
