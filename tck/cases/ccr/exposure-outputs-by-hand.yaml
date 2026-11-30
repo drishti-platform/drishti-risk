@@ -103,15 +103,15 @@ cases:
             - [ CP-2, 1, 1, 10, 10.623287671232877, 11.876712328767123, 12.5, 25, "2026-07-14", null, null ]
 
   - id: a-connected-group-its-figures-and-profile
-    source: "by hand: GROUP:G-1 reads its members CP-1 and CP-2 from the groups rows: the whole book (3 trades, 2 netting sets); CE 20 + 10, EEPE (30 + 42.5) x 91/365 + 42.5 x 183/365; no flags"
+    source: "by hand: GROUP:G-1 reads its members CP-1 and CP-2 from the groups rows: the whole book (3 trades, 2 netting sets); CE 20 + 10, EEPE (30 + 42.5) x 91/365 + 42.5 x 183/365; no flags; no unknown names, one note: the group read as its two counterparties"
     request: { outputs: [ scope-resolution, exposure-summary, exposure-profile, exposure-flags ], params: { scope: "GROUP:G-1", groups: [ { GROUP: G-1, COUNTERPARTY: CP-1 }, { GROUP: G-1, COUNTERPARTY: CP-2 } ] }, visibility: { exposure-path: all }, seed: 0 }
     expect:
       status: complete
       tables:
         scope-resolution:
-          columns: [ SCOPE, CANONICAL, KIND, ID, TRADES ]
+          columns: [ SCOPE, CANONICAL, KIND, ID, TRADES, UNKNOWN, NOTES ]
           rows:
-            - [ "GROUP:G-1", "GROUP:G-1", group, G-1, 3 ]
+            - [ "GROUP:G-1", "GROUP:G-1", group, G-1, 3, "", "group G-1: CP-1, CP-2" ]
         exposure-summary:
           columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
           rows:
