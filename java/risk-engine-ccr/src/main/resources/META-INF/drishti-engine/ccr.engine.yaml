@@ -273,8 +273,8 @@ outputs:
       - { name: KIND, type: string, nullable: false, label: Kind }
       - { name: ID, type: string, nullable: true, label: Id }
       - { name: TRADES, type: integer, nullable: false, label: Trades }
-      - { name: UNKNOWN, type: string, nullable: false, label: Unknown names, help: "The names in the scope the date does not hold, one a line (empty: none)." }
-      - { name: NOTES, type: string, nullable: false, label: Resolution notes, help: "How the scope's groups read, one note a line (empty: none)." }
+      - { name: UNKNOWN, type: string, nullable: false, label: Unknown names }
+      - { name: NOTES, type: string, nullable: false, label: Resolution notes }
   netting-set-summary:
     title: Exposure figures of every netting set
     about: One row per netting set, standalone.
