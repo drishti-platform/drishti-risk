@@ -1,6 +1,16 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
+## 0.2.1 (unreleased)
+
+- `market-risk` (2026-11-30, i9b S1, I9B_MEMORY_SPEED_REVIEW item 1): a book's memory reservation is what the book holds. The build's
+  transient (16 MB + 16 bytes a scenario and row: 140.2 MB at 509 x 15,986) is reserved only while a book is built on the heap and is
+  resized to the book's held bytes once built; a book found in the host's kept image reserves only those. A book read from the host's
+  kept file counts its skeleton, not its mapped rows (the session's `memoryBytes` too). A build that fails (a cancel, a refusal, an
+  error) gives its reservation back; it leaked on a checked failure. Figures unchanged. At 10,000 positions a book held 93.7 MB of the
+  budget for the session; now its skeleton (5.5 MB; ten currency and window books 55 MB, where the old reservations refused the ninth).
+- Version 0.2.1-SNAPSHOT (2026-11-30): the fix release after 0.2.0.
+
 ## 0.2.0 (2026-11-30)
 
 - `ccr` (2026-11-30, i9a): `scope-resolution` adds `UNKNOWN` (the scope's names the date does not hold) and `NOTES` (how its groups

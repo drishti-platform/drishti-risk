@@ -77,6 +77,10 @@ final class MarketSession implements Session, Explaining {
     private final MarketDay day;
     private final Map<MarketBooks.Key, MarketBooks.Built> books = new ConcurrentHashMap<>();
     private final List<MemoryBudget.Reservation> holds = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** The book being built now (guarded by {@code books}); null between builds. */
+    private Building building;
+    /** The session's books whose rows are the host's mapped pages (identity). */
+    private final Set<com.ash.risk.market.calc.VarBook> mapped = java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
     private volatile boolean closed;
 
     MarketSession(MarketRiskEngine engine, Snapshot snapshot, MarketDay day) {
@@ -97,9 +101,18 @@ final class MarketSession implements Session, Explaining {
         }
         long b = day.bytes();
         for (MarketBooks.Built x : books.values()) {
-            b += x.book().heapBytes() + x.derived().bytes();
+            b += held(x);
         }
         return b;
+    }
+
+    /**
+     * The heap bytes a built book holds: its skeleton and what the session derived from it; the rows of a book read from the host's
+     * kept image are the host's mapped pages, not this session's heap (a heap image, as a kit without kept files gives, is counted).
+     */
+    long held(MarketBooks.Built x) {
+        com.ash.risk.market.calc.VarBook v = x.book();
+        return v.heapBytes() - (mapped.contains(v) ? v.vectorBytes() : 0) + x.derived().bytes();
     }
 
     @Override
@@ -428,23 +441,73 @@ final class MarketSession implements Session, Explaining {
                 return have;
             }
             control.check();
+            // the build's transient (the heap book's float64 rows and the builder's scratch), reserved only while a book is built on the
+            // heap; a found image builds nothing. Once built the reservation is the book's held bytes (a mapped book: its skeleton)
             long need = 16L * 1024 * 1024 + 2L * 8 * (long) set.dates().size() * Math.max(0, day.vectorRows());
-            MemoryBudget.Reservation hold = engine.context().memory().reserve(need, "market-risk book " + key);
-            MarketBooks.Built b;
+            building = new Building(need, "market-risk book " + key);
             try {
-                b = MarketBooks.build(day, set, window, currency, see[0], see[1], engine.options(), engine.sums(), this::kept,
-                        ALL.equals(signature) ? "all" : signature, matured, control);
-            } catch (RuntimeException e) {
-                hold.close();
+                if (!engine.options().float32Rows() || matured) {
+                    building.take();                                    // the heap tier and the matured book: built on the heap here
+                }
+                MarketBooks.Built b = MarketBooks.build(day, set, window, currency, see[0], see[1], engine.options(), engine.sums(),
+                        this::kept, ALL.equals(signature) ? "all" : signature, matured, control);
+                if (b == null) {
+                    return null;
+                }
+                if (building.mapped.contains(b.book())) {
+                    mapped.add(b.book());
+                }
+                holds.add(building.keep(held(b)));
+                books.put(key, b);
+                return b;
+            } finally {
+                building.close();                                       // a failed or empty build gives its reservation back
+                building = null;
+            }
+        }
+    }
+
+    /** The reservation of the book being built (under the books' lock): taken at its first heap build, then sized to what is held. */
+    private final class Building {
+        private final long need;
+        private final String what;
+        private MemoryBudget.Reservation hold;
+        /** The books this build read from a host-leased image (their rows mapped). */
+        final Set<com.ash.risk.market.calc.VarBook> mapped = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+        Building(long need, String what) {
+            this.need = need;
+            this.what = what;
+        }
+
+        /** Reserves the build's transient before a heap build (once a book: a converted book's build follows its USD book's). */
+        void take() throws EngineException {
+            if (hold == null) {
+                hold = engine.context().memory().reserve(need, what);
+            }
+        }
+
+        /** The reservation of the built book, resized to {@code held} bytes (or reserved at that size when nothing was built). */
+        MemoryBudget.Reservation keep(long held) throws EngineException {
+            MemoryBudget.Reservation h = hold;
+            hold = null;
+            if (h == null) {
+                return engine.context().memory().reserve(held, what + " (held)");
+            }
+            try {
+                h.resize(held);
+            } catch (EngineException | RuntimeException e) {
+                h.close();
                 throw e;
             }
-            if (b == null) {
+            return h;
+        }
+
+        void close() {
+            if (hold != null) {
                 hold.close();
-                return null;
+                hold = null;
             }
-            holds.add(hold);
-            books.put(key, b);
-            return b;
         }
     }
 
@@ -458,6 +521,7 @@ final class MarketSession implements Session, Explaining {
         long t0 = engine.context().clock().millis();
         java.util.Optional<com.ash.engine.Image> found = kept.find(this, name);
         com.ash.engine.Image image = found.isPresent() ? found.get() : kept.build(this, name, w -> {
+            building.take();
             com.ash.risk.market.calc.VarBook h = heap.build();
             try {
                 com.ash.risk.market.calc.VarHotFile.write(MarketImage.sink(w), h, null);
@@ -468,7 +532,12 @@ final class MarketSession implements Session, Explaining {
             }
         });
         try {
-            return com.ash.risk.market.calc.VarHotFile.open(MarketImage.parts(image), engine.context().clock().millis() - t0);
+            com.ash.risk.market.calc.VarBook book = com.ash.risk.market.calc.VarHotFile.open(MarketImage.parts(image),
+                    engine.context().clock().millis() - t0);
+            if (image.lease() != com.ash.engine.Lease.FOREVER) {
+                building.mapped.add(book);                              // the host's kept file: its rows are mapped, not on the heap
+            }
+            return book;
         } catch (IOException e) {
             throw MarketImage.failed(name, e);
         }
@@ -649,7 +718,13 @@ final class MarketSession implements Session, Explaining {
         books.clear();
         holds.forEach(MemoryBudget.Reservation::close);
         holds.clear();
+        mapped.clear();
         engine.meter().sessionClosed();
+    }
+
+    /** The books built so far (a test reads their held bytes against the host's ledger). */
+    java.util.Collection<MarketBooks.Built> built() {
+        return List.copyOf(books.values());
     }
 
     EngineMeter meter() {
