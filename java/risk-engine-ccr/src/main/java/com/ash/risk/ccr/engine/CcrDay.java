@@ -590,7 +590,7 @@ final class CcrDay {
             }
         };
         try {
-            return b.build(ref, null, "engine", Map.of());
+            return b.build(ref, "engine", Map.of());
         } catch (java.io.IOException e) {
             throw new EngineException("ENG-9000", EngineException.Kind.FAILED, "the exposure book could not be built: " + e.getMessage());
         }

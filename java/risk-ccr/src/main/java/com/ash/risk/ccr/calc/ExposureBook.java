@@ -15,11 +15,8 @@
  */
 package com.ash.risk.ccr.calc;
 
-import com.ash.risk.kernel.vector.MappedMatrix;
 import com.ash.risk.kernel.vector.Vectors;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -34,10 +31,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * One business date of the exposure engine in memory (EXPOSURE_GUIDE.md section 26.1): the run's grid, every netting set with its CSA terms and its
- * value, exposure and negative exposure matrices (float32 rows of the date's memory-mapped hot file, or float64 rows on the heap), and
+ * value, exposure and negative exposure matrices (float64 rows on the heap, or float32 rows when asked), and
  * the index of the trades (ordered by netting set, then trade id, so a set's trades are one run of ordinals). Trade paths are not kept:
  * they are read from the lake when a scope needs them ({@link TradePaths}). Built by {@link Builder} from the date's rows as the lake
- * streams them, or reopened from the hot file. Safe for any number of concurrent readers.
+ * streams them, Safe for any number of concurrent readers.
  */
 public final class ExposureBook implements AutoCloseable {
 
@@ -102,13 +99,12 @@ public final class ExposureBook implements AutoCloseable {
     private final Vectors n;
     private final ExposureMath.Model model;
     private final String tier;
-    private final ExposureHotFile.Opened hot;
     private final Map<String, Object> intake;
     /** Answers the calc keeps per canonical scope and parameters (the date's own cache: dropped with it). */
     final Map<String, Object> memo = new ConcurrentHashMap<>();
 
     ExposureBook(ExposureGrid grid, int paths, String runId, String batchId, Map<String, Object> run, List<SetInfo> sets, List<TradeInfo> trades,
-            Vectors v, Vectors e, Vectors n, ExposureMath.Model model, String tier, ExposureHotFile.Opened hot, Map<String, Object> intake) {
+            Vectors v, Vectors e, Vectors n, ExposureMath.Model model, String tier, Map<String, Object> intake) {
         this.grid = grid;
         this.paths = paths;
         this.runId = runId;
@@ -128,7 +124,6 @@ public final class ExposureBook implements AutoCloseable {
         this.n = n;
         this.model = model;
         this.tier = tier;
-        this.hot = hot;
         this.intake = intake == null ? Map.of() : intake;
     }
 
@@ -196,13 +191,9 @@ public final class ExposureBook implements AutoCloseable {
         return model;
     }
 
-    /** {@code mapped} (the hot file's float32 rows) or {@code heap} (float64). */
+    /** {@code heap} (float64) or {@code heap-float32}. */
     public String tier() {
         return tier;
-    }
-
-    public ExposureHotFile.Opened hot() {
-        return hot;
     }
 
     /** What the load counted (rows rejected, trades incomplete, failed, proxied ...). */
@@ -270,7 +261,7 @@ public final class ExposureBook implements AutoCloseable {
      * 600 bytes), per netting set about 400, and the matrices when they are on the heap (the mapped tier's are its hot file's pages).
      */
     public long heapBytes() {
-        return 4096L + 600L * trades.size() + 400L * sets.size() + (hot == null ? matrixBytes() : 0);
+        return 4096L + 600L * trades.size() + 400L * sets.size() + matrixBytes();
     }
 
     /** Bytes the matrices take where they are kept. */
@@ -280,27 +271,7 @@ public final class ExposureBook implements AutoCloseable {
 
     @Override
     public void close() {
-        if (hot != null) {
-            hot.v().close();
-            hot.e().close();
-            hot.n().close();
-        }
-    }
-
-    /** Unmaps the hot file, then deletes it (a restated date: its inputs changed). */
-    public void closeAndDelete() {
-        if (hot == null) {
-            return;
-        }
-        hot.v().close();
-        hot.e().close();
-        hot.n().closeThen(() -> {
-            try {
-                Files.deleteIfExists(hot.file());
-            } catch (IOException ex) {
-                // removed at the next start
-            }
-        });
+        // the matrices are on the heap: nothing to release
     }
 
     // ------------------------------------------------------------------------------------------------------------- building a date
@@ -465,8 +436,8 @@ public final class ExposureBook implements AutoCloseable {
             return values.size();
         }
 
-        /** Builds the date: into a hot file at {@code hotFile} (mapped float32), or on the heap (float64) when it is null. */
-        public ExposureBook build(Reference ref, Path hotFile, String digest, Map<String, Object> intake) throws IOException {
+        /** Builds the date on the heap (float64, or float32 rows when asked). */
+        public ExposureBook build(Reference ref, String digest, Map<String, Object> intake) throws IOException {
             List<String> setIds = new ArrayList<>(values.keySet());
             Map<String, List<String>> members = new HashMap<>();
             tradeRows.forEach((id, t) -> members.computeIfAbsent(t.set, x -> new ArrayList<>()).add(id));
@@ -504,40 +475,28 @@ public final class ExposureBook implements AutoCloseable {
                 double[][] enc = ExposureMath.exposure(vv, grid, p, csa == null ? CsaTerms.NONE : csa, model);
                 rows.add(new double[][] {vv, enc[0], enc[1]});
             }
-            if (hotFile == null) {
-                int g = grid.size();
-                int gp = grid.primaryCount();
-                if (float32) {
-                    Floats fv = new Floats(setIds.size() * g, p);
-                    Floats fe = new Floats(setIds.size() * gp, p);
-                    Floats fn = new Floats(setIds.size() * gp, p);
-                    for (int s = 0; s < rows.size(); s++) {
-                        fv.put(s * g, rows.get(s)[0]);
-                        fe.put(s * gp, rows.get(s)[1]);
-                        fn.put(s * gp, rows.get(s)[2]);
-                    }
-                    return new ExposureBook(grid, p, runId, batchId, run, setInfos, tradeInfos, fv, fe, fn, model, "heap-float32", null, intake);
-                }
-                Dense dv = new Dense(setIds.size() * g, p);
-                Dense de = new Dense(setIds.size() * gp, p);
-                Dense dn = new Dense(setIds.size() * gp, p);
+            int g = grid.size();
+            int gp = grid.primaryCount();
+            if (float32) {
+                Floats fv = new Floats(setIds.size() * g, p);
+                Floats fe = new Floats(setIds.size() * gp, p);
+                Floats fn = new Floats(setIds.size() * gp, p);
                 for (int s = 0; s < rows.size(); s++) {
-                    dv.put(s * g, rows.get(s)[0]);
-                    de.put(s * gp, rows.get(s)[1]);
-                    dn.put(s * gp, rows.get(s)[2]);
+                    fv.put(s * g, rows.get(s)[0]);
+                    fe.put(s * gp, rows.get(s)[1]);
+                    fn.put(s * gp, rows.get(s)[2]);
                 }
-                return new ExposureBook(grid, p, runId, batchId, run, setInfos, tradeInfos, dv, de, dn, model, "heap", null, intake);
+                return new ExposureBook(grid, p, runId, batchId, run, setInfos, tradeInfos, fv, fe, fn, model, "heap-float32", intake);
             }
-            Map<String, Object> meta = new LinkedHashMap<>();
-            meta.put("grid", grid.describe());
-            meta.put("run", run);
-            meta.put("model", model.text());
-            meta.put("intake", intake);
-            meta.put("sets", setInfos.stream().map(Builder::describe).toList());
-            meta.put("trades", tradeInfos.stream().map(Builder::describe).toList());
-            ExposureHotFile.write(hotFile, new ExposureHotFile.Header(ExposureHotFile.VERSION, grid.businessDate(), p, grid.size(), grid.primaryCount(),
-                    setIds.size(), runId, digest, batchId), meta, rows);
-            return open(hotFile);
+            Dense dv = new Dense(setIds.size() * g, p);
+            Dense de = new Dense(setIds.size() * gp, p);
+            Dense dn = new Dense(setIds.size() * gp, p);
+            for (int s = 0; s < rows.size(); s++) {
+                dv.put(s * g, rows.get(s)[0]);
+                de.put(s * gp, rows.get(s)[1]);
+                dn.put(s * gp, rows.get(s)[2]);
+            }
+            return new ExposureBook(grid, p, runId, batchId, run, setInfos, tradeInfos, dv, de, dn, model, "heap", intake);
         }
 
         private double lifeOf(TradeRow t) {
@@ -550,74 +509,6 @@ public final class ExposureBook implements AutoCloseable {
             }
             return t.lastIndex < 0 ? 0 : grid.time(t.lastIndex);
         }
-
-        private static Map<String, Object> describe(SetInfo s) {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", s.id());
-            m.put("counterparty", s.counterparty());
-            m.put("legalEntity", s.legalEntity());
-            m.put("csa", s.csa());
-            m.put("v0", s.v0());
-            m.put("from", s.from());
-            m.put("to", s.to());
-            m.put("lifeYears", s.lifeYears());
-            m.put("flags", s.flags());
-            return m;
-        }
-
-        private static Map<String, Object> describe(TradeInfo t) {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", t.id());
-            m.put("set", t.set());
-            m.put("counterparty", t.counterparty());
-            m.put("legalEntity", t.legalEntity());
-            m.put("desk", t.desk());
-            m.put("book", t.book());
-            m.put("assetClass", t.assetClass());
-            m.put("product", t.product());
-            m.put("sourceSystem", t.sourceSystem());
-            m.put("maturity", t.maturity());
-            m.put("notional", t.notional());
-            m.put("mtm0", t.mtm0());
-            m.put("lifeYears", t.lifeYears());
-            if (!t.attributes().isEmpty()) {
-                m.put("attributes", t.attributes());
-            }
-            return m;
-        }
-    }
-
-    /** A date reopened from its hot file (mapped; no lake read). */
-    @SuppressWarnings("unchecked")
-    public static ExposureBook open(Path hotFile) throws IOException {
-        ExposureHotFile.Opened o = ExposureHotFile.open(hotFile);
-        Map<String, Object> m = o.meta();
-        ExposureGrid grid = ExposureGrid.fromDescription((Map<String, Object>) m.get("grid"));
-        List<SetInfo> sets = new ArrayList<>();
-        for (Object x : (List<Object>) m.get("sets")) {
-            Map<String, Object> s = (Map<String, Object>) x;
-            Map<String, Object> c = (Map<String, Object>) s.get("csa");
-            CsaTerms csa = c == null ? CsaTerms.NONE : new CsaTerms((String) c.get("csaId"), num(c.get("thThem")), num(c.get("thUs")), num(c.get("mtaThem")),
-                    num(c.get("mtaUs")), num(c.get("ia")), num(c.get("rounding")), (int) num(c.get("mporDays")), (int) num(c.get("frequencyDays")),
-                    Boolean.TRUE.equals(c.get("margined")), num(c.get("heldToday")), num(c.get("imHeld")));
-            sets.add(new SetInfo((String) s.get("id"), (String) s.get("counterparty"), (String) s.get("legalEntity"), csa, num(s.get("v0")),
-                    (int) num(s.get("from")), (int) num(s.get("to")), num(s.get("lifeYears")), (List<String>) s.get("flags")));
-        }
-        List<TradeInfo> trades = new ArrayList<>();
-        for (Object x : (List<Object>) m.get("trades")) {
-            Map<String, Object> t = (Map<String, Object>) x;
-            trades.add(new TradeInfo((String) t.get("id"), (int) num(t.get("set")), (String) t.get("counterparty"), (String) t.get("legalEntity"),
-                    (String) t.get("desk"), (String) t.get("book"), (String) t.get("assetClass"), (String) t.get("product"), (String) t.get("sourceSystem"),
-                    (String) t.get("maturity"), num(t.get("notional")), num(t.get("mtm0")), num(t.get("lifeYears")),
-                    t.get("attributes") instanceof Map<?, ?> a ? (Map<String, String>) a : Map.of()));
-        }
-        ExposureHotFile.Header h = o.header();
-        return new ExposureBook(grid, h.paths(), h.runId(), h.batchId(), (Map<String, Object>) m.get("run"), sets, trades, o.v(), o.e(), o.n(),
-                ExposureMath.Model.of(String.valueOf(m.get("model"))), "mapped", o, (Map<String, Object>) m.get("intake"));
-    }
-
-    private static double num(Object o) {
-        return o instanceof Number x ? x.doubleValue() : 0;
     }
 
     /** Rows of one width in float64 on the heap. */
@@ -683,7 +574,7 @@ public final class ExposureBook implements AutoCloseable {
     }
 
     /**
-     * Rows of one width in float32 on the heap, read as {@link MappedMatrix}'s float32 rows are read: each value widened, a row copied as
+     * Rows of one width in float32 on the heap, read as a mapped float32 matrix's rows are read: each value widened, a row copied as
      * zero plus the row, sums in float64 in row order.
      */
     static final class Floats implements Vectors {
@@ -751,18 +642,13 @@ public final class ExposureBook implements AutoCloseable {
         }
     }
 
-    /** Whether the matrices are a mapped file's. */
-    public boolean mapped() {
-        return v instanceof MappedMatrix;
-    }
-
     /**
      * A date from its parts: the skeleton (grid, sets, trades) and the three matrices read where another owner keeps them (an engine's
      * kept image: the host maps it). The rows are read as given; {@code tier} names where they are.
      */
     public static ExposureBook of(ExposureGrid grid, int paths, String runId, String batchId, List<SetInfo> sets, List<TradeInfo> trades, Vectors v,
             Vectors e, Vectors n, ExposureMath.Model model, String tier) {
-        return new ExposureBook(grid, paths, runId, batchId, Map.of(), sets, trades, v, e, n, model, tier, null, Map.of());
+        return new ExposureBook(grid, paths, runId, batchId, Map.of(), sets, trades, v, e, n, model, tier, Map.of());
     }
 
     /** The value rows ({@code set * G + k}, P wide), as kept. */

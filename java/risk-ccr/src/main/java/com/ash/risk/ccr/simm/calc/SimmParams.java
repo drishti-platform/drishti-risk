@@ -16,10 +16,8 @@
 package com.ash.risk.ccr.simm.calc;
 
 import com.ash.tools.codec.Hashes;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
-import java.io.IOException;
+import com.ash.engine.text.StrictYaml;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -51,8 +49,6 @@ public final class SimmParams {
     public static final String REGULAR = "regular";
     public static final String HIGH = "high";
 
-    private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
-
     public final String version;
     public final String effectiveFrom;
     public final String source;
@@ -76,7 +72,7 @@ public final class SimmParams {
     private final List<String> problems = new ArrayList<>();
     private final boolean lenient;
 
-    private SimmParams(JsonNode root, String hash, Map<String, String> overrides, boolean lenient) {
+    private SimmParams(Node root, String hash, Map<String, String> overrides, boolean lenient) {
         this.lenient = lenient;
         this.hash = hash;
         version = text(root, "version");
@@ -102,9 +98,9 @@ public final class SimmParams {
         }
         matrix(root, "risk-class-correlation", RISK_CLASSES, -1, 1);
         // InterestRate
-        JsonNode ir = root.path("InterestRate");
+        Node ir = root.path("InterestRate");
         for (String b : irBuckets) {
-            JsonNode row = ir.path("delta-risk-weights").path(b);
+            Node row = ir.path("delta-risk-weights").path(b);
             for (int i = 0; i < irTenors.size(); i++) {
                 put("InterestRate.delta-risk-weights." + b + "." + irTenors.get(i), row.isArray() ? row.path(i) : null, 0, 1e6, "rates delta risk weight, bucket "
                         + b + ", " + irTenors.get(i) + " (per bp)");
@@ -127,7 +123,7 @@ public final class SimmParams {
         named(root.path("Equity"), "Equity", equityBuckets, true);
         named(root.path("Commodity"), "Commodity", commodityBuckets, false);
         // FX
-        JsonNode fx = root.path("FX");
+        Node fx = root.path("FX");
         for (String k : List.of("regular-regular", "regular-high", "high-regular", "high-high")) {
             put("FX.delta-risk-weights." + k, fx.path("delta-risk-weights").path(k), 0, 1e6, "FX delta risk weight, currency group-calculation group " + k);
         }
@@ -179,33 +175,102 @@ public final class SimmParams {
     }
 
     private static SimmParams read(byte[] yaml, Map<String, String> overrides, boolean lenient) {
+        Object root;
         try {
-            JsonNode root = YAML.readTree(yaml);
-            if (root == null || !root.isObject()) {
-                throw new IllegalArgumentException("DRS-5333 the SIMM parameter file is empty");
-            }
-            return new SimmParams(root, Hashes.sha256Hex(yaml), overrides, lenient);
-        } catch (IOException e) {
+            root = StrictYaml.read(new String(yaml, StandardCharsets.UTF_8));
+        } catch (RuntimeException e) {
             throw new IllegalArgumentException("DRS-5333 the SIMM parameter file is not YAML: " + e.getMessage(), e);
+        }
+        if (!(root instanceof Map<?, ?>)) {
+            throw new IllegalArgumentException("DRS-5333 the SIMM parameter file is empty");
+        }
+        return new SimmParams(new Node(root), Hashes.sha256Hex(yaml), overrides, lenient);
+    }
+
+    /** A read-only view of one parsed YAML value (a map, a list, a scalar or nothing) with a missing-safe path. */
+    private static final class Node {
+        private static final Node MISSING = new Node(null);
+        private final Object v;
+
+        Node(Object v) {
+            this.v = v;
+        }
+
+        Node path(String key) {
+            return v instanceof Map<?, ?> m && m.containsKey(key) ? new Node(m.get(key)) : MISSING;
+        }
+
+        Node path(int i) {
+            return v instanceof List<?> l && i >= 0 && i < l.size() ? new Node(l.get(i)) : MISSING;
+        }
+
+        boolean isMissingNode() {
+            return this == MISSING;
+        }
+
+        boolean isNull() {
+            return v == null && this != MISSING;
+        }
+
+        boolean isArray() {
+            return v instanceof List<?>;
+        }
+
+        boolean isObject() {
+            return v instanceof Map<?, ?>;
+        }
+
+        boolean isNumber() {
+            return v instanceof Number;
+        }
+
+        boolean isEmpty() {
+            return v instanceof List<?> l ? l.isEmpty() : v instanceof Map<?, ?> m ? m.isEmpty() : true;
+        }
+
+        double asDouble() {
+            return v instanceof Number n ? n.doubleValue() : 0;
+        }
+
+        String asText() {
+            return this == MISSING ? "" : v == null ? "null" : v.toString();
+        }
+
+        String asText(String dflt) {
+            return this == MISSING || v == null ? dflt : v.toString();
+        }
+
+        void forEach(java.util.function.Consumer<Node> each) {
+            if (v instanceof List<?> l) {
+                l.forEach(x -> each.accept(new Node(x)));
+            } else if (v instanceof Map<?, ?> m) {
+                m.values().forEach(x -> each.accept(new Node(x)));
+            }
+        }
+
+        void fields(java.util.function.BiConsumer<String, Node> each) {
+            if (v instanceof Map<?, ?> m) {
+                m.forEach((k, x) -> each.accept(String.valueOf(k), new Node(x)));
+            }
         }
     }
 
     // ---- reading ---------------------------------------------------------------------------------------------------------------------
 
-    private static JsonNode at(JsonNode root, String path) {
-        JsonNode n = root;
+    private static Node at(Node root, String path) {
+        Node n = root;
         for (String p : path.split("\\.")) {
             n = n.path(p);
         }
         return n;
     }
 
-    private static String text(JsonNode root, String f) {
-        JsonNode n = root.path(f);
+    private static String text(Node root, String f) {
+        Node n = root.path(f);
         return n.isMissingNode() || n.isNull() ? "" : n.asText().strip();
     }
 
-    private static List<String> labels(JsonNode n) {
+    private static List<String> labels(Node n) {
         List<String> out = new ArrayList<>();
         if (n.isArray()) {
             n.forEach(x -> out.add(x.asText().strip()));
@@ -213,7 +278,7 @@ public final class SimmParams {
         return List.copyOf(out);
     }
 
-    private List<String> upper(JsonNode n, String path) {
+    private List<String> upper(Node n, String path) {
         if (!n.isArray()) {
             if (!lenient) {
                 problems.add(path + " is missing");
@@ -225,7 +290,7 @@ public final class SimmParams {
         return out;
     }
 
-    private void put(String key, JsonNode n, double lo, double hi, String note) {
+    private void put(String key, Node n, double lo, double hi, String note) {
         notes.put(key, note);
         if (n == null || n.isMissingNode() || n.isNull()) {
             values.put(key, Double.NaN);
@@ -247,15 +312,15 @@ public final class SimmParams {
         }
     }
 
-    private void scalar(JsonNode node, String prefix, String field, double lo, double hi, String note) {
+    private void scalar(Node node, String prefix, String field, double lo, double hi, String note) {
         put(prefix + "." + field, node.path(field), lo, hi, note);
     }
 
-    private void matrix(JsonNode root, String path, List<String> axis, double lo, double hi) {
-        JsonNode m = path.contains(".") ? root.path(path.substring(path.lastIndexOf('.') + 1)) : root.path(path);
+    private void matrix(Node root, String path, List<String> axis, double lo, double hi) {
+        Node m = path.contains(".") ? root.path(path.substring(path.lastIndexOf('.') + 1)) : root.path(path);
         for (int i = 0; i < axis.size(); i++) {
             for (int j = 0; j < axis.size(); j++) {
-                JsonNode row = m.isArray() ? m.path(i) : null;
+                Node row = m.isArray() ? m.path(i) : null;
                 put(path + "." + axis.get(i) + "." + axis.get(j), row != null && row.isArray() ? row.path(j) : null, lo, hi,
                         path.substring(path.lastIndexOf('.') + 1) + " " + axis.get(i) + " × " + axis.get(j));
             }
@@ -273,16 +338,16 @@ public final class SimmParams {
         }
     }
 
-    private void groups(String cls, JsonNode node) {
+    private void groups(String cls, Node node) {
         Map<String, String> byCcy = new LinkedHashMap<>();
-        JsonNode g = node.path("threshold-groups");
+        Node g = node.path("threshold-groups");
         Set<String> names = new LinkedHashSet<>();
         if (g.isObject()) {
-            g.fields().forEachRemaining(e -> {
-                names.add(e.getKey());
-                e.getValue().forEach(c -> {
+            g.fields((key, val) -> {
+                names.add(key);
+                val.forEach(c -> {
                     String ccy = c.asText().strip().toUpperCase(Locale.ROOT);
-                    if (byCcy.put(ccy, e.getKey()) != null) {
+                    if (byCcy.put(ccy, key) != null) {
                         problems.add(cls + ".threshold-groups: " + ccy + " is in two groups");
                     }
                 });
@@ -300,7 +365,7 @@ public final class SimmParams {
         }
     }
 
-    private void credit(JsonNode node, String cls, List<String> buckets, boolean qualifying) {
+    private void credit(Node node, String cls, List<String> buckets, boolean qualifying) {
         List<String> all = new ArrayList<>(buckets);
         all.add("Residual");
         for (String b : all) {
@@ -325,7 +390,7 @@ public final class SimmParams {
         }
     }
 
-    private void named(JsonNode node, String cls, List<String> buckets, boolean residual) {
+    private void named(Node node, String cls, List<String> buckets, boolean residual) {
         List<String> all = new ArrayList<>(buckets);
         if (residual) {
             all.add("Residual");
@@ -335,7 +400,7 @@ public final class SimmParams {
             put(cls + ".correlation." + b, node.path("correlation").path(b), -1, 1, cls + " ρ between names in bucket " + b);
         }
         matrix(node, cls + ".across-buckets", buckets, -1, 1);
-        JsonNode vrw = node.path("vega-risk-weight");
+        Node vrw = node.path("vega-risk-weight");
         if (vrw.isObject()) {
             for (String b : all) {
                 put(cls + ".vega-risk-weight." + b, vrw.path(b), 0, 1e6, cls + " vega risk weight, bucket " + b);

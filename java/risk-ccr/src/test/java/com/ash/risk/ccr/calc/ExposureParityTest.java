@@ -35,7 +35,6 @@ import java.util.Map;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Java against the Python reference (tools/packgen/ccr/ccrmath.py) on the committed test data: the eight netting sets of
@@ -52,8 +51,6 @@ class ExposureParityTest {
     static ExposureBook heap;
     static ExposureBook mapped;
     static Map<String, double[]> tradePaths = new HashMap<>();
-    @TempDir
-    static Path dir;
 
     static Path root() {
         Path p = ReferenceData.drishti();
@@ -78,11 +75,7 @@ class ExposureParityTest {
                 c.get("held_today").asDouble(), c.get("im_held").asDouble());
     }
 
-    static ExposureBook build(Path hot) throws IOException {
-        return build(hot, false);
-    }
-
-    static ExposureBook build(Path hot, boolean float32) throws IOException {
+    static ExposureBook build(boolean float32) throws IOException {
         Path data = root().resolve("data/testdata/counterparty-risk");
         JsonNode[] run = new JsonNode[1];
         lines(data.resolve("simulation-run"), n -> run[0] = n);
@@ -109,10 +102,8 @@ class ExposureParityTest {
             b.row(t, n.get("NETTING_SET").asText(), new String[] {n.get("COUNTERPARTY").asText(), n.get("LEGAL_ENTITY").asText(),
                 n.path("DESK").asText(null), n.path("TT_BOOK").asText(null), n.path("ASSET_CLASS").asText(null), n.path("PRODUCT").asText(null),
                 n.path("SOURCE_SYSTEM").asText(null)}, n.path("MATURITY_DATE").asText(null), n.path("NOTIONAL").asDouble(), k, values, p);
-            if (hot == null) {
-                double[] tp = tradePaths.computeIfAbsent(t, x -> new double[g.size() * p]);
-                System.arraycopy(values, 0, tp, k * p, p);
-            }
+            double[] tp = tradePaths.computeIfAbsent(t, x -> new double[g.size() * p]);
+            System.arraycopy(values, 0, tp, k * p, p);
         });
         ExposureBook.Reference r = new ExposureBook.Reference() {
             @Override
@@ -125,14 +116,14 @@ class ExposureParityTest {
                 return ref.at("/mtm0/" + trade).asDouble();
             }
         };
-        return b.build(r, hot, "test", Map.of());
+        return b.build(r, "test", Map.of());
     }
 
     @BeforeAll
     static void load() throws IOException {
         ref = JSON.readTree(ExposureParityTest.class.getResourceAsStream("/ccr/reference.json"));
-        heap = build(null);
-        mapped = build(dir.resolve("2026-09-30" + ExposureHotFile.SUFFIX));
+        heap = build(false);
+        mapped = build(true);
     }
 
     static ExposureCalc.Params params() {
@@ -187,43 +178,7 @@ class ExposureParityTest {
         });
         compare(heap, "CPTY:CP-ALDERSHOT", ref.at("/scopes/CPTY:CP-ALDERSHOT"), 0);
         compare(mapped, "CPTY:ALDERSHOT", ref.at("/scopes/CPTY:CP-ALDERSHOT"), Math.pow(2, -23));
-        assertThat(mapped.mapped()).isTrue();
-        assertThat(mapped.hot().header().sets()).isEqualTo(8);
-    }
-
-    /**
-     * R2 MC-12: a heap book of float32 rows (the engine's {@code vector-tier: mapped}) answers every scope as the hot file's book does, to
-     * the bit: every netting set, the counterparty, the bank, a desk cut and a standalone trade, collateralised and not.
-     */
-    @Test
-    void aHeapBookOfFloat32RowsEqualsTheHotFileToTheBit() throws IOException {
-        try (ExposureBook f32 = build(null, true)) {
-            assertThat(f32.mapped()).isFalse();
-            assertThat(f32.matrixBytes()).isEqualTo(heap.matrixBytes() / 2);
-            List<String> scopes = new ArrayList<>(List.of("BANK", "CPTY:CP-ALDERSHOT", "TRD:" + heap.trade(0).id(),
-                    "DESK:" + heap.trade(heap.set(heap.setOrdinal("NS-ALDERSHOT-NY")).from()).desk() + " & CPTY:CP-ALDERSHOT"));
-            ref.get("sets").fieldNames().forEachRemaining(n -> scopes.add("NSET:" + n));
-            for (String sc : scopes) {
-                for (ExposureMath.Model m : ExposureMath.Model.values()) {
-                    ExposureCalc.Params p = new ExposureCalc.Params(0.95, m, ExposureMath.Rule.KTH, new double[] {0.95, 0.99}, 21, 0);
-                    ExposureMath.Stats a = evaluate(mapped, sc, p).stats;
-                    ExposureMath.Stats b = evaluate(f32, sc, p).stats;
-                    String w = sc + " " + m;
-                    assertThat(b.ce).as(w + " CE").isEqualTo(a.ce);
-                    assertThat(b.epe).as(w + " EPE").isEqualTo(a.epe);
-                    assertThat(b.eepe).as(w + " EEPE").isEqualTo(a.eepe);
-                    assertThat(b.peakEe).as(w + " peak EE").isEqualTo(a.peakEe);
-                    assertThat(b.ee).as(w + " EE").containsExactly(a.ee);
-                    assertThat(b.ene).as(w + " ENE").containsExactly(a.ene);
-                    assertThat(b.eee).as(w + " EEE").containsExactly(a.eee);
-                    assertThat(b.eeUncoll).as(w + " EE uncoll").containsExactly(a.eeUncoll);
-                    assertThat(b.peakPfe).as(w + " peak PFE").containsExactly(a.peakPfe);
-                    for (int q = 0; q < a.pfe.length; q++) {
-                        assertThat(b.pfe[q]).as(w + " PFE " + q).containsExactly(a.pfe[q]);
-                    }
-                }
-            }
-        }
+        assertThat(mapped.tier()).isEqualTo("heap-float32");
     }
 
     static ExposureCalc.Result evaluate(ExposureBook b, String scope, ExposureCalc.Params p) {
@@ -233,20 +188,6 @@ class ExposureParityTest {
             ids.forEach(i -> out.put(i, tradePaths.get(i)));
             return out;
         });
-    }
-
-    @Test
-    void theHotFileReopensWithTheSameAnswers() throws IOException {
-        Path f = mapped.hot().file();
-        ExposureHotFile.verify(f);
-        try (ExposureBook again = ExposureBook.open(f)) {
-            ExposureMath.Stats a = scope(mapped, "CPTY:CP-ALDERSHOT").stats;
-            ExposureMath.Stats b = scope(again, "CPTY:CP-ALDERSHOT").stats;
-            assertThat(b.ee).containsExactly(a.ee);
-            assertThat(b.peakPfe).containsExactly(a.peakPfe);
-            assertThat(again.trades()).hasSize(mapped.trades().size());
-            assertThat(again.set(0).csa()).isEqualTo(mapped.set(0).csa());
-        }
     }
 
     @Test

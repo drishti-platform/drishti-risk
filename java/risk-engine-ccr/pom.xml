@@ -35,6 +35,7 @@
     <dependency><groupId>com.ash.tools</groupId><artifactId>tools-files</artifactId><scope>provided</scope></dependency>
     <dependency><groupId>com.ash.engine</groupId><artifactId>engine-tck</artifactId><scope>test</scope></dependency>
     <dependency><groupId>com.ash.engine</groupId><artifactId>engine-inputs-files</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><scope>test</scope></dependency>
   </dependencies>
   <build>
     <plugins>
