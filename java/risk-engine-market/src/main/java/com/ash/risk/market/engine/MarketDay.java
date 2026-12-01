@@ -91,13 +91,14 @@ final class MarketDay {
     /** The vector inputs usable on the date (present with every needed column): scenario PVs, P&amp;L vectors. */
     private final InputTable pv;
     private final InputTable pnl;
-    private volatile MarketExtras extras;
     private final Map<String, Missing> extrasMissing = new java.util.concurrent.ConcurrentHashMap<>();
+    private final MarketExtras extras;
 
     private MarketDay(Snapshot snapshot, Inputs inputs, InputTable pv, InputTable pnl, List<ScenarioSet> sets, List<Fx> fx,
             Map<String, Double> nodeLimits, Map<String, Double> basketLimits, List<Basket> baskets, Map<String, Missing> missing) {
         this.snapshot = snapshot;
         this.inputs = inputs;
+        this.extras = new MarketExtras(snapshot, inputs, extrasMissing);
         this.pv = pv;
         this.pnl = pnl;
         this.date = LocalDate.parse(snapshot.dimensions().get("date"));
@@ -151,7 +152,7 @@ final class MarketDay {
     Missing missing(String input, Control control) throws EngineException {
         Missing m = missing.get(input);
         if (m == null && MarketExtras.SPECS.containsKey(input)) {
-            extras(control);
+            extras.ensure(input, control);
             m = extrasMissing.get(input);
         }
         return m;
@@ -202,33 +203,12 @@ final class MarketDay {
         return n;
     }
 
-    /** The inputs beyond the scenario vectors, read at the first output that needs them and kept for the session. */
-    MarketExtras extras(Control control) throws EngineException {
-        MarketExtras e = extras;
-        if (e == null) {
-            synchronized (this) {
-                e = extras;
-                if (e == null) {
-                    Map<String, Missing> m = new TreeMap<>();
-                    e = MarketExtras.read(snapshot, inputs, m, control);
-                    extrasMissing.putAll(m);
-                    extras = e;
-                }
-            }
-        }
-        return e;
-    }
-
     /**
-     * The extras of an output that needs them: read already when the request's missing inputs were named ({@link #missing(String,
-     * Control)} for each input the output needs), so this is the kept value.
+     * The inputs beyond the scenario vectors: each is read at the first output that needs it ({@link #missing(String, Control)} names it
+     * first), so a use finds it kept.
      */
     MarketExtras extras() {
-        MarketExtras e = extras;
-        if (e == null) {
-            throw new IllegalStateException("the extras are read when a request names what it needs (MarketSession.missing), before any use");
-        }
-        return e;
+        return extras;
     }
 
     /** The table when it is there with every needed column; otherwise null, with what is missing recorded. */
@@ -342,7 +322,6 @@ final class MarketDay {
         for (Fx f : fx) {
             b += 64 + 8L * f.rates().length;
         }
-        MarketExtras e = extras;
-        return b + (e == null ? 0 : e.bytes());
+        return b + extras.bytes();
     }
 }

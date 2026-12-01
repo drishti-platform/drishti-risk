@@ -63,3 +63,10 @@ cases:
             - { RISK_FACTOR: IR/CURVE/USD/SOFR/5Y, RISK_CLASS: GIRR, FACTOR_TYPE: CURVE, QUALIFIER: USD, CURVE: SOFR, TENOR: 5Y, FRTB_BUCKET: USD }
     request: { outputs: [ sensitivity-sum ], params: { scope: BANK, by: RISK_CLASS, currency: USD }, visibility: { sensitivity-element: all }, seed: 0 }
     expect: { refused: RSK-3140 }
+
+  - id: the-charges-read-the-default-and-residual-risk-rows
+    source: "by hand: the same day asked for its FRTB-SA charge reads the default-risk and residual-risk rows beside the sensitivity elements (each input is read at the first output that needs it); the answer completes, the figures of the charge are those of frtb-by-hand"
+    request: { outputs: [ frtb-sa ], params: { scope: BANK, currency: USD, scenario: medium, girr-correlation: table, curvature-source: revaluation }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect:
+      status: complete
+    laws: { skip: [ absence, explain ], why: "this case exists so the default-risk and residual-risk columns are read by the FRTB charge they feed: removing either input changes the charge (the absence law cannot hold), and the figures of the charge are those of frtb-by-hand, not restated here" }

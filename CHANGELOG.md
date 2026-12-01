@@ -3,6 +3,10 @@
 
 ## 0.2.1 (unreleased)
 
+- `market-risk` (2026-12-01, i9b P2, extras): the nine extra inputs are each read at the first output that needs it (a session asked `period-stats`
+  reads `var-history` only), not all nine at the first need of one. The kept rows are counted by what they hold (a row map's table, nodes and
+  strings, a string shared by rows once), so `memoryBytes()` follows the heap (40,000 desk rows: 24.3 MB counted, 27.3 MB measured; the flat
+  256 bytes a row counted 10.2 MB). Answers unchanged.
 - `market-risk` and `ccr` (2026-12-01, i9b item 19 step 6, kit coverage): `MarketKitIT` and `CcrKitIT` pass `gates / coverage` with no
   exclusion. 35 new hand cases for `market-risk` and 34 for `ccr` (tck/cases, expected values worked by hand on tiny inputs, each case's
   `source` saying how): every output, option value and parameter value was asked; every declared input column is read by a case that carries

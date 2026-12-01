@@ -311,6 +311,14 @@ final class MarketSession implements Session, Explaining {
         return List.copyOf(byInput.values());
     }
 
+    /** Inputs an output reads when they are delivered and answers without when absent (never reported missing): read at its first ask. */
+    private static final Map<String, List<String>> OPTIONAL = Map.of(
+            "official-statistics", List.of(MarketExtras.DESK_PNL),
+            "sensitivity-sum", List.of(MarketExtras.FX_SPOT),
+            "sensitivity-ladder", List.of(MarketExtras.FX_SPOT),
+            "frtb-sa", List.of(MarketExtras.FX_SPOT, MarketExtras.DEFAULT_RISK, MarketExtras.RESIDUAL_RISK),
+            "frtb-contributions", List.of(MarketExtras.FX_SPOT, MarketExtras.DEFAULT_RISK, MarketExtras.RESIDUAL_RISK));
+
     /** What the outputs asked need and the date does not have, by input and output: the answer names it; nothing is substituted. */
     private Map<String, Missing> missing(Request request, Control control) throws EngineException {
         Map<String, Missing> out = new LinkedHashMap<>();
@@ -356,6 +364,9 @@ final class MarketSession implements Session, Explaining {
                 if (m != null) {
                     out.put(input + "|" + o, new Missing(m.input(), m.contract(), m.snapshot(), m.columns(), List.of(o)));
                 }
+            }
+            for (String input : OPTIONAL.getOrDefault(o, List.of())) {
+                day.missing(input, control);
             }
         }
         return out;

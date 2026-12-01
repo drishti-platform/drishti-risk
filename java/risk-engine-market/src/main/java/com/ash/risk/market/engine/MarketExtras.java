@@ -30,8 +30,8 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * The inputs of the market-risk engine beyond the scenario vectors, read once when the session opens and kept in the canonical order
- * (each sorted by its key): the official records of earlier dates and the desk P&amp;L (backtesting, period statistics, the reports), the
+ * The inputs of the market-risk engine beyond the scenario vectors, each read once at the first output that needs it (never all nine for
+ * one output) and kept in the canonical order (each sorted by its key): the official records of earlier dates and the desk P&amp;L (backtesting, period statistics, the reports), the
  * long P&amp;L histories (the stress window selection), the sensitivity elements with their factor dictionary, the DRC and RRAO rows and
  * the FX mids (FRTB-SA, the ladders and the sums), and the report rows. Every one is optional; an output that needs one that is absent
  * answers NOT_FOUND naming it.
@@ -93,41 +93,140 @@ final class MarketExtras {
     record History(String id, String hierarchy, String node, String name, String level, String[] dates, double[] pnl, boolean synthetic,
             Map<String, Object> row) {}
 
-    final List<Official> officials;
-    final List<DeskPnl> deskPnl;
-    final List<History> histories;
-    final List<Map<String, Object>> sensitivities;
-    final List<Map<String, Object>> factors;
-    final List<Map<String, Object>> defaultRisk;
-    final List<Map<String, Object>> residualRisk;
-    final Map<String, Double> usdPer;
-    final List<Map<String, Object>> reportRows;
-    /** Which optional inputs were delivered (an absent DRC or RRAO input is missing, never 0). */
-    final Set<String> present;
+    private final Snapshot snapshot;
+    private final Inputs inputs;
+    /** What is missing of the inputs read so far (shared with the day: {@link MarketDay#missing(String, Control)}). */
+    private final Map<String, Missing> missing;
+    private final Set<String> loaded = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Map<String, Long> held = new java.util.concurrent.ConcurrentHashMap<>();
 
-    private MarketExtras(List<Official> officials, List<DeskPnl> deskPnl, List<History> histories, List<Map<String, Object>> sensitivities,
-            List<Map<String, Object>> factors, List<Map<String, Object>> defaultRisk, List<Map<String, Object>> residualRisk,
-            Map<String, Double> usdPer, List<Map<String, Object>> reportRows, Set<String> present) {
-        this.officials = officials;
-        this.deskPnl = deskPnl;
-        this.histories = histories;
-        this.sensitivities = sensitivities;
-        this.factors = factors;
-        this.defaultRisk = defaultRisk;
-        this.residualRisk = residualRisk;
-        this.usdPer = usdPer;
-        this.reportRows = reportRows;
-        this.present = present;
+    private volatile List<Official> officials = List.of();
+    private volatile List<DeskPnl> deskPnl = List.of();
+    private volatile List<History> histories = List.of();
+    private volatile List<Map<String, Object>> sensitivities = List.of();
+    private volatile List<Map<String, Object>> factors = List.of();
+    private volatile List<Map<String, Object>> defaultRisk = List.of();
+    private volatile List<Map<String, Object>> residualRisk = List.of();
+    private volatile Map<String, Double> usdPer = Map.of("USD", 1.0);
+    private volatile List<Map<String, Object>> reportRows = List.of();
+
+    MarketExtras(Snapshot snapshot, Inputs inputs, Map<String, Missing> missing) {
+        this.snapshot = snapshot;
+        this.inputs = inputs;
+        this.missing = missing;
     }
 
-    static MarketExtras read(Snapshot snapshot, Inputs inputs, Map<String, Missing> missing, Control control) throws EngineException {
-        Map<String, List<Map<String, Object>>> rows = new TreeMap<>();
-        for (Spec s : SPECS.values()) {
-            rows.put(s.name(), InputRows.read(s, inputs, snapshot, missing, control, s.name().equals(PNL_HISTORY) ? List.of("PNL") : List.of()));
+    /** The inputs read so far (a test and the memory ledger look at it). */
+    Set<String> loaded() {
+        return Set.copyOf(loaded);
+    }
+
+    /** Whether an input was delivered (an absent DRC or RRAO input is missing, never 0); read at the first ask. */
+    boolean present(String input) {
+        return loaded.contains(input) && !missing.containsKey(input);
+    }
+
+    List<Official> officials() { return got(HISTORY, officials); }
+
+    List<DeskPnl> deskPnl() { return got(DESK_PNL, deskPnl); }
+
+    List<History> histories() { return got(PNL_HISTORY, histories); }
+
+    List<Map<String, Object>> sensitivities() { return got(SENSITIVITY, sensitivities); }
+
+    List<Map<String, Object>> factors() { return got(FACTOR, factors); }
+
+    List<Map<String, Object>> defaultRisk() { return got(DEFAULT_RISK, defaultRisk); }
+
+    List<Map<String, Object>> residualRisk() { return got(RESIDUAL_RISK, residualRisk); }
+
+    Map<String, Double> usdPer() { return got(FX_SPOT, usdPer); }
+
+    List<Map<String, Object>> reportRows() { return got(REPORT_ROW, reportRows); }
+
+    private <T> T got(String input, T value) {
+        if (!loaded.contains(input)) {
+            throw new IllegalStateException(input + " is read when a request names what it needs (MarketSession.missing), before any use");
         }
+        return value;
+    }
+
+    /** Reads one input at its first need; a later call finds it kept. What is missing of it is recorded. */
+    synchronized void ensure(String input, Control control) throws EngineException {
+        if (loaded.contains(input)) {
+            return;
+        }
+        Spec s = SPECS.get(input);
+        Map<String, Missing> m = new TreeMap<>();
+        List<Map<String, Object>> rows = InputRows.read(s, inputs, snapshot, m, control, input.equals(PNL_HISTORY) ? List.of("PNL") : List.of());
+        long bytes = 0;
+        switch (input) {
+            case HISTORY -> {
+                officials = officials(rows);
+                bytes = 256L * officials.size();                    // the rows are dropped: only the record is kept
+            }
+            case DESK_PNL -> {
+                deskPnl = deskPnl(rows);
+                Map<Object, Boolean> seen = new java.util.IdentityHashMap<>();
+                for (DeskPnl d : deskPnl) {
+                    bytes += 72 + rowBytes(d.row(), seen);               // the row stays: a visibility filter tests any column of it
+                }
+            }
+            case PNL_HISTORY -> {
+                histories = histories(rows, inputs, control, m);
+                Map<Object, Boolean> seen = new java.util.IdentityHashMap<>();
+                for (History h : histories) {
+                    bytes += 96 + 16L + 8L * h.pnl().length + 16L + 4L * h.dates().length;
+                    for (String d : h.dates()) {
+                        bytes += d == null || seen.put(d, Boolean.TRUE) != null ? 0 : 40 + d.length();
+                    }
+                    bytes += rowBytes(h.row(), seen);
+                }
+            }
+            case SENSITIVITY -> {
+                sensitivities = List.copyOf(rows);
+                bytes = kept(rows);
+            }
+            case FACTOR -> {
+                factors = List.copyOf(rows);
+                bytes = kept(rows);
+            }
+            case DEFAULT_RISK -> {
+                defaultRisk = List.copyOf(rows);
+                bytes = kept(rows);
+            }
+            case RESIDUAL_RISK -> {
+                residualRisk = List.copyOf(rows);
+                bytes = kept(rows);
+            }
+            case REPORT_ROW -> {
+                reportRows = List.copyOf(rows);
+                bytes = kept(rows);
+            }
+            case FX_SPOT -> {
+                usdPer = usdPer(rows);
+                bytes = 96L * usdPer.size();
+            }
+            default -> throw new IllegalArgumentException(input);
+        }
+        held.put(input, bytes);
+        missing.putAll(m);
+        loaded.add(input);
+    }
+
+    private static long kept(List<Map<String, Object>> rows) {
+        long b = 16L + 4L * rows.size();
+        Map<Object, Boolean> seen = new java.util.IdentityHashMap<>();
+        for (Map<String, Object> r : rows) {
+            b += rowBytes(r, seen);
+        }
+        return b;
+    }
+
+    private static List<Official> officials(List<Map<String, Object>> rows) {
         // the official records: the latest result version of each node and date (rows sorted by date, node, version: the last wins)
         Map<String, Official> latest = new TreeMap<>();
-        for (Map<String, Object> r : rows.get(HISTORY)) {
+        for (Map<String, Object> r : rows) {
             String d = InputRows.text(r, "BUSINESS_DATE");
             String node = InputRows.text(r, "NODE_ID");
             if (d == null || node == null) {
@@ -142,8 +241,12 @@ final class MarketExtras {
                     InputRows.number(r, "RESULT_VERSION"), InputRows.text(r, "CAPTURE_ID"), InputRows.number(r, "BACKTEST_CONFIDENCE"),
                     InputRows.number(r, "BACKTEST_VAR"), InputRows.flag(r, "SYNTHETIC"), ccy));
         }
+        return List.copyOf(latest.values());
+    }
+
+    private static List<DeskPnl> deskPnl(List<Map<String, Object>> rows) {
         List<DeskPnl> desk = new ArrayList<>();
-        for (Map<String, Object> r : rows.get(DESK_PNL)) {
+        for (Map<String, Object> r : rows) {
             String d = InputRows.text(r, "BUSINESS_DATE");
             double a = InputRows.number(r, "ACTUAL_PNL");
             double h = InputRows.number(r, "HYPOTHETICAL_PNL");
@@ -151,11 +254,16 @@ final class MarketExtras {
                 desk.add(new DeskPnl(LocalDate.parse(d.substring(0, 10)), InputRows.text(r, "DESK_ID"), InputRows.text(r, "LEGAL_ENTITY"), a, h, r));
             }
         }
+        return List.copyOf(desk);
+    }
+
+    private static List<History> histories(List<Map<String, Object>> rows, Inputs inputs, Control control, Map<String, Missing> m)
+            throws EngineException {
         List<History> hist = new ArrayList<>();
-        if (!missing.containsKey(PNL_HISTORY)) {
+        if (!m.containsKey(PNL_HISTORY)) {
             Spec s = SPECS.get(PNL_HISTORY);
             Map<String, double[]> v = InputRows.vectors(s, "PNL", inputs, control);
-            for (Map<String, Object> r : rows.get(PNL_HISTORY)) {
+            for (Map<String, Object> r : rows) {
                 double[] pnl = v.get(InputRows.key(r, s.key()));
                 List<String> dates = InputRows.list(r.get("HISTORY_DATES"));
                 if (pnl == null || dates.size() != pnl.length) {
@@ -165,9 +273,13 @@ final class MarketExtras {
                         InputRows.text(r, "NAME"), InputRows.text(r, "LEVEL"), dates.toArray(String[]::new), pnl, InputRows.flag(r, "SYNTHETIC"), r));
             }
         }
+        return List.copyOf(hist);
+    }
+
+    private static Map<String, Double> usdPer(List<Map<String, Object>> rows) {
         Map<String, Double> usdPer = new TreeMap<>();
         usdPer.put("USD", 1.0);
-        for (Map<String, Object> r : rows.get(FX_SPOT)) {
+        for (Map<String, Object> r : rows) {
             String p = String.valueOf(InputRows.text(r, "PAIR")).replace("FX-", "").replace("/", "").toUpperCase(java.util.Locale.ROOT);
             double mid = InputRows.number(r, "MID");
             if (!(mid > 0) || p.length() != 6) {
@@ -179,17 +291,31 @@ final class MarketExtras {
                 usdPer.put(p.substring(3), 1 / mid);
             }
         }
-        Set<String> present = new java.util.TreeSet<>(SPECS.keySet());
-        present.removeAll(missing.keySet());
-        return new MarketExtras(List.copyOf(latest.values()), List.copyOf(desk), List.copyOf(hist), rows.get(SENSITIVITY), rows.get(FACTOR),
-                rows.get(DEFAULT_RISK), rows.get(RESIDUAL_RISK), Map.copyOf(usdPer), rows.get(REPORT_ROW), Set.copyOf(present));
+        return Map.copyOf(usdPer);
     }
 
+    /**
+     * What a kept row map holds on the heap (a HashMap of the kernel's row reader: header, table, a node an entry, a String or a Double a
+     * value; the column names are shared, and a String held by many rows counts once: {@code seen} is its identity set). A counted figure, not a probe: the ledger of the host holds what the session says it holds.
+     */
+    static long rowBytes(Map<String, Object> row, Map<Object, Boolean> seen) {
+        int n = row.size();
+        int cap = 16;
+        while (cap * 0.75 < n) {
+            cap <<= 1;
+        }
+        long b = 48 + 16 + 4L * cap + 32L * n;
+        for (Object v : row.values()) {
+            b += v instanceof String s ? (seen.put(s, Boolean.TRUE) == null ? 24 + 16 + s.length() : 0) : 16;
+        }
+        return b;
+    }
+
+    /** Bytes held by the inputs read so far (each input counts only once it is read). */
     long bytes() {
-        long b = 256L * (officials.size() + deskPnl.size() + sensitivities.size() + factors.size() + defaultRisk.size() + residualRisk.size()
-                + reportRows.size());
-        for (History h : histories) {
-            b += 512 + 64L * h.pnl().length;
+        long b = 0;
+        for (long x : held.values()) {
+            b += x;
         }
         return b;
     }
