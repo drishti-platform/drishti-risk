@@ -61,14 +61,12 @@ the host's), `Work`, `BusyRefusal`, `JvmTempDir` and `ModuleLoaders` (nothing na
 | `com.ash.risk.hostcompat.compute.arrow.ArrowIpc` | `com.ash.drishti.compute.arrow.ArrowIpc` | K7 |
 | `com.ash.risk.hostcompat.compute.arrow.ArrowMemory` | `com.ash.drishti.compute.arrow.ArrowMemory` | K7 |
 | `com.ash.risk.hostcompat.compute.arrow.ArrowTable` | `com.ash.drishti.compute.arrow.ArrowTable` | K7 |
-| `com.ash.risk.hostcompat.compute.shard.ShardMap` | `com.ash.drishti.compute.shard.ShardMap` | K8 |
 | `com.ash.risk.hostcompat.engine.source.SourceFailures` | `com.ash.drishti.engine.source.SourceFailures` | K5 |
 | `com.ash.risk.hostcompat.identity.AuditLog` | `com.ash.drishti.identity.AuditLog` | K7 |
 | `com.ash.risk.hostcompat.identity.content.ContentDocs` | `com.ash.drishti.identity.content.ContentDocs` | K7 |
 | `com.ash.risk.hostcompat.identity.content.ContentStore` | `com.ash.drishti.identity.content.ContentStore` | K7 |
 | `com.ash.risk.hostcompat.identity.content.FileContentStore` | `com.ash.drishti.identity.content.FileContentStore` | K7 |
 | `com.ash.risk.hostcompat.identity.content.TxContentStore` | `com.ash.drishti.identity.content.TxContentStore` | K7 |
-| `com.ash.risk.hostcompat.kernel.api.shard.ShardGather` | `com.ash.drishti.kernel.api.shard.ShardGather` | K8 |
 | `com.ash.risk.hostcompat.kernel.api.view.ViewAugmenter` | `com.ash.drishti.kernel.api.view.ViewAugmenter` | K7 |
 | `com.ash.risk.hostcompat.packs.Pack` | `com.ash.drishti.packs.Pack` | K4 |
 | `com.ash.risk.hostcompat.server.caches.OpenDates` | `com.ash.drishti.server.caches.OpenDates` | K6 |
@@ -114,7 +112,7 @@ The moved code that names them does not compile until the step named cuts it ont
 | Exemption | Where | Removed at |
 |---|---|---|
 | "Names no host": the moved code still names `drishti.` settings and pack words in text and keys | risk-kernel, risk-market, risk-ccr (the guard reads this list: the three moved modules are reported, not failed, until K4) | K4 |
-| Kernel candidates still in risk-market: `Cells`, `Columns`, `ScopeResolver`, `ShardAssembly`, `ShardSkeleton`, `Hierarchies`, `MembershipLines` (they name `VarBook`, `VarHotFile`, `CurrencyTotals`) | risk-market | K6 |
+| Kernel candidates still in risk-market: `Cells`, `Columns`, `ScopeResolver`, `Hierarchies`, `MembershipLines` (they name `VarBook`, `VarHotFile`, `CurrencyTotals`) | risk-market | K6 |
 | Tests that read Drishti's committed test data (`data/testdata/market-risk`, `counterparty-risk`) through `TestRoots` | `TestDataBook`, `VarTestDataPrecisionTest`, `ExposureParityTest`, `FrtbTestData`, `SimmTestData`, the hand-built FRTB and SIMM cases | K10 (the sample day in `tools/samples`) |
 | Static mutable state: `VarBook.positionCacheBytes`, the native-library holder | risk-market, risk-kernel | K6 |
 | `hostcompat.testkit.FeedFiles` is test support parked in main | risk-kernel | K9 |

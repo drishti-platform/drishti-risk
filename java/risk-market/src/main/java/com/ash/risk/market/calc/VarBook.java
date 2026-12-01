@@ -24,7 +24,6 @@ import com.ash.risk.kernel.vector.MultiSums;
 import com.ash.risk.kernel.vector.ParallelSums;
 import com.ash.risk.kernel.vector.PermutedVectors;
 import com.ash.risk.kernel.vector.RowSpill;
-import com.ash.risk.kernel.vector.ShardedVectors;
 import com.ash.risk.kernel.vector.VectorStore;
 import com.ash.risk.kernel.vector.Vectors;
 import java.io.IOException;
@@ -741,7 +740,7 @@ public final class VarBook {
 
     /**
      * The store's runs {@link #positionVector} reads for position {@code index} when asked now, in order (none: kept from an earlier ask,
-     * or read from the hot file's position rows). A put-together date fetches them ahead in one batch ({@code ShardedVectors.batched}).
+     * or read from the hot file's position rows).
      */
     public void forEachPositionRead(int index, OrdinalSet.RunConsumer f) {
         if (layer != null) {
@@ -749,31 +748,6 @@ public final class VarBook {
         } else if (hot == null && !positionCache.containsKey(index) && posTo[index] > posFrom[index]) {
             f.run(posFrom[index], posTo[index]);
         }
-    }
-
-    /**
-     * Runs {@code work}, which reads the vectors of positions {@code positions} (whole, or the part of each in {@code set}) and of trades
-     * {@code trades}, with every remote read it makes fetched ahead: on a put-together date each remote shard is asked once (in calls of
-     * up to {@link ShardedVectors#BATCH} sets), the shards side by side, instead of once per position or trade in turn (DATA_ARCHITECTURE.md section 13
-     * section 15). The vectors are the same to the bit: each read is the one {@code work} would have made. Elsewhere {@code work} just runs.
-     */
-    public <T> T readAhead(OrdinalSet set, int[] positions, int[] trades, java.util.function.Supplier<T> work) {
-        if (!(store instanceof ShardedVectors sv)) {
-            return work.get();
-        }
-        List<int[]> ranges = new ArrayList<>();
-        java.util.stream.IntStream.Builder rows = java.util.stream.IntStream.builder();
-        for (int pi : positions) {
-            if (positionWithin(pi, set)) {
-                forEachPositionRead(pi, (f, t) -> ranges.add(new int[] {f, t}));
-            } else {
-                forEachPositionMemberIn(pi, set, rows::add);             // part of a position: its trades in the scope, one by one
-            }
-        }
-        for (int o : trades) {
-            rows.add(o);
-        }
-        return sv.batched(ranges, rows.build().toArray(), work);
     }
 
     /** A trade's vector (a copy). */
@@ -919,89 +893,11 @@ public final class VarBook {
     }
 
     /**
-     * A set's sum on a sharded date as the planner makes it, the owners not yet asked: the aggregates added ({@code acc}), the rows to add
-     * ({@code plus}) and to take away ({@code minus}); {@code direct}: no plan helps, the set is summed as it is ({@code plus} is the set).
-     */
-    private record ShardPlan(double[] acc, OrdinalSet plus, OrdinalSet minus, boolean direct) {
-
-        /** The vector, given the owners' sums of {@code plus} and of {@code minus} (null when empty), added as {@link #plannedVector} adds them. */
-        double[] finish(double[] plusSum, double[] minusSum) {
-            if (direct) {
-                return plusSum;
-            }
-            VarMath.addInto(acc, plusSum);
-            if (minusSum != null) {
-                for (int j = 0; j < acc.length; j++) {
-                    acc[j] -= minusSum[j];
-                }
-            }
-            return acc;
-        }
-    }
-
-    /** {@link #plannedVector} on a sharded date up to the owners' sums: the same plan, so the same bits once they are added. */
-    private ShardPlan shardPlan(OrdinalSet set, ParallelSums sums) {
-        double[] acc = new double[store.width()];
-        Node root = primaryRoot();
-        if (root == null || set.isEmpty()) {
-            return new ShardPlan(acc, set, OrdinalSet.empty(), true);
-        }
-        Map<String, Integer> covered = new HashMap<>();
-        boolean anyWhole = false;
-        for (Map.Entry<String, int[]> e : bookRange.entrySet()) {
-            int c = set.countIn(e.getValue()[0], e.getValue()[1]);
-            covered.put(e.getKey(), c);
-            anyWhole |= c > 0 && c == e.getValue()[1] - e.getValue()[0];
-        }
-        if (!anyWhole) {
-            return new ShardPlan(acc, set, OrdinalSet.empty(), true);
-        }
-        Deferred d = new Deferred();
-        plan(root, set, acc, covered, sums, d);
-        return new ShardPlan(acc, d.plus.build().or(set.andNot(root.members())), d.minus.build(), false);
-    }
-
-    /**
-     * The vectors of many sets, each the one {@link #vector} gives (to the bit): on a sharded date every set is planned first and the rows
-     * the plans add and take away are asked of each remote shard's owner in <b>one</b> batch for all the sets (docs/architecture/LENSES.md section 4.11,
-     * a cube view's cells and totals) instead of one round trip per set; elsewhere each set is summed as {@link #vector} sums it.
+     * The vectors of many sets, each the one {@link #vector} gives (to the bit): each set is summed as {@link #vector} sums it (in one
+     * batch where that is cheaper).
      */
     public List<double[]> vectors(List<OrdinalSet> sets, ParallelSums sums) {
-        if (!(store instanceof com.ash.risk.kernel.vector.ShardedVectors sv) || sets.size() < 2) {
-            return sets.size() < 2 || sharded() ? oneByOne(sets, sums) : batched(sets, sums);
-        }
-        ShardPlan[] plans = new ShardPlan[sets.size()];
-        List<OrdinalSet> ask = new ArrayList<>();
-        int[][] at = new int[sets.size()][];
-        for (int i = 0; i < sets.size(); i++) {
-            OrdinalSet s = sets.get(i);
-            if (layer != null && layer.added() > 0 && s.intersects(layer.addedOrdinals())) {
-                continue;                                              // the day's added trades: summed on their own, below
-            }
-            plans[i] = shardPlan(s, sums);
-            int p = -1;
-            int m = -1;
-            if (!plans[i].plus().isEmpty()) {
-                p = ask.size();
-                ask.add(plans[i].plus());
-            }
-            if (!plans[i].direct() && !plans[i].minus().isEmpty()) {
-                m = ask.size();
-                ask.add(plans[i].minus());
-            }
-            at[i] = new int[] {p, m};
-        }
-        List<double[]> got = ask.isEmpty() ? List.of() : sv.sumSets(ask, sums);
-        List<double[]> out = new ArrayList<>(sets.size());
-        for (int i = 0; i < sets.size(); i++) {
-            if (plans[i] == null) {
-                out.add(vector(sets.get(i), sums));
-                continue;
-            }
-            double[] plus = at[i][0] >= 0 ? got.get(at[i][0]) : new double[store.width()];
-            out.add(plans[i].finish(plus, at[i][1] >= 0 ? got.get(at[i][1]) : null));
-        }
-        return out;
+        return sets.size() < 2 || sharded() ? oneByOne(sets, sums) : batched(sets, sums);
     }
 
     private List<double[]> oneByOne(List<OrdinalSet> sets, ParallelSums sums) {

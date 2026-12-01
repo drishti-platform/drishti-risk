@@ -21,7 +21,7 @@ import java.util.function.Consumer;
 
 /**
  * The native {@link LinearAlgebra} behind its guards (HIGH_PERFORMANCE_NATIVE.md section 6.5, Resilience): what callers get from
- * {@link Blas#get()} when OpenBLAS is bound.
+ * the linear algebra of an engine instance when OpenBLAS is bound.
  *
  * <ul>
  *   <li><b>Input guards</b>: dimensions, leading dimensions, offsets and array lengths are checked in Java, in {@code long} (no int

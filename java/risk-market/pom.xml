@@ -30,6 +30,7 @@
   <dependencies>
     <dependency><groupId>com.ash.risk</groupId><artifactId>risk-api</artifactId></dependency>
     <dependency><groupId>com.ash.risk</groupId><artifactId>risk-kernel</artifactId></dependency>
+    <dependency><groupId>com.ash.risk</groupId><artifactId>risk-kernel</artifactId><type>test-jar</type><scope>test</scope></dependency>
     <!-- the tests' JSON and YAML reading (the parameter readers read YAML with the platform's StrictYaml) -->
     <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><scope>test</scope></dependency>
     <dependency><groupId>com.fasterxml.jackson.dataformat</groupId><artifactId>jackson-dataformat-yaml</artifactId><scope>test</scope></dependency>

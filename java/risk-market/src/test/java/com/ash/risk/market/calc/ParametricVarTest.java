@@ -19,7 +19,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.data.Offset.offset;
 
-import com.ash.risk.kernel.linalg.Blas;
 import com.ash.risk.kernel.linalg.JavaBlas;
 import com.ash.risk.kernel.linalg.LinearAlgebra;
 import java.math.BigDecimal;
@@ -213,7 +212,7 @@ class ParametricVarTest {
             parts.add(p);
         }
         List<LinearAlgebra> las = new ArrayList<>(List.of(JavaBlas.INSTANCE));
-        LinearAlgebra nb = Blas.nativeOrNull();
+        LinearAlgebra nb = com.ash.risk.kernel.linalg.NativeForTest.orNull();
         if (nb != null) {
             las.add(nb);
         }

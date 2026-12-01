@@ -18,7 +18,6 @@ package com.ash.risk.kernel.vector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import com.ash.risk.kernel.linalg.Blas;
 import com.ash.risk.kernel.linalg.JavaBlas;
 import com.ash.risk.kernel.linalg.LinearAlgebra;
 import java.io.IOException;
@@ -152,7 +151,7 @@ class MultiSumsTest {
 
     @Test
     void openBlasTilesAreWithinTheParityBound() {
-        LinearAlgebra nb = Blas.nativeOrNull();
+        LinearAlgebra nb = com.ash.risk.kernel.linalg.NativeForTest.orNull();
         assumeTrue(nb != null, "the bundled OpenBLAS does not load here");
         Random r = new Random(4);
         VectorStore s = heap(rows(r, N));
@@ -206,23 +205,6 @@ class MultiSumsTest {
                 System.out.println("MultiSums on OpenBLAS, min density " + density + ": " + gemms.get() + " dgemm tiles, largest relative difference " + worst);
                 assertThat(worst).isLessThanOrEqualTo(1e-12);
             }
-        }
-    }
-
-    @Test
-    void aClusterAgreedOnJavaSumsInJavaWhateverThisMemberBound() {
-        Random r = new Random(6);
-        VectorStore s = heap(rows(r, N));
-        List<OrdinalSet> sets = sets(r, N);
-        try (ParallelSums pool = SumPool.of(4, 64)) {
-            Blas.clusterOnJava("member node-c runs BLAS on Java");
-            assertThat(Blas.forClusterSums()).isSameAs(JavaBlas.INSTANCE);
-            List<double[]> got = MultiSums.sums(s, sets, pool);
-            for (int i = 0; i < sets.size(); i++) {
-                assertThat(got.get(i)).containsExactly(pool.sum(s, sets.get(i)));
-            }
-        } finally {
-            Blas.clusterOnJava(null);
         }
     }
 

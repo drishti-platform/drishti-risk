@@ -15,13 +15,13 @@
  */
 package com.ash.risk.kernel.linalg;
 
-/** A JVM of its own for {@link LinearAlgebraTest}: binds from the system properties, multiplies once, prints what answered. */
+/** A JVM of its own for {@link LinearAlgebraTest}: chooses Java, multiplies once, prints what answered. */
 public final class BlasProbe {
 
     private BlasProbe() {}
 
     public static void main(String[] args) {
-        LinearAlgebra la = Blas.get();
+        LinearAlgebra la = Blas.choose(true, null).la();
         double[] c = new double[1];
         la.dgemm(false, false, 1, 1, 3, 1.0, new double[] {1, 2, 3}, 0, 1, new double[] {1, 1, 1}, 0, 3, 0.0, c, 0, 1);
         System.out.println("probe: " + la.name() + " " + c[0]);

@@ -94,7 +94,7 @@ class LinearAlgebraTest {
 
     @Test
     void openBlasAgreesWithJavaWithinTheParityBound() {
-        LinearAlgebra nb = Blas.nativeOrNull();
+        LinearAlgebra nb = NativeForTest.orNull();
         assumeTrue(nb != null, "no OpenBLAS on this machine (set drishti.native.blas.library to try one)");
         assertThat(nb.isNative()).isTrue();
         assertThat(Canary.compare(nb, JavaBlas.INSTANCE)).isNull();
@@ -118,7 +118,7 @@ class LinearAlgebraTest {
     void javaModeLoadsNothingNative() throws IOException, InterruptedException {
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         Process p = new ProcessBuilder(java, "-Xmx64m", "-verbose:class", "-cp", System.getProperty("java.class.path"),
-                "-Ddrishti.native.blas.mode=java", BlasProbe.class.getName()).redirectErrorStream(true).start();
+                BlasProbe.class.getName()).redirectErrorStream(true).start();
         String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         assertThat(p.waitFor(60, TimeUnit.SECONDS)).isTrue();
         assertThat(out).contains("probe: java 6.0");
@@ -166,7 +166,7 @@ class LinearAlgebraTest {
     @Test
     void theBundledLibraryUnpacksUnderTheConfiguredCacheAndRunsOneThread() {
         assumeTrue(NativeBlas.bundledFor(System.getProperty("os.name"), System.getProperty("os.arch")), "no bundled build for this platform");
-        LinearAlgebra nb = Blas.nativeOrNull();
+        LinearAlgebra nb = NativeForTest.orNull();
         assumeTrue(nb != null, "the bundled OpenBLAS did not load here");
         String cache = System.getProperty("org.bytedeco.javacpp.cachedir");
         assertThat(cache).isNotNull().doesNotContain("/.javacpp");
