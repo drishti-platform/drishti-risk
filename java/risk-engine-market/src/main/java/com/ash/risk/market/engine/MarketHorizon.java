@@ -224,8 +224,8 @@ final class MarketHorizon {
                             answerFirst = i;
                         }
                     }
-                    wb.name(AnswerBook.name("node-var-horizon", "VAR"), main.name(), "$B$" + (firstRow + answerFirst));
-                    wb.name(AnswerBook.name("node-var-horizon", "ES"), main.name(), "$C$" + (firstRow + answerFirst));
+                    row = AnswerBook.named(wb, main, row, "node-var-horizon", Map.of("NODE_ID", nodes.get(answerFirst).id()),
+                            Map.of("VAR", "$B$" + (firstRow + answerFirst), "ES", "$C$" + (firstRow + answerFirst)));
                 }
                 return row;
             }

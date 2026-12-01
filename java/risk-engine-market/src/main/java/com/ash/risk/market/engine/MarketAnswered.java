@@ -116,7 +116,7 @@ final class MarketAnswered implements AnswerBook.Part {
             return new Explanation(cell, value, fit);
         }
         Step s = Steps.opaque(col.toLowerCase(Locale.ROOT), output + " " + col + " of row " + row, why(col) + "; the workbook states the engine's value",
-                "Main!" + AnswerBook.name(output, col) + (row == 0 ? "" : " (row " + row + ")"), value);
+                "Main!" + Cell.outName(output, col) + (row == 0 ? "" : " (row " + row + ")"), value);
         return new Explanation(cell, value, List.of(s));
     }
 
@@ -354,6 +354,8 @@ final class MarketAnswered implements AnswerBook.Part {
             h.text(m + 1, measures.get(m), "header");
         }
         int row = first;
+        int named = -1;                                   // the answer row the workbook names by key: the first that has a figure
+        Map<String, String> figures = new LinkedHashMap<>();
         for (int r = 0; r < table.rows(); r++) {
             row++;
             Sheet s = main.row(row).text(0, output + " row " + r, "normal");
@@ -366,12 +368,15 @@ final class MarketAnswered implements AnswerBook.Part {
                 String formula = AnswerBook.cell(key.length + 1 + m, dataFirst + 1 + r);
                 String recomputed = recompute(r, col, x);
                 s.formula(m + 1, recomputed != null ? recomputed : formula, x, "decimal");
-                if (r == 0) {
-                    wb.name(AnswerBook.name(output, col), main.name(), "$" + AnswerBook.letters(m + 1) + "$" + row);
+                if (named < 0) {
+                    named = r;
+                }
+                if (named == r) {
+                    figures.put(col, "$" + AnswerBook.letters(m + 1) + "$" + row);
                 }
             }
         }
-        return row;
+        return AnswerBook.named(wb, main, row, output, named < 0 ? Map.of() : AnswerBook.keyOf(table, named), figures);
     }
 
     /** A ranked figure recomputed from its row's vector ({@code -SMALL} at rank k; ES minus the mean of the k smallest); null: stated. */

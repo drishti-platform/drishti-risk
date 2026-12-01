@@ -523,7 +523,10 @@ final class CcrSimm {
             public int main(Workbook wb, Sheet main, int at) {
                 main.row(at).text(0, "SCOPE", "header").text(1, "PRODUCT_CLASS", "header").text(2, "RISK_CLASS", "header").text(3, "IM", "header");
                 int row = at;
-                boolean named = false;
+                Map<String, String> imKey = null;
+                String imCell = null;
+                Map<String, String> totalKey = null;
+                Map<String, String> totalFigures = null;
                 for (int i = 0; i < runs.size(); i++) {
                     Run run = runs.get(i);
                     int[] b = blocks.get(i);
@@ -533,9 +536,9 @@ final class CcrSimm {
                         int d = b[0] + k;
                         main.row(row).text(0, run.scope(), "normal").text(1, c.productClass(), "normal").text(2, c.riskClass(), "normal")
                                 .formula(3, "SUM(" + AnswerBook.cell(3, d) + ":" + AnswerBook.cell(6, d).replace("Data!", "") + ")", c.im(), "decimal");
-                        if (!named) {
-                            named = true;
-                            wb.name(AnswerBook.name("simm", "IM"), main.name(), "$D$" + row);
+                        if (imKey == null) {
+                            imKey = Map.of("SCOPE", run.scope(), "PRODUCT_CLASS", c.productClass(), "RISK_CLASS", c.riskClass());
+                            imCell = "$D$" + row;
                         }
                     }
                     Simm.Result x = run.result();
@@ -549,9 +552,15 @@ final class CcrSimm {
                     row++;
                     main.row(row).text(0, run.scope(), "bold").text(1, "TOTAL", "normal").formula(3, "D" + (row - 1) + "+" + x.addOn().total(), x.total(), "decimal");
                     if (i == 0) {
-                        wb.name(AnswerBook.name("simm-total", "SIMM"), main.name(), "$D$" + (row - 1));
-                        wb.name(AnswerBook.name("simm-total", "TOTAL"), main.name(), "$D$" + row);
+                        totalKey = Map.of("SCOPE", run.scope());
+                        totalFigures = Map.of("SIMM", "$D$" + (row - 1), "TOTAL", "$D$" + row);
                     }
+                }
+                if (imKey != null) {
+                    row = AnswerBook.named(wb, main, row, "simm", imKey, Map.of("IM", imCell));
+                }
+                if (totalKey != null) {
+                    row = AnswerBook.named(wb, main, row, "simm-total", totalKey, totalFigures);
                 }
                 return row;
             }

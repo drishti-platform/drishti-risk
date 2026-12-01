@@ -1101,6 +1101,7 @@ final class CcrSession implements Session, Explaining {
                     if (t == null || t.rows() == 0) {
                         continue;
                     }
+                    Map<String, String> figures = new LinkedHashMap<>();
                     for (com.ash.engine.ColumnSchema col : t.schema().columns()) {
                         if (!col.measure() || t.isNull(col.name(), 0) || DEFINED.getOrDefault(name, Set.of()).contains(col.name())
                                 || !(t.value(col.name(), 0) instanceof Number v)) {
@@ -1108,8 +1109,10 @@ final class CcrSession implements Session, Explaining {
                         }
                         row++;
                         main.row(row).text(0, name + " " + col.name(), "normal").number(1, v.doubleValue(), "decimal");
-                        wb.name(AnswerBook.name(name, col.name()), main.name(), "$B$" + row);
+                        figures.put(col.name(), "$B$" + row);
                     }
+                    // an output a dedicated part also names has its KEY_ cells there (the same row of the answer: its first)
+                    row = AnswerBook.named(wb, main, row, name, DEFINED.containsKey(name) ? Map.of() : AnswerBook.keyOf(t, 0), figures);
                 }
                 return row;
             }
@@ -1194,9 +1197,8 @@ final class CcrSession implements Session, Explaining {
                 main.row(at + 2).text(0, "EPE", "bold").number(1, s.numbers("EPE")[0], "decimal");
                 main.row(at + 3).text(0, "Effective EPE", "bold").number(1, s.numbers("EEPE")[0], "decimal");
                 main.row(at + 4).text(0, "Current exposure", "bold").number(1, s.numbers("CE")[0], "decimal");
-                wb.name(AnswerBook.name("exposure-summary", "PEAK_EE"), main.name(), "$B$" + at);
-                wb.name(AnswerBook.name("exposure-summary", "PEAK_PFE"), main.name(), "$B$" + (at + 1));
-                return at + 4;
+                return AnswerBook.named(wb, main, at + 4, "exposure-summary", AnswerBook.keyOf(s, 0),
+                        Map.of("PEAK_EE", "$B$" + at, "PEAK_PFE", "$B$" + (at + 1)));
             }
         };
     }

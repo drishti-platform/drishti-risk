@@ -12,7 +12,7 @@ about: >-
   bank's licensed parameter file. The engine never simulates nor prices: missing paths are an answer.
 publisher: { id: com.ash.risk, name: Drishti Risk }
 product: drishti-risk-ccr
-api: "0.1"
+api: "0.1.1"
 platform: { tools: "1.1" }
 codes: RSK
 snapshot:

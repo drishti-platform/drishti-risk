@@ -355,6 +355,9 @@ final class MarketSensitivities {
             public int main(Workbook wb, Sheet main, int at) {
                 main.row(at).text(0, "ROW", "header").text(1, "COLUMN", "header").text(2, "NET", "header").text(3, "GROSS", "header");
                 int row = at;
+                List<String> keyColumns = descriptor.output(output).key();
+                Map<String, Object> key = Map.of();
+                Map<String, String> figures = Map.of();
                 for (int i = 0; i < cells.size(); i++) {
                     SumCell c = cells.get(i);
                     int[] b = blocks.get(i);
@@ -363,11 +366,11 @@ final class MarketSensitivities {
                     main.row(row).text(0, c.row(), "normal").text(1, c.column(), "normal").formula(2, "SUM(" + v + ")", c.net(), "decimal")
                             .formula(3, "SUMIF(" + v + ",\">0\")-SUMIF(" + v + ",\"<0\")", c.gross(), "decimal");
                     if (i == 0) {
-                        wb.name(AnswerBook.name(output, "NET"), main.name(), "$C$" + row);
-                        wb.name(AnswerBook.name(output, "GROSS"), main.name(), "$D$" + row);
+                        key = Map.of(keyColumns.get(0), c.row(), keyColumns.get(1), c.column());
+                        figures = Map.of("NET", "$C$" + row, "GROSS", "$D$" + row);
                     }
                 }
-                return row;
+                return AnswerBook.named(wb, main, row, output, key, figures);
             }
         };
     }
@@ -670,16 +673,17 @@ final class MarketSensitivities {
                 main.row(at + 4).text(0, "DRC", "bold").formula(1, sum(3, drcFrom, drcTo), drc, "decimal");
                 main.row(at + 5).text(0, "RRAO", "bold").formula(1, sum(3, rraoFrom, rraoTo), rrao, "decimal");
                 main.row(at + 6).text(0, "TOTAL", "bold").formula(1, "B" + (at + 3) + "+B" + (at + 4) + "+B" + (at + 5), r.total(), "decimal");
-                wb.name(AnswerBook.name("frtb-sa", "CHARGE"), main.name(), "$B$" + (at + 6));
+                int last = AnswerBook.named(wb, main, at + 6, "frtb-sa",
+                        Map.of("COMPONENT", "TOTAL", "RISK_CLASS", "*", "MEASURE", "*", "BUCKET", "*"), Map.of("CHARGE", "$B$" + (at + 6)));
                 if (parts.isEmpty()) {
-                    return at + 6;
+                    return last;
                 }
                 double first = parts.values().iterator().next();
                 double all = parts.values().stream().mapToDouble(Double::doubleValue).sum();
-                main.row(at + 7).text(0, "Contribution of " + parts.keySet().iterator().next(), "bold").formula(1, AnswerBook.cell(3, contribFrom), first, "decimal");
-                main.row(at + 8).text(0, "Contributions added up", "bold").formula(1, sum(3, contribFrom, contribTo), all, "decimal");
-                wb.name(AnswerBook.name("frtb-contributions", "CONTRIBUTION"), main.name(), "$B$" + (at + 7));
-                return at + 8;
+                main.row(last + 1).text(0, "Contribution of " + parts.keySet().iterator().next(), "bold").formula(1, AnswerBook.cell(3, contribFrom), first, "decimal");
+                main.row(last + 2).text(0, "Contributions added up", "bold").formula(1, sum(3, contribFrom, contribTo), all, "decimal");
+                return AnswerBook.named(wb, main, last + 2, "frtb-contributions", Map.of("VALUE", parts.keySet().iterator().next()),
+                        Map.of("CONTRIBUTION", "$B$" + (last + 1)));
             }
         };
     }

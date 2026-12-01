@@ -311,17 +311,20 @@ final class CcrPreDeal {
                 }
                 main.row(at + 2).text(0, "INCREMENT", "bold").formula(1, "B" + (at + 1) + "-B" + at, c.after() - c.before(), "decimal");
                 int row = at + 2;
+                Map<String, String> figures = new LinkedHashMap<>();
+                figures.put("BEFORE", "$B$" + at);
+                figures.put("AFTER", "$B$" + (at + 1));
+                figures.put("INCREMENT", "$B$" + (at + 2));
                 if (c.limit() != null) {
                     row++;
                     main.row(row).text(0, "LIMIT", "bold").number(1, c.limit().amount(), "decimal");
                     row++;
                     main.row(row).text(0, "USE_AFTER", "bold").formula(1, "B" + (at + 1) + "/B" + (row - 1), c.after() / c.limit().amount(), "decimal");
-                    wb.name(AnswerBook.name("pre-deal", "USE_AFTER"), main.name(), "$B$" + row);
+                    figures.put("USE_AFTER", "$B$" + row);
                 }
-                wb.name(AnswerBook.name("pre-deal", "BEFORE"), main.name(), "$B$" + at);
-                wb.name(AnswerBook.name("pre-deal", "AFTER"), main.name(), "$B$" + (at + 1));
-                wb.name(AnswerBook.name("pre-deal", "INCREMENT"), main.name(), "$B$" + (at + 2));
-                boolean named = false;
+                row = AnswerBook.named(wb, main, row, "pre-deal", Map.of("COUNTERPARTY", c.counterparty()), figures);
+                Map<String, String> bucketFigures = null;
+                String bucketKey = null;
                 for (Bucket k : c.buckets()) {
                     if (k.points() == 0) {
                         continue;
@@ -333,12 +336,13 @@ final class CcrPreDeal {
                     main.row(row).text(0, k.bucket().name(), "normal").formula(1, "MAX(" + AnswerBook.range(2, lo, hi) + ")", k.before(), "decimal")
                             .formula(2, "MAX(" + AnswerBook.range(3, lo, hi) + ")", k.after(), "decimal").number(3, k.bucket().limit(), "decimal")
                             .formula(4, "C" + row + "/D" + row, k.after() / k.bucket().limit(), "decimal");
-                    if (!named) {
-                        named = true;
-                        wb.name(AnswerBook.name("pre-deal-buckets", "BEFORE"), main.name(), "$B$" + row);
-                        wb.name(AnswerBook.name("pre-deal-buckets", "AFTER"), main.name(), "$C$" + row);
-                        wb.name(AnswerBook.name("pre-deal-buckets", "USE_AFTER"), main.name(), "$E$" + row);
+                    if (bucketFigures == null) {
+                        bucketKey = k.bucket().name();
+                        bucketFigures = Map.of("BEFORE", "$B$" + row, "AFTER", "$C$" + row, "USE_AFTER", "$E$" + row);
                     }
+                }
+                if (bucketFigures != null) {
+                    row = AnswerBook.named(wb, main, row, "pre-deal-buckets", Map.of("BUCKET", bucketKey), bucketFigures);
                 }
                 return row;
             }

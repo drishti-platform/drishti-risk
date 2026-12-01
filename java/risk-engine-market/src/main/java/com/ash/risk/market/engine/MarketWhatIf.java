@@ -232,11 +232,9 @@ final class MarketWhatIf {
                             .formula(2, es(own, kes), x.standaloneEs(), "decimal")
                             .formula(3, "(" + var(upTo, n, k) + ")-(" + var(prior, n, k) + ")", x.incrementalVar(), "decimal");
                 }
-                // the answer's first row is AFTER (the output's key order: AFTER, BEFORE, TRADE:...): the names point at its cells
-                wb.name(AnswerBook.name("what-if", "VAR"), main.name(), "$B$" + (beforeRow + 1));
-                wb.name(AnswerBook.name("what-if", "ES"), main.name(), "$C$" + (beforeRow + 1));
-                wb.name(AnswerBook.name("what-if", "INCREMENTAL_VAR"), main.name(), "$D$" + (beforeRow + 1));
-                return row;
+                // the workbook names the row AFTER by its key
+                return AnswerBook.named(wb, main, row, "what-if", Map.of("ROW", "AFTER"),
+                        Map.of("VAR", "$B$" + (beforeRow + 1), "ES", "$C$" + (beforeRow + 1), "INCREMENTAL_VAR", "$D$" + (beforeRow + 1)));
             }
 
             private String var(String range, int n, int k) {

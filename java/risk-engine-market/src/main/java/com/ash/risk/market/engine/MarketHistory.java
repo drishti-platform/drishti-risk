@@ -571,6 +571,8 @@ final class MarketHistory {
                 main.row(at).text(0, "NODE_ID", "header").text(1, "CONFIDENCE", "header").text(2, "EXCEPTIONS_ACTUAL", "header")
                         .text(3, "EXCEPTIONS_HYPOTHETICAL", "header").text(4, "COUNTED", "header").text(5, "MULTIPLIER", "header");
                 int row = at;
+                Map<String, Object> key = Map.of();
+                String cell = null;
                 for (int i = 0; i < tests.size(); i++) {
                     Test x = tests.get(i);
                     int[] b = blocks.get(i);
@@ -594,10 +596,11 @@ final class MarketHistory {
                             .formula(3, hyp, (double) x.hypothetical(), "int").formula(4, counted, (double) x.counted(), "int")
                             .formula(5, "INDEX(" + table + ",MIN(E" + row + "," + (m.size() - 1) + ")+1)", x.multiplier(), "decimal");
                     if (i == 0) {
-                        wb.name(AnswerBook.name("backtest", "MULTIPLIER"), main.name(), "$F$" + row);
+                        key = Map.of("NODE_ID", x.node(), "CONFIDENCE", x.confidence());
+                        cell = "$F$" + row;
                     }
                 }
-                return row;
+                return AnswerBook.named(wb, main, row, "backtest", key, cell == null ? Map.of() : Map.of("MULTIPLIER", cell));
             }
         };
     }
@@ -828,7 +831,8 @@ final class MarketHistory {
                 main.row(at).text(0, "NODE_ID", "header").text(1, "PERIOD_END", "header").text(2, "AVERAGE", "header").text(3, "HIGH", "header")
                         .text(4, "LOW", "header").text(5, "AVERAGE_N", "header").text(6, "STRESSED_AVERAGE", "header");
                 int row = at;
-                boolean named = false;
+                Map<String, Object> key = Map.of();
+                Map<String, String> figures = new LinkedHashMap<>();
                 for (int i = 0; i < stats.size(); i++) {
                     Stats s = stats.get(i);
                     int[] b = blocks.get(i);
@@ -846,15 +850,15 @@ final class MarketHistory {
                     if (!s.stressed().isEmpty()) {
                         x.formula(6, "AVERAGE(" + AnswerBook.range(4, b[0], b[3]) + ")", s.stressedAverage(), "decimal");
                     }
-                    if (!named) {
-                        named = true;
+                    if (figures.isEmpty()) {
+                        key = Map.of("NODE_ID", s.node());
                         for (String[] c : new String[][] {{"PERIOD_END", "B"}, {"AVERAGE", "C"}, {"HIGH", "D"}, {"LOW", "E"}, {"AVERAGE_N", "F"},
                             {"STRESSED_AVERAGE", "G"}}) {
-                            wb.name(AnswerBook.name("period-stats", c[0]), main.name(), "$" + c[1] + "$" + row);
+                            figures.put(c[0], "$" + c[1] + "$" + row);
                         }
                     }
                 }
-                return row;
+                return AnswerBook.named(wb, main, row, "period-stats", key, figures);
             }
         };
     }
@@ -1024,7 +1028,8 @@ final class MarketHistory {
                     }
                 }
                 row = at;
-                boolean named = false;
+                Map<String, Object> key = Map.of();
+                Map<String, String> figures = new LinkedHashMap<>();
                 for (int i = 0; i < rows.size(); i++) {
                     ReportRow x = rows.get(i);
                     row++;
@@ -1056,14 +1061,14 @@ final class MarketHistory {
                             s.formula(2 + c, f.toString(), v[c], "decimal");
                         }
                     }
-                    if (!named && x.now() != null) {
-                        named = true;
+                    if (figures.isEmpty() && x.now() != null) {
+                        key = Map.of("REPORT_ID", x.report(), "ROW_ORDER", x.order());
                         for (int c = 0; c < REPORT_COLUMNS.size(); c++) {
-                            wb.name(AnswerBook.name("regulatory-report", REPORT_COLUMNS.get(c)), main.name(), "$" + AnswerBook.letters(2 + c) + "$" + row);
+                            figures.put(REPORT_COLUMNS.get(c), "$" + AnswerBook.letters(2 + c) + "$" + row);
                         }
                     }
                 }
-                return row;
+                return AnswerBook.named(wb, main, row, "regulatory-report", key, figures);
             }
         };
     }
@@ -1158,6 +1163,8 @@ final class MarketHistory {
                 int k = VarMath.rank(len, options.calc().confidence());
                 main.row(at).text(0, "NODE_ID", "header").text(1, "RANK", "header").text(2, "SVAR", "header").text(3, "CURRENT_SVAR", "header");
                 int row = at;
+                Map<String, Object> key = Map.of();
+                Map<String, String> figures = Map.of();
                 for (Window w : windows) {
                     int[] b = blocks.get(w.history().id());
                     row++;
@@ -1166,11 +1173,11 @@ final class MarketHistory {
                     main.row(row).text(0, w.history().node(), "normal").number(1, w.rank(), "int")
                             .formula(2, var(own, k), w.svar(), "decimal").formula(3, var(cur, k), w.current(), "decimal");
                     if (row == at + 1) {
-                        wb.name(AnswerBook.name("stress-window", "SVAR"), main.name(), "$C$" + row);
-                        wb.name(AnswerBook.name("stress-window", "CURRENT_SVAR"), main.name(), "$D$" + row);
+                        key = Map.of("NODE_ID", w.history().node(), "RANK", w.rank());
+                        figures = Map.of("SVAR", "$C$" + row, "CURRENT_SVAR", "$D$" + row);
                     }
                 }
-                return row;
+                return AnswerBook.named(wb, main, row, "stress-window", key, figures);
             }
 
             private String var(String range, int k) {

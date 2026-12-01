@@ -146,6 +146,8 @@ final class CcrCollateral {
                 main.row(at).text(0, "NETTING_SET", "header").text(1, "PEAK_PFE_UNCOLLATERALISED", "header").text(2, "PEAK_PFE", "header")
                         .text(3, "EPE_UNCOLLATERALISED", "header").text(4, "EPE", "header").text(5, "COLLATERAL_BENEFIT", "header");
                 int row = at;
+                Map<String, String> named = null;
+                String namedKey = null;
                 for (int i = 0; i < views.size(); i++) {
                     View x = views.get(i);
                     int[] b = blocks.get(i);
@@ -156,10 +158,12 @@ final class CcrCollateral {
                             .number(3, x.uncollateralised().epe, "decimal").number(4, x.collateralised().epe, "decimal")
                             .formula(5, "D" + row + "-E" + row, x.uncollateralised().epe - x.collateralised().epe, "decimal");
                     if (i == 0) {
-                        wb.name(AnswerBook.name("netting-set-collateral", "PEAK_PFE_UNCOLLATERALISED"), main.name(), "$B$" + row);
-                        wb.name(AnswerBook.name("netting-set-collateral", "PEAK_PFE"), main.name(), "$C$" + row);
-                        wb.name(AnswerBook.name("netting-set-collateral", "COLLATERAL_BENEFIT"), main.name(), "$F$" + row);
+                        named = Map.of("PEAK_PFE_UNCOLLATERALISED", "$B$" + row, "PEAK_PFE", "$C$" + row, "COLLATERAL_BENEFIT", "$F$" + row);
+                        namedKey = x.set().id();
                     }
+                }
+                if (named != null) {
+                    row = AnswerBook.named(wb, main, row, "netting-set-collateral", Map.of("NETTING_SET", namedKey), named);
                 }
                 return row;
             }

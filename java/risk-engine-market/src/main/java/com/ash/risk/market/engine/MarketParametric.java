@@ -314,10 +314,8 @@ final class MarketParametric {
                         }
                     }
                     int named = firstRow + answerFirst;
-                    wb.name(AnswerBook.name("node-pvar", "SIGMA"), main.name(), "$C$" + named);
-                    wb.name(AnswerBook.name("node-pvar", "PVAR"), main.name(), "$D$" + named);
-                    wb.name(AnswerBook.name("node-pvar", "PES"), main.name(), "$E$" + named);
-                    wb.name(AnswerBook.name("node-pvar", "HVAR"), main.name(), "$F$" + named);
+                    row = AnswerBook.named(wb, main, row, "node-pvar", Map.of("NODE_ID", nodes.get(answerFirst).id()),
+                            Map.of("SIGMA", "$C$" + named, "PVAR", "$D$" + named, "PES", "$E$" + named, "HVAR", "$F$" + named));
                 }
                 if (!components) {
                     return row;
@@ -325,7 +323,8 @@ final class MarketParametric {
                 row += 2;
                 main.row(row).text(0, "NODE_ID", "header").text(1, "CHILD", "header").text(2, "COMPONENT_PVAR", "header")
                         .text(3, "COMPONENT_PES", "header").text(4, "STANDALONE_PVAR", "header").text(5, "INCREMENTAL_PVAR", "header");
-                boolean named = false;
+                Map<String, Object> key = Map.of();
+                Map<String, String> figures = Map.of();
                 for (int i = 0; i < nodes.size(); i++) {
                     VarBook.Node x = nodes.get(i);
                     if (x.children().isEmpty()) {
@@ -353,16 +352,14 @@ final class MarketParametric {
                                 .formula(4, "$B$" + zRow + "*" + sigma(p, w, equal) + "-" + mp, k.standaloneVar(), "decimal")
                                 .formula(5, "($B$" + zRow + "*" + sg + "-" + mean(v, w, equal) + ")-($B$" + zRow + "*" + restSigma + "-" + restMean + ")",
                                         k.incrementalVar(), "decimal");
-                        if (!named) {
-                            named = true;
-                            for (String[] nc : new String[][] {{"COMPONENT_PVAR", "C"}, {"COMPONENT_PES", "D"}, {"STANDALONE_PVAR", "E"},
-                                {"INCREMENTAL_PVAR", "F"}}) {
-                                wb.name(AnswerBook.name("node-pvar-components", nc[0]), main.name(), "$" + nc[1] + "$" + row);
-                            }
+                        if (key.isEmpty()) {
+                            key = Map.of("NODE_ID", x.id(), "CHILD", ch);
+                            figures = Map.of("COMPONENT_PVAR", "$C$" + row, "COMPONENT_PES", "$D$" + row, "STANDALONE_PVAR", "$E$" + row,
+                                    "INCREMENTAL_PVAR", "$F$" + row);
                         }
                     }
                 }
-                return row;
+                return AnswerBook.named(wb, main, row, "node-pvar-components", key, figures);
             }
 
             private int index(String id) {

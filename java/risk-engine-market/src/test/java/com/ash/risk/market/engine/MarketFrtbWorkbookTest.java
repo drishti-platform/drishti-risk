@@ -56,14 +56,14 @@ class MarketFrtbWorkbookTest {
             Request r = o.request(o.caseVisibility(), c.request().seed());
             Answer answer = host.within(() -> o.session().ask(r, o.control()));
             Table t = answer.tables().get(0);
-            int total = -1;
+            int answerTotal = -1;
             for (int i = 0; i < t.rows(); i++) {
                 if ("TOTAL".equals(t.value("COMPONENT", i))) {
-                    total = i;
+                    answerTotal = i;
                 }
             }
-            assertThat(total).as("the answer has the row COMPONENT = TOTAL").isGreaterThanOrEqualTo(0);
-            double engine = ((Number) t.value("CHARGE", total)).doubleValue();
+            assertThat(answerTotal).as("the answer has the row COMPONENT = TOTAL").isGreaterThanOrEqualTo(0);
+            double engine = ((Number) t.value("CHARGE", answerTotal)).doubleValue();
             assertThat(engine).isEqualTo(167892.19128138013, org.assertj.core.data.Offset.offset(1e-9));
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             host.within(() -> {

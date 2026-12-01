@@ -23,6 +23,7 @@ import com.ash.tools.xlsx.Sheet;
 import com.ash.tools.xlsx.Workbook;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The historical VaR part of a market-risk workbook (node-var, node-components, basket-var, headline): its {@code Data} block holds, values
@@ -89,10 +90,12 @@ final class MarketWorkbook implements AnswerBook.Part {
         int firstNode = row + 1;
         int rootRow = -1;
         String root = null;
+        String hierarchyKey = null;
         for (String h : built.book().hierarchies()) {
             VarBook.Node r = built.book().root(h);
             if (r != null) {
                 root = r.id();
+                hierarchyKey = h;
                 break;
             }
         }
@@ -123,11 +126,11 @@ final class MarketWorkbook implements AnswerBook.Part {
                     answerFirst = c;
                 }
             }
-            wb.name(AnswerBook.name("node-var", "VAR"), main.name(), "$B$" + (firstNode + answerFirst));
-            wb.name(AnswerBook.name("node-var", "ES"), main.name(), "$C$" + (firstNode + answerFirst));
+            row = AnswerBook.named(wb, main, row, "node-var", Map.of("NODE_ID", nodes.get(answerFirst).id()),
+                    Map.of("VAR", "$B$" + (firstNode + answerFirst), "ES", "$C$" + (firstNode + answerFirst)));
             if (headline && rootRow > 0) {
-                wb.name(AnswerBook.name("headline", "VAR"), main.name(), "$B$" + rootRow);
-                wb.name(AnswerBook.name("headline", "ES"), main.name(), "$C$" + rootRow);
+                row = AnswerBook.named(wb, main, row, "headline", Map.of("HIERARCHY", hierarchyKey),
+                        Map.of("VAR", "$B$" + rootRow, "ES", "$C$" + rootRow));
             }
         }
         return row;

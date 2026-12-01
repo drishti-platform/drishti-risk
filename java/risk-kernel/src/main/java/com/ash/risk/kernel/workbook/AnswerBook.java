@@ -17,14 +17,19 @@ package com.ash.risk.kernel.workbook;
 
 import com.ash.tools.xlsx.Sheet;
 import com.ash.tools.xlsx.Workbook;
+import com.ash.engine.Cell;
+import com.ash.engine.Table;
 import java.io.OutputStream;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+
 
 /**
  * The formula workbook of an engine answer (ENGINE_SPEC 8.3 rule 5), made of one part per output asked: every part writes its values,
  * values only, as a block of the sheet {@code Data} (the blocks one under the other, a blank row between), then its figures as formulas
  * over its block in a section of the sheet {@code Main}, with the engine's value cached beside each formula and the defined names
- * {@code OUT_<OUTPUT>_<COLUMN>} of its first row. The writer streams, so every part's data is written before any part's formulas. The
+ * {@code OUT_<OUTPUT>_<COLUMN>} of the one row it names by its key ({@link #named}). The writer streams, so every part's data is written before any part's formulas. The
  * same request writes the same bytes: the parts are written in the order the request names its outputs.
  */
 public final class AnswerBook {
@@ -86,8 +91,38 @@ public final class AnswerBook {
         return "Data!$" + letters(col) + "$" + row;
     }
 
-    /** The defined name of an output's measure column ({@code OUT_NODE_VAR_VAR}). */
-    public static String name(String output, String column) {
-        return ("OUT_" + output + "_" + column).toUpperCase(java.util.Locale.ROOT).replace('-', '_');
+    /**
+     * Names one row of an output (ENGINE_SPEC 8.3 rule 5). With a key, writes a row of its own on Main, after the part's figures (row
+     * {@code last + 1}): "Named row", then per key column its name and its value as text ({@link Cell#keyText} of the value given), and defines
+     * {@code KEY_<OUTPUT>_<K>} on each value cell; an output without a key has one row and no such row is written. Defines
+     * {@code OUT_<OUTPUT>_<COLUMN>} on each of {@code figures} (measure column to the absolute cell of Main that computes it, "$B$12").
+     * The names are built by {@link Cell} only. Returns the last row the part has written.
+     */
+    public static int named(Workbook wb, Sheet main, int last, String output, Map<String, ?> key, Map<String, String> figures) {
+        int row = last;
+        if (!key.isEmpty()) {
+            row++;
+            Sheet s = main.row(row).text(0, "Named row " + output, "normal");
+            int col = 1;
+            for (Map.Entry<String, ?> k : key.entrySet()) {
+                s.text(col++, k.getKey(), "normal");
+                s.text(col, Cell.keyText(k.getValue()), "normal");
+                wb.name(Cell.keyName(output, k.getKey()), main.name(), "$" + letters(col) + "$" + row);
+                col++;
+            }
+        }
+        for (Map.Entry<String, String> f : figures.entrySet()) {
+            wb.name(Cell.outName(output, f.getKey()), main.name(), f.getValue());
+        }
+        return row;
+    }
+
+    /** The key of row {@code row} of a table, by the key columns of its schema (the answer row a part names). */
+    public static Map<String, Object> keyOf(Table t, int row) {
+        Map<String, Object> key = new LinkedHashMap<>();
+        for (String k : t.schema().key()) {
+            key.put(k, t.value(k, row));
+        }
+        return key;
     }
 }
