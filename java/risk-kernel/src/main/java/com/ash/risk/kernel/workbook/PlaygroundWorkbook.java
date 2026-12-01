@@ -31,7 +31,9 @@ import java.util.Map;
  * in the footer: the words are the branding configuration's and the template's, handed to the writer here.
  */
 public final class PlaygroundWorkbook implements AutoCloseable {
-    private static final double[] MARGINS = {0.5, 0.4, 0.6, 0.4, 0.2, 0.25};
+    private static double[] margins() {
+        return new double[] {0.5, 0.4, 0.6, 0.4, 0.2, 0.25};
+    }
 
     private final Workbook book;
     private final PlaygroundTemplate template;
@@ -61,7 +63,7 @@ public final class PlaygroundWorkbook implements AutoCloseable {
         String copyright = Cells.headerFooterText(values.getOrDefault("COPYRIGHT", ""));
         String product = Cells.headerFooterText(values.getOrDefault("PRODUCT", ""));
         String tpl = Cells.headerFooterText(values.getOrDefault("TEMPLATE", "") + " " + values.getOrDefault("TEMPLATE_VERSION", ""));
-        return s.print(new PrintSetup(true, 9, MARGINS, null, "&L&8" + copyright + "&C&8" + product + " · " + Cells.headerFooterText(s.name())
+        return s.print(new PrintSetup(true, 9, margins(), null, "&L&8" + copyright + "&C&8" + product + " · " + Cells.headerFooterText(s.name())
                 + "&R&8Template " + tpl + " · page &P of &N", true));
     }
 

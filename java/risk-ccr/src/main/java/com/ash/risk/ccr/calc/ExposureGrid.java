@@ -124,15 +124,16 @@ public final class ExposureGrid {
         return new ExposureGrid(businessDate, d, p, lb, tenors == null ? null : tenors.toArray(new String[0]));
     }
 
-    private static final String[] LABELS = {"1W", "2W", "1M", "2M", "3M", "6M", "9M", "1Y", "2Y", "3Y", "4Y", "5Y", "7Y", "10Y", "12Y", "15Y", "20Y",
-        "25Y", "30Y"};
-    private static final double[] YEARS = {7 / 365.0, 14 / 365.0, 1 / 12.0, 2 / 12.0, 0.25, 0.5, 0.75, 1, 2, 3, 4, 5, 7, 10, 12, 15, 20, 25, 30};
+    private static final List<String> LABELS = List.of("1W", "2W", "1M", "2M", "3M", "6M", "9M", "1Y", "2Y", "3Y", "4Y", "5Y", "7Y", "10Y", "12Y", "15Y",
+            "20Y", "25Y", "30Y");
+    private static final List<Double> YEARS = List.of(7 / 365.0, 14 / 365.0, 1 / 12.0, 2 / 12.0, 0.25, 0.5, 0.75, 1.0, 2.0, 3.0, 4.0, 5.0, 7.0, 10.0,
+            12.0, 15.0, 20.0, 25.0, 30.0);
 
     /** The standard tenor nearest to t (within 4 days or 2%), else the date itself (EXPOSURE_GUIDE.md section 19.1). */
     static String label(double t, LocalDate date) {
-        for (int i = 0; i < LABELS.length; i++) {
-            if (Math.abs(t - YEARS[i]) <= Math.max(4 / 365.0, 0.02 * YEARS[i])) {
-                return LABELS[i];
+        for (int i = 0; i < LABELS.size(); i++) {
+            if (Math.abs(t - YEARS.get(i)) <= Math.max(4 / 365.0, 0.02 * YEARS.get(i))) {
+                return LABELS.get(i);
             }
         }
         return date.toString();

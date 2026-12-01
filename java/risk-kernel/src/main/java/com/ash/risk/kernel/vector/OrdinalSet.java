@@ -34,8 +34,7 @@ import java.util.function.IntConsumer;
  */
 public final class OrdinalSet {
 
-    private static final int[] NO_RUNS = new int[0];
-    private static final OrdinalSet EMPTY = new OrdinalSet(NO_RUNS, 0);
+    private static final OrdinalSet EMPTY = new OrdinalSet(new int[0], 0);
     private static final int OR = 0;
     private static final int AND = 1;
     private static final int AND_NOT = 2;

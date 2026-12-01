@@ -943,7 +943,7 @@ final class CcrSession implements Session, Explaining {
     }
 
     /** The quantiles of exposure-fan: the path fan's (5 to 95%) and a distribution's (50 to 99%). */
-    static final double[] FAN = {0.05, 0.25, 0.5, 0.75, 0.9, 0.95, 0.975, 0.99};
+    static final List<Double> FAN = List.of(0.05, 0.25, 0.5, 0.75, 0.9, 0.95, 0.975, 0.99);
 
     /** The primary point of a distribution: the request's {@code at}, else the peak PFE's point at the request's confidence (the first when none). */
     private static int point(ExposureBook b, Request request, Evaluated e) throws EngineException {

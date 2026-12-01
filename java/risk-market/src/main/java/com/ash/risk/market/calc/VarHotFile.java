@@ -72,7 +72,9 @@ public final class VarHotFile {
      * split at a cell's edge); its {@code BOOK} section holds the cells' runs beside the books'. A date without cells is still written as 2.
      */
     public static final int VERSION_CELLS = 3;
-    static final byte[] MAGIC = "DRSHVAR1".getBytes(StandardCharsets.US_ASCII);
+    private static byte[] magic() {
+        return "DRSHVAR1".getBytes(StandardCharsets.US_ASCII);
+    }
     static final int HEADER = 256;
     /** Header flag: the file holds one shard's rows of a sharded date (its {@code RANG} section says which, DATA_ARCHITECTURE.md#13-var-sharding-how-it-is-built). */
     public static final int RANGE = 4;
@@ -93,7 +95,7 @@ public final class VarHotFile {
 
     private static ByteBuffer header(Content c, int n, int p, int t, int m, int q, int sections, long writtenAt) {
         ByteBuffer h = ByteBuffer.allocate(HEADER).order(ByteOrder.LITTLE_ENDIAN);
-        h.put(MAGIC).putInt(c.cellColumns().isEmpty() ? VERSION : VERSION_CELLS).putInt(1 | (q > 0 ? 2 : 0) | (c.range() != null ? RANGE : 0));
+        h.put(magic()).putInt(c.cellColumns().isEmpty() ? VERSION : VERSION_CELLS).putInt(1 | (q > 0 ? 2 : 0) | (c.range() != null ? RANGE : 0));
         LocalDate d = c.businessDate();
         h.putInt(d.getYear() * 10_000 + d.getMonthValue() * 100 + d.getDayOfMonth());
         h.putInt(n).putInt(p).putInt(t).putInt(m).putInt(sections);
@@ -360,7 +362,7 @@ public final class VarHotFile {
     static Header header(ByteBuffer h) {
         byte[] magic = new byte[8];
         h.get(magic);
-        if (!java.util.Arrays.equals(magic, MAGIC)) {
+        if (!java.util.Arrays.equals(magic, magic())) {
             throw new IllegalArgumentException("not a VaR hot file");
         }
         int version = h.getInt();

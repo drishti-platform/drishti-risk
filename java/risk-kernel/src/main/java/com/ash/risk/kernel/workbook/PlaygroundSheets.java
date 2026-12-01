@@ -26,10 +26,10 @@ public final class PlaygroundSheets {
     private PlaygroundSheets() {
     }
 
-    /** The Explain sheet: {@code playground} is the measure's name in the title. */
-    public static void explain(Sheet s, String playground, List<String[]> steps) {
+    /** The Explain sheet: {@code product} (the engine passes {@code ""}) and {@code playground}, the measure's name, are the title. */
+    public static void explain(Sheet s, String product, String playground, List<String[]> steps) {
         s.width(0, 44).width(1, 150);
-        s.row(1).text(0, com.ash.risk.hostcompat.common.Branding.current().productOr("") + " · " + playground + " · how each figure is worked out", "title");
+        s.row(1).text(0, (product == null ? "" : product) + " · " + playground + " · how each figure is worked out", "title");
         s.blank(1, "title");
         int row = 3;
         for (String[] step : steps) {
