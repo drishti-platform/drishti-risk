@@ -65,7 +65,7 @@ cases:
     expect: { refused: RSK-3140 }
 
   - id: the-charges-read-the-default-and-residual-risk-rows
-    source: "by hand (MAR21, MAR22, MAR23): the same day asked for its FRTB-SA charge reads the default-risk and residual-risk rows beside the sensitivity elements (each input is read at the first output that needs it). SBM: GIRR USD DV01 5Y -1,000 and 10Y -500, s = DV01 x 10,000, RW 1.1% / sqrt 2 (USD is specified) = 0.00777817, WS5 = -77,781.7459, WS10 = -38,890.8730, rho(5Y,10Y) = 0.97 (table), K = sqrt(WS5^2 + WS10^2 + 2 x 0.97 x WS5 x WS10) = 115,892.1913 (low rho 0.94: 115,106.4725, high rho 1: 116,672.6189), one bucket, one class, medium reported. DRC: senior LGD 0.75, P&L 950,000 - 1,000,000 = -50,000, JTD = 0.75 x 1,000,000 - 50,000 = 700,000, maturity over one year scales by 1, one obligor so HBR 1, BBB RW 6%: 0.06 x 700,000 = 42,000. RRAO: exotic 1.0% x 1,000,000 = 10,000. ALL (the answer's first row, the cell OUT_FRTB_SA_CHARGE names) = 115,892.1913 + 42,000 + 10,000 = 167,892.1913"
+    source: "by hand (MAR21, MAR22, MAR23): the same day asked for its FRTB-SA charge reads the default-risk and residual-risk rows beside the sensitivity elements (each input is read at the first output that needs it). SBM: GIRR USD DV01 5Y -1,000 and 10Y -500, s = DV01 x 10,000, RW 1.1% / sqrt 2 (USD is specified) = 0.00777817, WS5 = -77,781.7459, WS10 = -38,890.8730, rho(5Y,10Y) = 0.97 (table), K = sqrt(WS5^2 + WS10^2 + 2 x 0.97 x WS5 x WS10) = 115,892.1913 (low rho 0.94: 115,106.4725, high rho 1: 116,672.6189), one bucket, one class, medium reported. DRC: senior LGD 0.75, P&L 950,000 - 1,000,000 = -50,000, JTD = 0.75 x 1,000,000 - 50,000 = 700,000, maturity over one year scales by 1, one obligor so HBR 1, BBB RW 6%: 0.06 x 700,000 = 42,000. RRAO: exotic 1.0% x 1,000,000 = 10,000. TOTAL = 115,892.1913 + 42,000 + 10,000 = 167,892.1913"
     laws: { skip: [ absence ], why: "i9b item 25: the default-risk and residual-risk inputs are optional to frtb-sa and change its charge (a part not delivered adds nothing and is named missing), so removing either input changes the answer by design; the explain law holds and is run" }
     request: { outputs: [ frtb-sa ], params: { scope: BANK, currency: USD, scenario: medium, girr-correlation: table, curvature-source: revaluation }, visibility: { sensitivity-element: all }, seed: 0 }
     expect:
@@ -74,7 +74,6 @@ cases:
         frtb-sa:
           columns: [ COMPONENT, RISK_CLASS, MEASURE, BUCKET, CHARGE, CHARGE_LOW, CHARGE_MEDIUM, CHARGE_HIGH, NOTE ]
           rows:
-            - [ ALL, "*", "*", "*", 167892.19128138012, null, null, null, null ]
             - [ DRC, "*", "*", "*", 42000, null, null, null, null ]
             - [ DRC-BUCKET, DRC, DEFAULT, CORPORATE, 42000, null, null, null, "HBR 1.0" ]
             - [ RRAO, "*", "*", "*", 10000, null, null, null, null ]
@@ -83,3 +82,4 @@ cases:
             - [ SBM, "*", "*", "*", 115892.19128138012, 115106.4724505099, 115892.19128138012, 116672.61889578032, "reported: medium; binding: high" ]
             - [ SBM, GIRR, DELTA, "*", 115892.19128138012, 115106.4724505099, 115892.19128138012, 116672.61889578032, null ]
             - [ SBM-BUCKET, GIRR, DELTA, USD, 115892.19128138012, 115106.4724505099, 115892.19128138012, 116672.61889578032, null ]
+            - [ TOTAL, "*", "*", "*", 167892.19128138012, null, null, null, null ]

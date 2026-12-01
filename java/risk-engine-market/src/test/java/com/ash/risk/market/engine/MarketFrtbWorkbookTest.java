@@ -39,7 +39,7 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * The FRTB-SA workbook states the engine's total (i9b): on the day that delivers sensitivities, default-risk and residual-risk rows the
  * workbook's TOTAL, recalculated, equals the engine's total (167,892.19128138 = SBM 115,892.19 + DRC 42,000 + RRAO 10,000) to 1e-9, and
- * the defined name {@code OUT_FRTB_SA_CHARGE} is that total, the CHARGE of the answer's first row (the row ALL, which sorts first).
+ * the workbook names the row by key ({@code KEY_FRTB_SA_COMPONENT} reads TOTAL) and {@code OUT_FRTB_SA_CHARGE} is that row's charge.
  */
 class MarketFrtbWorkbookTest {
 
@@ -56,8 +56,14 @@ class MarketFrtbWorkbookTest {
             Request r = o.request(o.caseVisibility(), c.request().seed());
             Answer answer = host.within(() -> o.session().ask(r, o.control()));
             Table t = answer.tables().get(0);
-            assertThat(t.value("COMPONENT", 0)).as("the first row of the answer is the total").isEqualTo("ALL");
-            double engine = ((Number) t.value("CHARGE", 0)).doubleValue();
+            int total = -1;
+            for (int i = 0; i < t.rows(); i++) {
+                if ("TOTAL".equals(t.value("COMPONENT", i))) {
+                    total = i;
+                }
+            }
+            assertThat(total).as("the answer has the row COMPONENT = TOTAL").isGreaterThanOrEqualTo(0);
+            double engine = ((Number) t.value("CHARGE", total)).doubleValue();
             assertThat(engine).isEqualTo(167892.19128138013, org.assertj.core.data.Offset.offset(1e-9));
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             host.within(() -> {
@@ -66,7 +72,10 @@ class MarketFrtbWorkbookTest {
             });
             try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(out.toByteArray()))) {
                 FormulaEvaluator ev = wb.getCreationHelper().createFormulaEvaluator();
-                CellReference ref = new AreaReference(wb.getName(AnswerBook.name("frtb-sa", "CHARGE")).getRefersToFormula(),
+                CellReference key = new AreaReference(wb.getName(com.ash.engine.Cell.keyName("frtb-sa", "COMPONENT")).getRefersToFormula(),
+                        wb.getSpreadsheetVersion()).getFirstCell();
+                assertThat(wb.getSheet(key.getSheetName()).getRow(key.getRow()).getCell(key.getCol()).getStringCellValue()).as("KEY_FRTB_SA_COMPONENT").isEqualTo("TOTAL");
+                CellReference ref = new AreaReference(wb.getName(com.ash.engine.Cell.outName("frtb-sa", "CHARGE")).getRefersToFormula(),
                         wb.getSpreadsheetVersion()).getFirstCell();
                 Cell named = wb.getSheet(ref.getSheetName()).getRow(ref.getRow()).getCell(ref.getCol());
                 assertThat(ev.evaluate(named).getNumberValue()).as("OUT_FRTB_SA_CHARGE recalculated").isEqualTo(engine, org.assertj.core.data.Offset.offset(1e-9));
