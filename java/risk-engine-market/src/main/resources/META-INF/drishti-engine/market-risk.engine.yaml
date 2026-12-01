@@ -568,7 +568,7 @@ outputs:
       - { name: STATUS, type: string, nullable: true, label: Status }
   frtb-sa:
     title: FRTB standardised approach
-    about: The sensitivities-based method by risk class, measure and bucket in the three correlation scenarios, the default risk charge by bucket and the residual risk add-on; TOTAL = SBM + DRC + RRAO, a DRC or RRAO whose input is absent named missing, never 0.
+    about: The sensitivities-based method by risk class, measure and bucket in the three correlation scenarios, the default risk charge by bucket and the residual risk add-on; the row ALL (it sorts first, so it is the answer's first row and the cell OUT_FRTB_SA_CHARGE names) = SBM + DRC + RRAO, a DRC or RRAO whose input is absent named missing, never 0.
     params: [ scope, currency, scenario, girr-correlation, curvature-source ]
     needs: [ sensitivity-element, risk-factor ]
     key: [ COMPONENT, RISK_CLASS, MEASURE, BUCKET ]

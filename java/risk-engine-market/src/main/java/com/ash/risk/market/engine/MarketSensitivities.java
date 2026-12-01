@@ -504,7 +504,7 @@ final class MarketSensitivities {
         } else {
             t.row("RRAO", "*", "*", "*", null, null, null, null, "missing: no residual-risk input on the date (never 0)");
         }
-        t.row("TOTAL", "*", "*", "*", nn(r.total()), null, null, null, r.complete() ? null : "SBM" + (d.delivered() ? " + DRC" : "")
+        t.row("ALL", "*", "*", "*", nn(r.total()), null, null, null, r.complete() ? null : "SBM" + (d.delivered() ? " + DRC" : "")
                 + (q.delivered() ? " + RRAO" : "") + " only: the total lacks what is missing");
         return t.build();
     }
@@ -533,7 +533,7 @@ final class MarketSensitivities {
         String cls = cell.key().get("RISK_CLASS");
         List<Step> steps = new ArrayList<>();
         switch (comp) {
-            case "TOTAL" -> {
+            case "ALL" -> {
                 Map<String, Object> g = new LinkedHashMap<>();
                 g.put("sbm", r.sbm().sbm());
                 g.put("drc", r.drc().delivered() ? r.drc().total() : 0.0);

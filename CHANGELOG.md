@@ -3,6 +3,12 @@
 
 ## 0.2.1 (unreleased)
 
+- `market-risk` (2026-12-01, i9b, frtb name): `OUT_FRTB_SA_CHARGE` and the answer's first row are the same figure. The `frtb-sa` row that
+  holds SBM + DRC + RRAO is now `COMPONENT = ALL` (was `TOTAL`), which sorts first, so row 0 of the key-sorted answer is the total whether or
+  not default-risk rows are delivered (it was the DRC total, 42,000, when they were, while the workbook name pointed at the total, 167,892.19).
+  The figures did not move; `frtb-by-hand` carries the renamed row, the `sensitivity-columns-by-hand` case asserts the hand-worked figures
+  (SBM 115,892.19, DRC 42,000, RRAO 10,000, total 167,892.19) and runs the explain law (only the absence law is skipped: i9b item 25), and
+  `MarketFrtbWorkbookTest` recalculates the workbook to the engine's total to 1e-9.
 - `market-risk` (2026-12-01, i9b P2, extras): the nine extra inputs are each read at the first output that needs it (a session asked `period-stats`
   reads `var-history` only), not all nine at the first need of one. The kept rows are counted by what they hold (a row map's table, nodes and
   strings, a string shared by rows once), so `memoryBytes()` follows the heap (40,000 desk rows: 24.3 MB counted, 27.3 MB measured; the flat
