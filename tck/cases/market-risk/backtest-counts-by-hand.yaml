@@ -1,0 +1,59 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of the market-risk engine's backtest on the exceptions it counts: desk A's official VaR of 5 on 01-07, 01-08 and 01-09 (7 on 01-12), and its
+# P&L on the next days 01-08, 01-09 and 01-12: actual -4, 1, -7 (one actual exception, the third day) and hypothetical -6, 1, -8 (two hypothetical
+# exceptions, the first and the third day). A day is an exception when the P&L is below minus the VaR (-5).
+suite: market-risk/backtest-counts-by-hand
+engine: market-risk
+since: "0.2"
+description: The backtest counting the hypothetical exceptions, and the higher of the actual and the hypothetical count.
+given:
+  snapshot: { date: "2026-01-13" }
+  options:
+    hierarchies:
+      - { id: MGMT, title: Management, levels: DESK, level-names: desk, ids: leaf, root-id: BANK, root-name: Bank }
+  inputs:
+    scenario-pv: absent
+    pnl-vector: absent
+    scenario-set:
+      rows:
+        - { SCENARIO_SET_ID: HS-4, SET_TYPE: HISTORICAL, SCENARIO_DATES: "2026-01-07,2026-01-08,2026-01-09,2026-01-12" }
+    fx-scenario:
+      rows:
+        - { FX_SCENARIO_ID: FX-EUR, SCENARIO_SET_ID: HS-4, CURRENCY: EUR, RATE: 1.25, RATES: [ 1.25, 1.25, 1.25, 1.25 ] }
+    var-limit: absent
+    system-basket: absent
+    var-history:
+      rows:
+        - { BUSINESS_DATE: "2026-01-07", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8 }
+        - { BUSINESS_DATE: "2026-01-08", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8 }
+        - { BUSINESS_DATE: "2026-01-09", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8 }
+        - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 7, ES: 6, CONFIDENCE: 0.99, SVAR: 8 }
+    desk-pnl:
+      rows:
+        - { DESK_PNL_ID: DPNL-A-2026-01-08, BUSINESS_DATE: "2026-01-08", DESK_ID: A, LEGAL_ENTITY: LE-1, ACTUAL_PNL: -4, HYPOTHETICAL_PNL: -6 }
+        - { DESK_PNL_ID: DPNL-A-2026-01-09, BUSINESS_DATE: "2026-01-09", DESK_ID: A, LEGAL_ENTITY: LE-1, ACTUAL_PNL: 1, HYPOTHETICAL_PNL: 1 }
+        - { DESK_PNL_ID: DPNL-A-2026-01-12, BUSINESS_DATE: "2026-01-12", DESK_ID: A, LEGAL_ENTITY: LE-1, ACTUAL_PNL: -7, HYPOTHETICAL_PNL: -8 }
+cases:
+  - id: counting-the-hypothetical-exceptions
+    source: "by hand: 1 actual and 2 hypothetical exceptions in 3 days; the hypothetical count 2 is the one the zone and the multiplier read (the limits scaled to 3 days of 250 are 0 and 0, so red; the multiplier for 2 exceptions 3.0); the Kupiec and Christoffersen statistics read the actual exceptions (the option says the count of the zone and the multiplier): Kupiec at p = 0.01 with x = 1 of n = 3 is -2 ln((1-p)^(n-x) p^x) + 2 ln((1-x/n)^(n-x) (x/n)^x) = 5.431457, its p-value erfc(sqrt(LR/2)) by the Chebyshev fit of the code (0.0197772); Christoffersen: the flags none, none, exception give n00 = 1, n01 = 1, pi = pi0 = 0.5, so L0 = L1 and the statistic is 0, p-value 1"
+    request: { outputs: [ backtest ], params: { node: "" }, visibility: { var-history: all, desk-pnl: all }, seed: 0 }
+    given: { options: { backtest-count: hypothetical } }
+    expect:
+      status: complete
+      tables:
+        backtest:
+          columns: [ NODE_ID, HIERARCHY, CONFIDENCE, DAYS, EXCEPTIONS_ACTUAL, EXCEPTIONS_HYPOTHETICAL, EXCEPTIONS_RTPL, COUNTED, ZONE, MULTIPLIER, KUPIEC_LR, KUPIEC_P, CHRISTOFFERSEN_LR, CHRISTOFFERSEN_P, SYNTHETIC ]
+          rows:
+            - [ "MGMT~A", MGMT, 0.99, 3, 1, 2, 0, 2, red, 3.0, 5.431456705621311, 0.01977717372516428, 0, 1, 0 ]
+
+  - id: counting-the-higher-of-the-two
+    source: "by hand: 1 actual and 2 hypothetical exceptions: the higher count is 2, the hypothetical, so the counted column, the zone (red) and the multiplier (3.0) are those of counting the hypothetical and not those of the actual count 1; the statistics are those of the actual exceptions, as in counting-the-hypothetical-exceptions"
+    request: { outputs: [ backtest ], params: { node: "" }, visibility: { var-history: all, desk-pnl: all }, seed: 0 }
+    given: { options: { backtest-count: higher } }
+    expect:
+      status: complete
+      tables:
+        backtest:
+          columns: [ NODE_ID, HIERARCHY, CONFIDENCE, DAYS, EXCEPTIONS_ACTUAL, EXCEPTIONS_HYPOTHETICAL, EXCEPTIONS_RTPL, COUNTED, ZONE, MULTIPLIER, KUPIEC_LR, KUPIEC_P, CHRISTOFFERSEN_LR, CHRISTOFFERSEN_P, SYNTHETIC ]
+          rows:
+            - [ "MGMT~A", MGMT, 0.99, 3, 1, 2, 0, 2, red, 3.0, 5.431456705621311, 0.01977717372516428, 0, 1, 0 ]

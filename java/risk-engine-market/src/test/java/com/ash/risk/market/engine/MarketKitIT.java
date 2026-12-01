@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The kit on the merged engine JAR drishti-risk-market, as a host meets it: delivery (one JAR, no platform class inside, every reference
- * resolved), the descriptor, the cases under tck/cases/market-risk (hand cases and the recorder's cases from Drishti's goldens), the laws and the
+ * resolved), the descriptor, the hand cases under tck/cases/market-risk (the recorder's cases from Drishti's goldens are not there: they run in the recorded test), the laws and the
  * lifecycle.
  */
 class MarketKitIT {

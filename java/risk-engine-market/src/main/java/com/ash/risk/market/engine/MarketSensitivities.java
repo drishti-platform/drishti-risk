@@ -602,7 +602,15 @@ final class MarketSensitivities {
 
     /** The FRTB-SA part: the class charges per scenario, the DRC buckets and the RRAO lines as values; SBM, DRC, RRAO and TOTAL as formulas. */
     AnswerBook.Part frtbPart(FrtbSa.Result r) {
+        return frtbPart(r, null);
+    }
+
+    /** As {@link #frtbPart(FrtbSa.Result)}, with the contributions by {@code attribute} (null: none asked) stated beside the charges. */
+    AnswerBook.Part frtbPart(FrtbSa.Result r, String attribute) {
+        Map<String, Double> parts = attribute == null ? Map.of() : new TreeMap<>(r.contributionsBy(attribute.strip().toUpperCase(Locale.ROOT)));
         return new AnswerBook.Part() {
+            private int contribFrom;
+            private int contribTo;
             private int sbmFrom;
             private int sbmTo;
             private int drcFrom;
@@ -635,6 +643,13 @@ final class MarketSensitivities {
                             .number(3, l.addOn(), "decimal");
                 }
                 rraoTo = row;
+                contribFrom = row + 1;
+                for (Map.Entry<String, Double> e : parts.entrySet()) {
+                    row++;
+                    data.row(row).text(0, "CONTRIBUTION", "normal").text(1, e.getKey(), "normal").text(2, attribute.strip().toUpperCase(Locale.ROOT), "normal")
+                            .number(3, e.getValue(), "decimal");
+                }
+                contribTo = row;
                 return row;
             }
 
@@ -656,7 +671,15 @@ final class MarketSensitivities {
                 main.row(at + 5).text(0, "RRAO", "bold").formula(1, sum(3, rraoFrom, rraoTo), rrao, "decimal");
                 main.row(at + 6).text(0, "TOTAL", "bold").formula(1, "B" + (at + 3) + "+B" + (at + 4) + "+B" + (at + 5), r.total(), "decimal");
                 wb.name(AnswerBook.name("frtb-sa", "CHARGE"), main.name(), "$B$" + (at + 6));
-                return at + 6;
+                if (parts.isEmpty()) {
+                    return at + 6;
+                }
+                double first = parts.values().iterator().next();
+                double all = parts.values().stream().mapToDouble(Double::doubleValue).sum();
+                main.row(at + 7).text(0, "Contribution of " + parts.keySet().iterator().next(), "bold").formula(1, AnswerBook.cell(3, contribFrom), first, "decimal");
+                main.row(at + 8).text(0, "Contributions added up", "bold").formula(1, sum(3, contribFrom, contribTo), all, "decimal");
+                wb.name(AnswerBook.name("frtb-contributions", "CONTRIBUTION"), main.name(), "$B$" + (at + 7));
+                return at + 8;
             }
         };
     }

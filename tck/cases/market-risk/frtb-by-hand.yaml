@@ -1,0 +1,222 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of the market-risk engine's FRTB standardised approach (BCBS MAR21, the parameter file in the engine JAR): the three correlation
+# scenarios and the one reported, the GIRR correlation by the published table and by its formula, the curvature from the revaluations and from the
+# gamma, and the contributions by desk. Two names EQ-A and EQ-B of equity bucket 5 (spot risk weight 0.30, correlation between names 0.25): DELTA
+# 100 and 200 per 1% are the sensitivities 100 x 100 = 10,000 and 20,000, the weighted sensitivities WS = 0.30 x s = 3,000 and 6,000.
+# K = sqrt(sum_k sum_l rho_kl WS_k WS_l); the scenarios change rho: high min(1.25 rho, 1) = 0.3125, medium rho = 0.25, low max(2 rho - 1,
+# 0.75 rho) = 0.1875; so K^2 = 9e6 + 36e6 + 2 rho x 18e6 = 56.25e6 (high, K = 7,500), 54e6 (medium), 51.75e6 (low). With no default-risk and no
+# residual-risk input the DRC is missing, never 0; the RRAO is derived from the positions' product types (none is exotic or residual: 0), and the
+# total is the SBM and the RRAO only.
+suite: market-risk/frtb-by-hand
+engine: market-risk
+since: "0.2"
+description: The FRTB-SA sensitivities-based method in each correlation scenario, the GIRR correlation by table and by formula, the curvature from revaluations and from gamma, and the contributions of the desks.
+given:
+  snapshot: { date: "2026-01-13" }
+  inputs:
+    risk-factor:
+      rows:
+        - { RISK_FACTOR: EQ/SPOT/EQ-A, RISK_CLASS: EQ, FACTOR_TYPE: SPOT, QUALIFIER: EQ-A, FRTB_BUCKET: "5" }
+        - { RISK_FACTOR: EQ/SPOT/EQ-B, RISK_CLASS: EQ, FACTOR_TYPE: SPOT, QUALIFIER: EQ-B, FRTB_BUCKET: "5" }
+        - { RISK_FACTOR: EQ/SPOT/SPX, RISK_CLASS: EQ, FACTOR_TYPE: SPOT, QUALIFIER: SPX, FRTB_BUCKET: "12" }
+        - { RISK_FACTOR: IR/CURVE/USD/SOFR/5Y, RISK_CLASS: GIRR, FACTOR_TYPE: CURVE, QUALIFIER: USD, CURVE: SOFR, TENOR: 5Y, FRTB_BUCKET: USD }
+        - { RISK_FACTOR: IR/CURVE/USD/SOFR/10Y, RISK_CLASS: GIRR, FACTOR_TYPE: CURVE, QUALIFIER: USD, CURVE: SOFR, TENOR: 10Y, FRTB_BUCKET: USD }
+    sensitivity-element:
+      rows:
+        - { SENSITIVITY_ID: P-A, ELEMENT: 1, POSITION_ID: P-A, DESK: DESK-A, RISK_FACTOR: EQ/SPOT/EQ-A, MEASURE: DELTA, VALUE: 100, CURRENCY: USD }
+        - { SENSITIVITY_ID: P-B, ELEMENT: 1, POSITION_ID: P-B, DESK: DESK-B, RISK_FACTOR: EQ/SPOT/EQ-B, MEASURE: DELTA, VALUE: 200, CURRENCY: USD }
+cases:
+  - id: equity-delta-scenario-binding
+    source: "by hand: K = sqrt(WS_A^2 + WS_B^2 + 2 rho WS_A WS_B) with WS 3,000 and 6,000: the largest of the three scenario totals (the high one, 7,500) is the charge; low sqrt(51.75e6) = 7193.7473, medium sqrt(54e6) = 7348.4692, high sqrt(56.25e6) = 7500; one bucket, so the class charge is the bucket's K and the SBM is the class charge; the DRC is missing; no position is a residual-risk product, so the RRAO derived from the positions is 0; the total is the SBM and the RRAO only"
+    request: { outputs: [ frtb-sa ], params: { scope: BANK, currency: USD, scenario: binding, girr-correlation: table, curvature-source: revaluation }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        frtb-sa:
+          columns: [ COMPONENT, RISK_CLASS, MEASURE, BUCKET, CHARGE, CHARGE_LOW, CHARGE_MEDIUM, CHARGE_HIGH, NOTE ]
+          rows:
+            - [ DRC, "*", "*", "*", null, null, null, null, "missing: no default-risk input on the date (never 0)" ]
+            - [ RRAO, "*", "*", "*", 0, null, null, null, null ]
+            - [ RRAO, EXOTIC, "*", "*", 0, null, null, null, null ]
+            - [ RRAO, OTHER, "*", "*", 0, null, null, null, null ]
+            - [ SBM, "*", "*", "*", 7500.0, 7193.747284969079, 7348.469228349534, 7500.0, "reported: high; binding: high" ]
+            - [ SBM, EQ, DELTA, "*", 7500.0, 7193.747284969079, 7348.469228349534, 7500.0, null ]
+            - [ SBM-BUCKET, EQ, DELTA, "5", 7500.0, 7193.747284969079, 7348.469228349534, 7500.0, null ]
+            - [ TOTAL, "*", "*", "*", 7500.0, null, null, null, "SBM + RRAO only: the total lacks what is missing" ]
+
+  - id: equity-delta-scenario-low
+    source: "by hand: K = sqrt(WS_A^2 + WS_B^2 + 2 rho WS_A WS_B) with WS 3,000 and 6,000: the low scenario is the charge; low sqrt(51.75e6) = 7193.7473, medium sqrt(54e6) = 7348.4692, high sqrt(56.25e6) = 7500; one bucket, so the class charge is the bucket's K and the SBM is the class charge; the DRC is missing; no position is a residual-risk product, so the RRAO derived from the positions is 0; the total is the SBM and the RRAO only"
+    request: { outputs: [ frtb-sa ], params: { scope: BANK, currency: USD, scenario: low, girr-correlation: table, curvature-source: revaluation }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        frtb-sa:
+          columns: [ COMPONENT, RISK_CLASS, MEASURE, BUCKET, CHARGE, CHARGE_LOW, CHARGE_MEDIUM, CHARGE_HIGH, NOTE ]
+          rows:
+            - [ DRC, "*", "*", "*", null, null, null, null, "missing: no default-risk input on the date (never 0)" ]
+            - [ RRAO, "*", "*", "*", 0, null, null, null, null ]
+            - [ RRAO, EXOTIC, "*", "*", 0, null, null, null, null ]
+            - [ RRAO, OTHER, "*", "*", 0, null, null, null, null ]
+            - [ SBM, "*", "*", "*", 7193.747284969079, 7193.747284969079, 7348.469228349534, 7500.0, "reported: low; binding: high" ]
+            - [ SBM, EQ, DELTA, "*", 7193.747284969079, 7193.747284969079, 7348.469228349534, 7500.0, null ]
+            - [ SBM-BUCKET, EQ, DELTA, "5", 7193.747284969079, 7193.747284969079, 7348.469228349534, 7500.0, null ]
+            - [ TOTAL, "*", "*", "*", 7193.747284969079, null, null, null, "SBM + RRAO only: the total lacks what is missing" ]
+
+  - id: equity-delta-scenario-medium
+    source: "by hand: K = sqrt(WS_A^2 + WS_B^2 + 2 rho WS_A WS_B) with WS 3,000 and 6,000: the medium scenario is the charge; low sqrt(51.75e6) = 7193.7473, medium sqrt(54e6) = 7348.4692, high sqrt(56.25e6) = 7500; one bucket, so the class charge is the bucket's K and the SBM is the class charge; the DRC is missing; no position is a residual-risk product, so the RRAO derived from the positions is 0; the total is the SBM and the RRAO only"
+    request: { outputs: [ frtb-sa ], params: { scope: BANK, currency: USD, scenario: medium, girr-correlation: table, curvature-source: revaluation }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        frtb-sa:
+          columns: [ COMPONENT, RISK_CLASS, MEASURE, BUCKET, CHARGE, CHARGE_LOW, CHARGE_MEDIUM, CHARGE_HIGH, NOTE ]
+          rows:
+            - [ DRC, "*", "*", "*", null, null, null, null, "missing: no default-risk input on the date (never 0)" ]
+            - [ RRAO, "*", "*", "*", 0, null, null, null, null ]
+            - [ RRAO, EXOTIC, "*", "*", 0, null, null, null, null ]
+            - [ RRAO, OTHER, "*", "*", 0, null, null, null, null ]
+            - [ SBM, "*", "*", "*", 7348.469228349534, 7193.747284969079, 7348.469228349534, 7500.0, "reported: medium; binding: high" ]
+            - [ SBM, EQ, DELTA, "*", 7348.469228349534, 7193.747284969079, 7348.469228349534, 7500.0, null ]
+            - [ SBM-BUCKET, EQ, DELTA, "5", 7348.469228349534, 7193.747284969079, 7348.469228349534, 7500.0, null ]
+            - [ TOTAL, "*", "*", "*", 7348.469228349534, null, null, null, "SBM + RRAO only: the total lacks what is missing" ]
+
+  - id: equity-delta-scenario-high
+    source: "by hand: K = sqrt(WS_A^2 + WS_B^2 + 2 rho WS_A WS_B) with WS 3,000 and 6,000: the high scenario is the charge; low sqrt(51.75e6) = 7193.7473, medium sqrt(54e6) = 7348.4692, high sqrt(56.25e6) = 7500; one bucket, so the class charge is the bucket's K and the SBM is the class charge; the DRC is missing; no position is a residual-risk product, so the RRAO derived from the positions is 0; the total is the SBM and the RRAO only"
+    request: { outputs: [ frtb-sa ], params: { scope: BANK, currency: USD, scenario: high, girr-correlation: table, curvature-source: revaluation }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        frtb-sa:
+          columns: [ COMPONENT, RISK_CLASS, MEASURE, BUCKET, CHARGE, CHARGE_LOW, CHARGE_MEDIUM, CHARGE_HIGH, NOTE ]
+          rows:
+            - [ DRC, "*", "*", "*", null, null, null, null, "missing: no default-risk input on the date (never 0)" ]
+            - [ RRAO, "*", "*", "*", 0, null, null, null, null ]
+            - [ RRAO, EXOTIC, "*", "*", 0, null, null, null, null ]
+            - [ RRAO, OTHER, "*", "*", 0, null, null, null, null ]
+            - [ SBM, "*", "*", "*", 7500.0, 7193.747284969079, 7348.469228349534, 7500.0, "reported: high; binding: high" ]
+            - [ SBM, EQ, DELTA, "*", 7500.0, 7193.747284969079, 7348.469228349534, 7500.0, null ]
+            - [ SBM-BUCKET, EQ, DELTA, "5", 7500.0, 7193.747284969079, 7348.469228349534, 7500.0, null ]
+            - [ TOTAL, "*", "*", "*", 7500.0, null, null, null, "SBM + RRAO only: the total lacks what is missing" ]
+
+
+  - id: girr-delta-by-the-published-table
+    source: "by hand: DV01 -1,000 (5Y) and -500 (10Y) of the USD SOFR curve: s = DV01 x 10,000, the risk weight 1.1% / sqrt 2 (USD is a specified currency, MAR21.44) so WS = -77,781.7459 and -38,890.8730; K = sqrt(WS_5^2 + WS_10^2 + 2 rho WS_5 WS_10) with rho between the 5Y and 10Y vertices 0.970 by MAR21.46's table: low (rho 0.94) 115,106.47, medium 115,892.19, high (rho 1) 116,672.62; the medium scenario is reported, the high one binds"
+    request: { outputs: [ frtb-sa ], params: { scope: BANK, currency: USD, scenario: medium, girr-correlation: table, curvature-source: revaluation }, visibility: { sensitivity-element: all }, seed: 0 }
+    given:
+      inputs:
+        sensitivity-element:
+          rows:
+            - { SENSITIVITY_ID: P-A, ELEMENT: 1, POSITION_ID: P-A, DESK: DESK-A, RISK_FACTOR: IR/CURVE/USD/SOFR/5Y, MEASURE: DV01, VALUE: -1000, CURRENCY: USD }
+            - { SENSITIVITY_ID: P-B, ELEMENT: 1, POSITION_ID: P-B, DESK: DESK-B, RISK_FACTOR: IR/CURVE/USD/SOFR/10Y, MEASURE: DV01, VALUE: -500, CURRENCY: USD }
+    expect:
+      status: complete
+      tables:
+        frtb-sa:
+          columns: [ COMPONENT, RISK_CLASS, MEASURE, BUCKET, CHARGE, CHARGE_LOW, CHARGE_MEDIUM, CHARGE_HIGH, NOTE ]
+          rows:
+            - [ DRC, "*", "*", "*", null, null, null, null, "missing: no default-risk input on the date (never 0)" ]
+            - [ RRAO, "*", "*", "*", 0, null, null, null, null ]
+            - [ RRAO, EXOTIC, "*", "*", 0, null, null, null, null ]
+            - [ RRAO, OTHER, "*", "*", 0, null, null, null, null ]
+            - [ SBM, "*", "*", "*", 115892.19128138012, 115106.4724505099, 115892.19128138012, 116672.61889578032, "reported: medium; binding: high" ]
+            - [ SBM, GIRR, DELTA, "*", 115892.19128138012, 115106.4724505099, 115892.19128138012, 116672.61889578032, null ]
+            - [ SBM-BUCKET, GIRR, DELTA, USD, 115892.19128138012, 115106.4724505099, 115892.19128138012, 116672.61889578032, null ]
+            - [ TOTAL, "*", "*", "*", 115892.19128138012, null, null, null, "SBM + RRAO only: the total lacks what is missing" ]
+
+  - id: girr-delta-by-the-formula
+    source: "by hand: DV01 -1,000 (5Y) and -500 (10Y) of the USD SOFR curve: s = DV01 x 10,000, the risk weight 1.1% / sqrt 2 (USD is a specified currency, MAR21.44) so WS = -77,781.7459 and -38,890.8730; K = sqrt(WS_5^2 + WS_10^2 + 2 rho WS_5 WS_10) with rho between the 5Y and 10Y vertices exp(-0.03 x |10 - 5| / 5) = 0.970446 by the formula behind the table: low (rho 0.940891) 115,129.89, medium 115,903.82, high 116,672.62; the medium scenario is reported, the high one binds"
+    request: { outputs: [ frtb-sa ], params: { scope: BANK, currency: USD, scenario: medium, girr-correlation: exact, curvature-source: revaluation }, visibility: { sensitivity-element: all }, seed: 0 }
+    given:
+      inputs:
+        sensitivity-element:
+          rows:
+            - { SENSITIVITY_ID: P-A, ELEMENT: 1, POSITION_ID: P-A, DESK: DESK-A, RISK_FACTOR: IR/CURVE/USD/SOFR/5Y, MEASURE: DV01, VALUE: -1000, CURRENCY: USD }
+            - { SENSITIVITY_ID: P-B, ELEMENT: 1, POSITION_ID: P-B, DESK: DESK-B, RISK_FACTOR: IR/CURVE/USD/SOFR/10Y, MEASURE: DV01, VALUE: -500, CURRENCY: USD }
+    expect:
+      status: complete
+      tables:
+        frtb-sa:
+          columns: [ COMPONENT, RISK_CLASS, MEASURE, BUCKET, CHARGE, CHARGE_LOW, CHARGE_MEDIUM, CHARGE_HIGH, NOTE ]
+          rows:
+            - [ DRC, "*", "*", "*", null, null, null, null, "missing: no default-risk input on the date (never 0)" ]
+            - [ RRAO, "*", "*", "*", 0, null, null, null, null ]
+            - [ RRAO, EXOTIC, "*", "*", 0, null, null, null, null ]
+            - [ RRAO, OTHER, "*", "*", 0, null, null, null, null ]
+            - [ SBM, "*", "*", "*", 115903.81994554136, 115129.8873270401, 115903.81994554136, 116672.61889578032, "reported: medium; binding: high" ]
+            - [ SBM, GIRR, DELTA, "*", 115903.81994554136, 115129.8873270401, 115903.81994554136, 116672.61889578032, null ]
+            - [ SBM-BUCKET, GIRR, DELTA, USD, 115903.81994554136, 115129.8873270401, 115903.81994554136, 116672.61889578032, null ]
+            - [ TOTAL, "*", "*", "*", 115903.81994554136, null, null, null, "SBM + RRAO only: the total lacks what is missing" ]
+
+  - id: curvature-from-the-revaluations
+    source: "by hand: the index SPX (equity bucket 12, spot risk weight 0.15), DELTA 10,000 per 1% is s = 10,000 x 100 = 1,000,000 and WS = 150,000 (the delta charge, one factor); CURVATURE_UP 120,000 and CURVATURE_DOWN -180,000 are the revaluations: CVR+ = -(120,000 - 0.15 x 1,000,000) = 30,000 and CVR- = -(-180,000 + 150,000) = 30,000: the curvature charge is the larger, 30,000; the GAMMA element is not used with the source revaluation; SBM = 150,000 + 30,000; the three scenarios give the same total (one factor and one bucket per class), and the binding scenario is the medium one unless another is larger"
+    request: { outputs: [ frtb-sa ], params: { scope: BANK, currency: USD, scenario: binding, girr-correlation: table, curvature-source: revaluation }, visibility: { sensitivity-element: all }, seed: 0 }
+    given:
+      inputs:
+        sensitivity-element:
+          rows:
+            - { SENSITIVITY_ID: P-X, ELEMENT: 1, POSITION_ID: P-X, DESK: DESK-A, RISK_FACTOR: EQ/SPOT/SPX, MEASURE: DELTA, VALUE: 10000, CURRENCY: USD }
+            - { SENSITIVITY_ID: P-X, ELEMENT: 2, POSITION_ID: P-X, DESK: DESK-A, RISK_FACTOR: EQ/SPOT/SPX, MEASURE: CURVATURE_UP, VALUE: 120000, CURRENCY: USD }
+            - { SENSITIVITY_ID: P-X, ELEMENT: 3, POSITION_ID: P-X, DESK: DESK-A, RISK_FACTOR: EQ/SPOT/SPX, MEASURE: CURVATURE_DOWN, VALUE: -180000, CURRENCY: USD }
+            - { SENSITIVITY_ID: P-X, ELEMENT: 4, POSITION_ID: P-X, DESK: DESK-A, RISK_FACTOR: EQ/SPOT/SPX, MEASURE: GAMMA, VALUE: -200, CURRENCY: USD }
+    expect:
+      status: complete
+      tables:
+        frtb-sa:
+          columns: [ COMPONENT, RISK_CLASS, MEASURE, BUCKET, CHARGE, CHARGE_LOW, CHARGE_MEDIUM, CHARGE_HIGH, NOTE ]
+          rows:
+            - [ DRC, "*", "*", "*", null, null, null, null, "missing: no default-risk input on the date (never 0)" ]
+            - [ RRAO, "*", "*", "*", 0, null, null, null, null ]
+            - [ RRAO, EXOTIC, "*", "*", 0, null, null, null, null ]
+            - [ RRAO, OTHER, "*", "*", 0, null, null, null, null ]
+            - [ SBM, "*", "*", "*", 180000, 180000, 180000, 180000, "reported: medium; binding: medium" ]
+            - [ SBM, EQ, CURVATURE, "*", 30000, 30000, 30000, 30000, null ]
+            - [ SBM, EQ, DELTA, "*", 150000, 150000, 150000, 150000, null ]
+            - [ SBM-BUCKET, EQ, CURVATURE, "12", 30000, 30000, 30000, 30000, null ]
+            - [ SBM-BUCKET, EQ, DELTA, "12", 150000, 150000, 150000, 150000, null ]
+            - [ TOTAL, "*", "*", "*", 180000, null, null, null, "SBM + RRAO only: the total lacks what is missing" ]
+
+  - id: curvature-from-the-gamma
+    source: "by hand: the same index with the source gamma: the delivered GAMMA -200 per (1%)^2 and the shock of 15 (0.15 of 1%): the second-order revaluation is 0.5 x -200 x 15^2 = -22,500 on each side, so CVR+ = CVR- = 22,500: the curvature charge is 22,500 (the revaluations are not used); the delta charge is 150,000; SBM = 172,500; the three scenario totals are equal, so the medium is the binding scenario"
+    request: { outputs: [ frtb-sa ], params: { scope: BANK, currency: USD, scenario: binding, girr-correlation: table, curvature-source: gamma }, visibility: { sensitivity-element: all }, seed: 0 }
+    given:
+      inputs:
+        sensitivity-element:
+          rows:
+            - { SENSITIVITY_ID: P-X, ELEMENT: 1, POSITION_ID: P-X, DESK: DESK-A, RISK_FACTOR: EQ/SPOT/SPX, MEASURE: DELTA, VALUE: 10000, CURRENCY: USD }
+            - { SENSITIVITY_ID: P-X, ELEMENT: 2, POSITION_ID: P-X, DESK: DESK-A, RISK_FACTOR: EQ/SPOT/SPX, MEASURE: CURVATURE_UP, VALUE: 120000, CURRENCY: USD }
+            - { SENSITIVITY_ID: P-X, ELEMENT: 3, POSITION_ID: P-X, DESK: DESK-A, RISK_FACTOR: EQ/SPOT/SPX, MEASURE: CURVATURE_DOWN, VALUE: -180000, CURRENCY: USD }
+            - { SENSITIVITY_ID: P-X, ELEMENT: 4, POSITION_ID: P-X, DESK: DESK-A, RISK_FACTOR: EQ/SPOT/SPX, MEASURE: GAMMA, VALUE: -200, CURRENCY: USD }
+    expect:
+      status: complete
+      tables:
+        frtb-sa:
+          columns: [ COMPONENT, RISK_CLASS, MEASURE, BUCKET, CHARGE, CHARGE_LOW, CHARGE_MEDIUM, CHARGE_HIGH, NOTE ]
+          rows:
+            - [ DRC, "*", "*", "*", null, null, null, null, "missing: no default-risk input on the date (never 0)" ]
+            - [ RRAO, "*", "*", "*", 0, null, null, null, null ]
+            - [ RRAO, EXOTIC, "*", "*", 0, null, null, null, null ]
+            - [ RRAO, OTHER, "*", "*", 0, null, null, null, null ]
+            - [ SBM, "*", "*", "*", 172500, 172500, 172500, 172500, "reported: medium; binding: medium" ]
+            - [ SBM, EQ, CURVATURE, "*", 22500, 22500, 22500, 22500, null ]
+            - [ SBM, EQ, DELTA, "*", 150000, 150000, 150000, 150000, null ]
+            - [ SBM-BUCKET, EQ, CURVATURE, "12", 22500, 22500, 22500, 22500, null ]
+            - [ SBM-BUCKET, EQ, DELTA, "12", 150000, 150000, 150000, 150000, null ]
+            - [ TOTAL, "*", "*", "*", 172500, null, null, null, "SBM + RRAO only: the total lacks what is missing" ]
+
+  - id: contributions-by-desk
+    source: "by hand: the GIRR case's two USD vertices (WS -77,781.7459 of desk A and -38,890.8730 of desk B) in the binding scenario, the high one (rho 1): K = |WS_A + WS_B|, so each desk contributes its own charge: A 77,781.7459 and B 38,890.8730, adding up to the SBM 116,672.6189 (the DRC is missing and the RRAO 0)"
+    request: { outputs: [ frtb-contributions ], params: { scope: BANK, currency: USD, scenario: binding, girr-correlation: table, curvature-source: revaluation, attribute: DESK }, visibility: { sensitivity-element: all }, seed: 0 }
+    given:
+      inputs:
+        sensitivity-element:
+          rows:
+            - { SENSITIVITY_ID: P-A, ELEMENT: 1, POSITION_ID: P-A, DESK: DESK-A, RISK_FACTOR: IR/CURVE/USD/SOFR/5Y, MEASURE: DV01, VALUE: -1000, CURRENCY: USD }
+            - { SENSITIVITY_ID: P-B, ELEMENT: 1, POSITION_ID: P-B, DESK: DESK-B, RISK_FACTOR: IR/CURVE/USD/SOFR/10Y, MEASURE: DV01, VALUE: -500, CURRENCY: USD }
+    expect:
+      status: complete
+      tables:
+        frtb-contributions:
+          columns: [ VALUE, CONTRIBUTION ]
+          rows:
+            - [ DESK-A, 77781.74593052022 ]
+            - [ DESK-B, 38890.87296526011 ]

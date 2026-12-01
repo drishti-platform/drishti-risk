@@ -1,0 +1,40 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand case of the market-risk engine's parametric fit with the exponentially weighted moments: one position (T1, desk A, P&L -10, 5, 3, -2 over
+# four scenarios) under MGMT over DESK, so desk A and the bank carry the same vector. The weights of N = 4 scenarios at the decay 0.6 are
+# w_j = (1 - 0.6) 0.6^(4-j) / (1 - 0.6^4), j = 1..4, oldest first: 0.0992647, 0.1654412, 0.2757353, 0.4595588 (they add up to 1).
+suite: market-risk/parametric-ewma-by-hand
+engine: market-risk
+since: "0.2"
+description: The parametric VaR and ES of a node with the EWMA weighting of the moments.
+given:
+  snapshot: { date: "2026-01-13" }
+  options:
+    hierarchies:
+      - { id: MGMT, title: Management, levels: DESK, level-names: desk, ids: leaf, root-id: BANK, root-name: Bank }
+    pvar-weighting: ewma
+    pvar-lambda: 0.6
+  inputs:
+    scenario-pv: absent
+    pnl-vector:
+      rows:
+        - { VECTOR_ID: V1, SCENARIO_SET_ID: HS-4, POSITION_ID: P1, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PNL: [ -10, 5, 3, -2 ] }
+    scenario-set:
+      rows:
+        - { SCENARIO_SET_ID: HS-4, SET_TYPE: HISTORICAL, SCENARIO_DATES: "2026-01-07,2026-01-08,2026-01-09,2026-01-12" }
+    fx-scenario:
+      rows:
+        - { FX_SCENARIO_ID: FX-EUR, SCENARIO_SET_ID: HS-4, CURRENCY: EUR, RATE: 1.25, RATES: [ 1.25, 1.25, 1.25, 1.25 ] }
+    var-limit: absent
+    system-basket: absent
+cases:
+  - id: parametric-var-with-ewma-weights
+    source: "by hand, in IEEE doubles in the code's order of operations: mu = sum w v = -0.2573529; m2 = sum w (v - mu)^2 with no small-sample correction, sigma = sqrt(m2) = 4.2797339; z = 2.3263479 at 0.99, PVaR = z sigma - mu = 10.2135028, PES = sigma phi(z_ES)/0.025 - mu = 10.2625268 (z_ES 1.9599640, factor 2.3378028); the historical VaR is the worst loss 10 (k = 1); no scenario is beyond; skewness m3/m2^1.5 = -0.7738162 and excess kurtosis m4/m2^2 - 3 = 0.1477562 on the weighted moments; 4 x (1 - 0.99) expected beyond; z, PVAR, PES, the skewness and the ES terms within the descriptor's relative 1e-12"
+    request: { outputs: [ node-pvar ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        node-pvar:
+          columns: [ NODE_ID, HIERARCHY, SCENARIOS, MU, SIGMA, Z, PVAR, PES, HVAR, BEYOND, EXPECTED_BEYOND, SKEW, EXCESS_KURTOSIS, Z_ES, ES_FACTOR, K, SCENARIO_SET, LAST_DAY ]
+          rows:
+            - [ "MGMT~A", MGMT, 4, "0xbfd0787878787876", "0x40111e72916d77e7", 2.3263478740408408, 10.213502841679498, 10.262526843453822, "0x4024000000000000", 0, "0x3fa47ae147ae1480", -0.7738162360112084, "0x3fc2e9acdd5707e0", 1.9599639845400536, 2.3378027922014155, 1, HS-4, "2026-01-12" ]
+            - [ "MGMT~BANK", MGMT, 4, "0xbfd0787878787876", "0x40111e72916d77e7", 2.3263478740408408, 10.213502841679498, 10.262526843453822, "0x4024000000000000", 0, "0x3fa47ae147ae1480", -0.7738162360112084, "0x3fc2e9acdd5707e0", 1.9599639845400536, 2.3378027922014155, 1, HS-4, "2026-01-12" ]

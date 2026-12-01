@@ -1,0 +1,176 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of the market-risk engine on a day whose scenario PVs carry every declared column, with the system baskets and the node, basket and
+# scope outputs beyond the headline. Four scenarios; MGMT over DESK (word LL); three trades, all given by scenario PVs: T1 desk A (USD, 100 today;
+# 90, 105, 103, 98: P&L -10, 5, 3, -2), T2 desk B (USD, 100 today; 104, 92, 101, 106: P&L 4, -8, 1, 6), and T3 desk B, a EUR trade (100 EUR today;
+# 100, 100, 100, 96; EUR 1.25 today and 1.2, 1.25, 1.3, 1.25 under the scenarios): its P&L in USD is pv x rate - 125 = -5, 0, 5, -5.
+# Desk B is T2 + T3 = -1, -8, 6, 1; the bank -11, -3, 9, -1. N = 4: k = ceil(4 x 0.01) = 1, so the VaR is minus the worst scenario. The rows of
+# the book are in the canonical order (desk, then trade id): row 0 T1, rows 1 and 2 T2 and T3; a run is {from, to} with to excluded.
+suite: market-risk/wide-day-by-hand
+engine: market-risk
+since: "0.2"
+description: Component VaR, the system baskets with their limits, the parametric components, the positions, the nodes, the scope words and limits, the covariance matrix and the correlation of a row set, on a day whose inputs carry every declared column.
+given:
+  snapshot: { date: "2026-01-13" }
+  options:
+    hierarchies:
+      - { id: MGMT, title: Management, levels: DESK, level-names: desk, ids: leaf, root-id: BANK, root-name: Bank, word: LL }
+    component-window: 0
+    linear-algebra: java
+  inputs:
+    scenario-pv:
+      rows:
+        - { SCENARIO_PV_ID: S1, SCENARIO_SET_ID: HS-4, TRADE_ID: T1, POSITION_ID: P1, TRADE_STATUS: NEW, CURRENCY: USD, TRADE_CURRENCY: USD, BASE_PV: 100, QUANTITY: 1, LEGAL_ENTITY: LE-1, DIVISION: DIV-1, DESK: A, TT_BOOK: A1, LIMIT_LETTER: LL-1, PORTFOLIO: PF-1, STRATEGY: ST-1, PRODUCT_GROUP: Rates, PRODUCT_TYPE: Swap, COUNTERPARTY: CP-1, DIRECTION: BUY, SECURITY_ID: SEC-1, INSTRUMENT: INS-1, INSTRUMENT_ID: INSID-1, ISIN: XS0000000001, TICKER: TCK1, CONTRACT: CON-1, TAGS: "x", MATURITY_DATE: "2030-01-01", SCENARIO_PV: [ 90, 105, 103, 98 ] }
+        - { SCENARIO_PV_ID: S2, SCENARIO_SET_ID: HS-4, TRADE_ID: T2, POSITION_ID: P2, TRADE_STATUS: NEW, CURRENCY: USD, TRADE_CURRENCY: USD, BASE_PV: 100, QUANTITY: 1, LEGAL_ENTITY: LE-1, DIVISION: DIV-1, DESK: B, TT_BOOK: B1, LIMIT_LETTER: LL-2, PORTFOLIO: PF-1, STRATEGY: ST-1, PRODUCT_GROUP: Rates, PRODUCT_TYPE: Swap, COUNTERPARTY: CP-1, DIRECTION: BUY, SECURITY_ID: SEC-2, INSTRUMENT: INS-2, INSTRUMENT_ID: INSID-2, ISIN: XS0000000002, TICKER: TCK2, CONTRACT: CON-2, TAGS: "x", MATURITY_DATE: "2030-01-01", SCENARIO_PV: [ 104, 92, 101, 106 ] }
+        - { SCENARIO_PV_ID: S3, SCENARIO_SET_ID: HS-4, TRADE_ID: T3, POSITION_ID: P3, TRADE_STATUS: NEW, CURRENCY: EUR, TRADE_CURRENCY: EUR, BASE_PV: 100, QUANTITY: 1, LEGAL_ENTITY: LE-1, DIVISION: DIV-1, DESK: B, TT_BOOK: B2, LIMIT_LETTER: LL-3, PORTFOLIO: PF-1, STRATEGY: ST-1, PRODUCT_GROUP: Rates, PRODUCT_TYPE: Swap, COUNTERPARTY: CP-1, DIRECTION: BUY, SECURITY_ID: SEC-3, INSTRUMENT: INS-3, INSTRUMENT_ID: INSID-3, ISIN: XS0000000003, TICKER: TCK3, CONTRACT: CON-3, TAGS: "x", MATURITY_DATE: "2030-01-01", SCENARIO_PV: [ 100, 100, 100, 96 ] }
+    pnl-vector: absent
+    scenario-set:
+      rows:
+        - { SCENARIO_SET_ID: HS-4, SET_TYPE: HISTORICAL, SCENARIO_DATES: "2026-01-07,2026-01-08,2026-01-09,2026-01-12", DESCRIPTION: four days, SYNTHETIC: false }
+    fx-scenario:
+      rows:
+        - { FX_SCENARIO_ID: FX-EUR, SCENARIO_SET_ID: HS-4, CURRENCY: EUR, RATE: 1.25, RATES: [ 1.2, 1.25, 1.3, 1.25 ] }
+    var-limit: absent
+    system-basket:
+      rows:
+        - { PORTFOLIO_ID: PF-B, NAME: Desk B basket, TYPE: HIERARCHY, OWNER: risk, SCOPE: "NODE:MGMT~B" }
+        - { PORTFOLIO_ID: PF-X, NAME: Picked positions, TYPE: BASKET, OWNER: trader, SCOPE: "POS:POS-A1~T1,P9" }
+cases:
+  - id: component-var-of-the-bank
+    source: "by hand: the bank's worst scenario is the first (-11); with a window of 0 a child's component is minus its P&L there: A 10, B 1 (adding up to the VaR 11); standalone VaR is minus the worst of the child alone: A 10, B 8; incremental is 11 minus the VaR of the bank without the child: 11 - 8 = 3 for A, 11 - 10 = 1 for B"
+    reference: true
+    request: { outputs: [ node-components ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        node-components:
+          columns: [ NODE_ID, CHILD, COMPONENT_VAR, STANDALONE_VAR, INCREMENTAL_VAR ]
+          rows:
+            - [ "MGMT~BANK", "MGMT~A", 10, 10, 3 ]
+            - [ "MGMT~BANK", "MGMT~B", 1, 8, 1 ]
+
+  - id: baskets-with-their-limits
+    source: "by hand: PF-B is the node MGMT~B (2 positions rows T2, T3: P&L -1, -8, 6, 1): VaR 8, ES 8 (k = 1), no limit; PF-X names the positions POS-A1~T1 (a trade without a position rule is a position of its own, named POS-<book>~<trade>) and P9, of which only the first is held (P9 is named unknown): VaR 10, ES 10, no limit"
+    request: { outputs: [ basket-var ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        basket-var:
+          columns: [ BASKET_ID, NAME, TYPE, OWNER, MEMBERS, UNKNOWN, VAR, ES, VAR_UNITS, ES_UNITS, LIMIT, LIMIT_USE ]
+          rows:
+            - [ PF-B, Desk B basket, HIERARCHY, risk, 2, null, 8, 8, 8, 8, null, null ]
+            - [ PF-X, Picked positions, BASKET, trader, 1, P9, 10, 10, 10, 10, null, null ]
+
+  - id: parametric-components-of-the-bank
+    source: "by hand, in IEEE doubles: sample moments of A (-10, 5, 3, -2) mu -1, sigma 6.6833; B (-1, -8, 6, 1) mu -0.5, sigma 5.8023; the bank (-11, -3, 9, -1) sigma 8.22598; cov(A, bank) 39.3333, cov(B, bank) 28.3333; z = 2.32635 at 0.99; component PVaR = z cov / sigma_bank - mu; component PES = phi(z_ES)/0.025 x cov / sigma_bank - mu (z_ES 1.95996, factor 2.33780); standalone z sigma - mu; incremental PVaR(bank) - PVaR(bank - child) = 20.6365 - PVaR(other); rho = cov/(sigma sigma_bank); compared within the descriptor's relative 1e-12"
+    request: { outputs: [ node-pvar-components ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        node-pvar-components:
+          columns: [ NODE_ID, CHILD, RHO, COMPONENT_PVAR, COMPONENT_PES, STANDALONE_PVAR, INCREMENTAL_PVAR, SIGMA, MU, COV ]
+          rows:
+            - [ "MGMT~BANK", "MGMT~A", 0.7154537908924892, 12.123668021072113, 12.178440872651475, 16.54770994671221, 6.638315194997224, 6.683312551921141, -1.0, 39.333333333333336 ]
+            - [ "MGMT~BANK", "MGMT~B", 0.5936223172138307, 8.512811710094319, 8.552266730299792, 13.998164536169208, 4.088769784454222, 5.802298395176403, -0.5, 28.333333333333332 ]
+
+  - id: positions-words-and-limits
+    source: "by hand: a trade without a position rule is a position of its own, named POS-<book>~<trade>: POS-A1~T1 (row 0), POS-B1~T2 (row 1) and POS-B2~T3 (row 2), each a run {from, to} of the canonical order; the hierarchy MGMT names the word LL; the var-limit rows of hierarchy PORTFOLIO are the baskets' limits, and the day gives none: no rows"
+    request: { outputs: [ scope-positions, scope-words, scope-limits ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-positions:
+          columns: [ POSITION, POSITION_ID, RUNS ]
+          rows:
+            - [ 0, "POS-A1~T1", [ 0, 1 ] ]
+            - [ 1, "POS-B1~T2", [ 1, 2 ] ]
+            - [ 2, "POS-B2~T3", [ 2, 3 ] ]
+        scope-words:
+          columns: [ WORD, HIERARCHY ]
+          rows:
+            - [ LL, MGMT ]
+        scope-limits:
+          columns: [ BASKET_ID, LIMIT ]
+          rows: []
+
+  - id: nodes-as-rows
+    source: "by hand: the nodes in the order of their ids (MGMT~A, MGMT~B, MGMT~BANK); the bank holds rows 0 to 3 (excluded), desk A row 0, desk B rows 1 and 2; no limits are given"
+    request: { outputs: [ scope-nodes ], params: { scenario-set: "", window: 0 }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-nodes:
+          columns: [ NODE_ID, HIERARCHY, PARENT, LEVEL, NAME, LIMIT, RUNS ]
+          rows:
+            - [ "MGMT~A", MGMT, "MGMT~BANK", desk, A, null, [ 0, 1 ] ]
+            - [ "MGMT~B", MGMT, "MGMT~BANK", desk, B, null, [ 1, 3 ] ]
+            - [ "MGMT~BANK", MGMT, null, bank, Bank, null, [ 0, 3 ] ]
+
+  - id: covariance-of-two-parts
+    source: "by hand, in IEEE doubles: part 0 is row 0 (desk A: -10, 5, 3, -2), part 1 rows 1 and 2 (desk B: -1, -8, 6, 1); sample covariances var(A) 44.6667, var(B) 33.6667, cov(A, B) -5.33333; correlation -5.33333 / sqrt(44.6667 x 33.6667) = -0.137533; the linear algebra is pure Java (option linear-algebra java); within relative 1e-12"
+    request: { outputs: [ scope-pmatrix ], params: { scenario-set: "", window: 0, currency: USD, parts: [ 0, -1, 1, 2, -1 ], part-nodes: "" }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-pmatrix:
+          columns: [ I, J, COVARIANCE, CORRELATION, ENGINE ]
+          rows:
+            - [ 0, 0, 44.666666666666664, 1, java ]
+            - [ 0, 1, -5.333333333333333, -0.1375329937442566, java ]
+            - [ 1, 0, -5.333333333333333, -0.1375329937442566, java ]
+            - [ 1, 1, 33.666666666666664, 1, java ]
+
+  - id: correlation-and-beta-against-a-row-set
+    source: "by hand: row 0 (desk A) against rows 1 and 2 (desk B): correlation cov/(sd sd) = -0.137533, beta cov(A, B)/var(B) = -5.33333/33.6667 = -0.158416, the sample volatilities 6.68331 and 5.80230, over 4 scenarios"
+    request: { outputs: [ scope-correlation ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0 ], node: "", against: [ 1, 2 ] }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-correlation:
+          columns: [ MEMBERS, AGAINST_MEMBERS, SCENARIOS, CORRELATION, BETA, VOLATILITY, AGAINST_VOLATILITY ]
+          rows:
+            - [ 1, 2, 4, -0.1375329937442566, -0.15841584158415842, 6.683312551921141, 5.802298395176403 ]
+
+  - id: the-positions-columns
+    source: "by hand: a scenario PV row with a position id and no trade id is a record at position grain: one supplied position (POSITION_RULE supplied) of one record, named by its POSITION_ID; it has no quantity (net quantity 0: DIRECTION FLAT, STATUS flat, QUANTITY and NOTIONAL 0, no long or short trade, TRADE_COUNT 1), no tags (the empty text), its market value is its PV today, 100 USD x rate 1 = 100, and its texts are the row's DESK A, TT_BOOK A1 and CURRENCY USD; the rows are in the order of position, then column name"
+    request: { outputs: [ scope-position-values ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    given:
+      inputs:
+        scenario-pv:
+          rows:
+            - { SCENARIO_PV_ID: S1, SCENARIO_SET_ID: HS-4, POSITION_ID: P1, TRADE_STATUS: NEW, CURRENCY: USD, BASE_PV: 100, DESK: A, TT_BOOK: A1, SCENARIO_PV: [ 90, 105, 103, 98 ] }
+    expect:
+      status: complete
+      tables:
+        scope-position-values:
+          columns: [ POSITION, COLUMN, TEXT, NUMBER ]
+          rows:
+            - [ 0, CURRENCY, USD, null ]
+            - [ 0, DESK, A, null ]
+            - [ 0, DIRECTION, FLAT, null ]
+            - [ 0, INSTRUMENT_ID, P1, null ]
+            - [ 0, LONG_TRADES, null, 0 ]
+            - [ 0, MARKET_VALUE, null, 100 ]
+            - [ 0, NOTIONAL, null, 0 ]
+            - [ 0, POSITION_RULE, supplied, null ]
+            - [ 0, POSITION_TYPE, single-trade, null ]
+            - [ 0, QUANTITY, null, 0 ]
+            - [ 0, SHORT_TRADES, null, 0 ]
+            - [ 0, STATUS, flat, null ]
+            - [ 0, TAGS, "", null ]
+            - [ 0, TRADE_COUNT, null, 1 ]
+            - [ 0, TT_BOOK, A1, null ]
+
+  - id: a-what-if-on-a-node-the-request-does-not-see
+    source: "by hand: the node MGMT~NOPE is not a node of the book (the nodes are MGMT~A, MGMT~B and MGMT~BANK): the what-if is refused, naming it"
+    request: { outputs: [ what-if ], params: { scenario-set: "", window: 0, currency: USD, node: "MGMT~NOPE", rows: [], trades: [] }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect: { refused: RSK-3120 }
+
+  - id: a-hypothetical-trade-with-too-few-scenarios
+    source: "by hand: the set holds 4 scenarios and the supplied trade has 3 P&Ls: refused (a trade's vector must cover the set's window)"
+    request: { outputs: [ what-if ], params: { scenario-set: "", window: 0, currency: USD, node: "", rows: [], trades: [ { LABEL: T9, FACTOR: 1.0, PNL: [ 1, 2, 3 ] } ] }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect: { refused: RSK-3122 }
+
+  - id: two-hypothetical-trades-with-one-label
+    source: "by hand: two supplied trades are both labelled T9: refused (a label names one trade of the what-if)"
+    request: { outputs: [ what-if ], params: { scenario-set: "", window: 0, currency: USD, node: "", rows: [], trades: [ { LABEL: T9, FACTOR: 1.0, PNL: [ 1, 2, 3, 4 ] }, { LABEL: T9, FACTOR: 2.0, PNL: [ 1, 2, 3, 4 ] } ] }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect: { refused: RSK-3123 }

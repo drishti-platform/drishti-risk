@@ -1,0 +1,61 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand case of the market-risk engine on a day whose P&L vectors carry every declared column, with a limit row and two system baskets given and
+# not asked: the headline of the bank. Four scenarios; MGMT over DESK; T1 desk A (P&L -10, 5, 3, -2), T2 desk B (4, -8, 1, 6) and T3 desk B (-5, 0,
+# 5, -5): the bank is -11, -3, 9, -1. N = 4: k = ceil(4 x 0.01) = 1 and ceil(4 x 0.025) = 1, so VaR and ES are minus the worst scenario.
+suite: market-risk/wide-pnl-by-hand
+engine: market-risk
+since: "0.2"
+description: The bank's VaR and ES on a day whose P&L vectors, limits and system baskets carry every declared column.
+given:
+  snapshot: { date: "2026-01-13" }
+  options:
+    hierarchies:
+      - { id: MGMT, title: Management, levels: DESK, level-names: desk, ids: leaf, root-id: BANK, root-name: Bank }
+  inputs:
+    scenario-pv: absent
+    pnl-vector:
+      rows:
+        - { VECTOR_ID: V1, SCENARIO_SET_ID: HS-4, TRADE_ID: T1, POSITION_ID: P1, TRADE_STATUS: NEW, CURRENCY: USD, TRADE_CURRENCY: USD, PV: 10, QUANTITY: 1, LEGAL_ENTITY: LE-1, DIVISION: DIV-1, DESK: A, TT_BOOK: A1, LIMIT_LETTER: LL-1, PORTFOLIO: PF-1, STRATEGY: ST-1, PRODUCT_GROUP: Rates, PRODUCT_TYPE: Swap, COUNTERPARTY: CP-1, DIRECTION: BUY, SECURITY_ID: SEC-1, INSTRUMENT: INS-1, INSTRUMENT_ID: INSID-1, ISIN: XS0000000001, TICKER: TCK1, CONTRACT: CON-1, TAGS: "x", MATURITY_DATE: "2030-01-01", PNL: [ -10, 5, 3, -2 ] }
+        - { VECTOR_ID: V2, SCENARIO_SET_ID: HS-4, TRADE_ID: T2, POSITION_ID: P2, TRADE_STATUS: NEW, CURRENCY: USD, TRADE_CURRENCY: USD, PV: 20, QUANTITY: 1, LEGAL_ENTITY: LE-1, DIVISION: DIV-1, DESK: B, TT_BOOK: B1, LIMIT_LETTER: LL-2, PORTFOLIO: PF-1, STRATEGY: ST-1, PRODUCT_GROUP: Rates, PRODUCT_TYPE: Swap, COUNTERPARTY: CP-1, DIRECTION: BUY, SECURITY_ID: SEC-2, INSTRUMENT: INS-2, INSTRUMENT_ID: INSID-2, ISIN: XS0000000002, TICKER: TCK2, CONTRACT: CON-2, TAGS: "x", MATURITY_DATE: "2030-01-01", PNL: [ 4, -8, 1, 6 ] }
+        - { VECTOR_ID: V3, SCENARIO_SET_ID: HS-4, TRADE_ID: T3, POSITION_ID: P3, TRADE_STATUS: NEW, CURRENCY: USD, TRADE_CURRENCY: USD, PV: 30, QUANTITY: 1, LEGAL_ENTITY: LE-1, DIVISION: DIV-1, DESK: B, TT_BOOK: B2, LIMIT_LETTER: LL-3, PORTFOLIO: PF-1, STRATEGY: ST-1, PRODUCT_GROUP: Rates, PRODUCT_TYPE: Swap, COUNTERPARTY: CP-1, DIRECTION: BUY, SECURITY_ID: SEC-3, INSTRUMENT: INS-3, INSTRUMENT_ID: INSID-3, ISIN: XS0000000003, TICKER: TCK3, CONTRACT: CON-3, TAGS: "x", MATURITY_DATE: "2030-01-01", PNL: [ -5, 0, 5, -5 ] }
+    scenario-set:
+      rows:
+        - { SCENARIO_SET_ID: HS-4, SET_TYPE: HISTORICAL, SCENARIO_DATES: "2026-01-07,2026-01-08,2026-01-09,2026-01-12", DESCRIPTION: four days, SYNTHETIC: false }
+    fx-scenario:
+      rows:
+        - { FX_SCENARIO_ID: FX-EUR, SCENARIO_SET_ID: HS-4, CURRENCY: EUR, RATE: 1.25, RATES: [ 1.25, 1.25, 1.25, 1.25 ] }
+    var-limit:
+      rows:
+        - { LIMIT_ID: L1, HIERARCHY: MGMT, NODE_ID: "MGMT~B", LIMIT_VAR: 16 }
+    system-basket:
+      rows:
+        - { PORTFOLIO_ID: PF-B, NAME: Desk B basket, TYPE: HIERARCHY, OWNER: risk, SCOPE: "NODE:MGMT~B" }
+cases:
+  - id: the-bank-on-a-wide-day
+    source: "by hand: the bank's P&L is the sum of the three trades, -11, -3, 9, -1; the worst is -11: VaR 11, ES 11"
+    request: { outputs: [ headline ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        headline:
+          columns: [ HIERARCHY, NODE_ID, VAR, ES, VAR_UNITS, ES_UNITS ]
+          rows:
+            - [ MGMT, "MGMT~BANK", 11, 11, 11, 11 ]
+
+  - id: interpolated-rank-rule
+    source: "by hand: at 0.625 the position N (1 - c) = 4 x 0.375 = 1.5 lies between the worst scenarios -11 and -3 (lo 1, hi 2, weight 0.5): VaR = -(0.5 x -11 + 0.5 x -3) = 7, where the k-th worst (k = ceil(1.5) = 2) would be 3; ES at the default 0.975 is the worst, 11"
+    request: { outputs: [ headline ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    given: { options: { confidence: 0.625, rank-rule: interpolated } }
+    expect:
+      status: complete
+      tables:
+        headline:
+          columns: [ HIERARCHY, NODE_ID, VAR, ES, VAR_UNITS, ES_UNITS ]
+          rows:
+            - [ MGMT, "MGMT~BANK", 7, 11, 7, 11 ]
+
+  - id: no-fx-scenario
+    source: "ENGINE_SPEC 8.2: a missing required input is an answer that names it"
+    given: { inputs: { fx-scenario: absent } }
+    request: { outputs: [ headline ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect: { status: not-found, missing: [ { input: fx-scenario, outputs: [ headline ] } ] }

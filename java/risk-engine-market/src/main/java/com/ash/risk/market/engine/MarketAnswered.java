@@ -51,6 +51,9 @@ final class MarketAnswered implements AnswerBook.Part {
     /** The official records' outputs, read as stored. */
     static final Set<String> STORED = Set.of("official-history", "official-statistics");
 
+    /** Outputs whose cells the workbook states from the answer (the components of a node's children, the system baskets' figures). */
+    static final Set<String> STATED = Set.of("node-components", "basket-var");
+
     /** A row's measured vector and the calculator its VaR and ES were read with. */
     record Vector(double[] v, VarCalc calc) {}
 
@@ -84,7 +87,7 @@ final class MarketAnswered implements AnswerBook.Part {
 
     /** True when {@code out} of {@code request} is explained here. */
     static boolean handles(com.ash.engine.Request request, String out) {
-        return SCOPES.contains(out) || STORED.contains(out) || MarketScopes.nodesOver(request, out)
+        return SCOPES.contains(out) || STORED.contains(out) || STATED.contains(out) || MarketScopes.nodesOver(request, out)
                 || out.equals("node-pvar") && MarketSession.lensed(request);
     }
 

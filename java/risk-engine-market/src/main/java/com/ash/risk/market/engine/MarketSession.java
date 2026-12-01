@@ -290,13 +290,7 @@ final class MarketSession implements Session, Explaining {
     }
 
     private FrtbSa.Result frtb(Computed c, MarketSensitivities s) throws EngineException {
-        return c.get("frtb", () -> {
-            try {
-                return s.frtb(scoped(c, s), c.request);
-            } catch (IllegalArgumentException e) {
-                throw new EngineException("RSK-3144", Kind.REFUSED, e.getMessage());
-            }
-        });
+        return c.get("frtb", () -> s.frtb(scoped(c, s), c.request));
     }
 
     /** One missing input per name, naming every output it stops. */
@@ -320,7 +314,11 @@ final class MarketSession implements Session, Explaining {
     /** What the outputs asked need and the date does not have, by input and output: the answer names it; nothing is substituted. */
     private Map<String, Missing> missing(Request request, Control control) throws EngineException {
         Map<String, Missing> out = new LinkedHashMap<>();
-        List<String> book = request.outputs().stream().filter(x -> BOOK.contains(x) || MarketScopes.OUTPUTS.contains(x)).toList();
+        Object ccy = request.param("currency");
+        boolean usd = ccy == null || ccy.toString().isBlank() || "USD".equalsIgnoreCase(ccy.toString());
+        // the scope words and (in USD) the basket limits are read from the options and the limits: no book, so no vectors, are needed
+        List<String> book = request.outputs().stream().filter(x -> BOOK.contains(x) || MarketScopes.OUTPUTS.contains(x))
+                .filter(x -> !x.equals("scope-words") && !(x.equals("scope-limits") && usd)).toList();
         if (!book.isEmpty()) {
             for (String name : List.of(MarketDay.SCENARIO_SET, MarketDay.FX)) {
                 Missing m = day.missing(name, control);
@@ -698,7 +696,7 @@ final class MarketSession implements Session, Explaining {
                 case "frtb-sa", "frtb-contributions" -> {
                     if (name.equals("frtb-sa") || !request.outputs().contains("frtb-sa")) {
                         MarketSensitivities s = new MarketSensitivities(engine.descriptor(), o, day);
-                        parts.add(s.frtbPart(frtb(c, s)));
+                        parts.add(s.frtbPart(frtb(c, s), request.outputs().contains("frtb-contributions") ? String.valueOf(request.param("attribute")) : null));
                     }
                 }
                 default -> {

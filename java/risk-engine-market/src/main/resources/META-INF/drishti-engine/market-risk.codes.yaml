@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# The codes the market-risk engine refuses with (engine SPEC 12.5 rule 1: the kit needs a case for each).
+codes:
+  - { code: RSK-3120, kind: REFUSED, meaning: "a what-if names a node the request does not see" }
+  - { code: RSK-3122, kind: REFUSED, meaning: "a supplied what-if trade has fewer scenario P&Ls than the set's window" }
+  - { code: RSK-3123, kind: REFUSED, meaning: "two supplied what-if trades carry one label" }
+  - { code: RSK-3130, kind: REFUSED, meaning: "the period asked is not a fiscal year, a fiscal quarter or a range of two dates" }
+  - { code: RSK-3140, kind: REFUSED, meaning: "the factor dictionary holds a factor or a source name twice" }
+  - { code: RSK-3141, kind: REFUSED, meaning: "the reporting currency of a sensitivity output has no FX mid on the date" }
+  - { code: RSK-3142, kind: REFUSED, meaning: "the scope of a sensitivity output names a word that is not a record column of a scope" }
+  - { code: RSK-3143, kind: REFUSED, meaning: "a sensitivity sum is by none or by more than two factor parts" }

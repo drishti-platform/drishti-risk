@@ -3,6 +3,18 @@
 
 ## 0.2.1 (unreleased)
 
+- `market-risk` and `ccr` (2026-12-01, i9b item 19 step 6, kit coverage): `MarketKitIT` and `CcrKitIT` pass `gates / coverage` with no
+  exclusion. 35 new hand cases for `market-risk` and 34 for `ccr` (tck/cases, expected values worked by hand on tiny inputs, each case's
+  `source` saying how): every output, option value and parameter value was asked; every declared input column is read by a case that carries
+  it (the descriptors needed no column removed); the three required-input `NOT_FOUND` cases; one refusal case per code. Each engine
+  declares its own codes in `META-INF/drishti-engine/<id>.codes.yaml`: `market-risk` RSK-3120, 3122, 3123, 3130, 3140 to 3143; `ccr`
+  RSK-3101 to 3106, 3150 to 3152, 3160 to 3166. Three codes could not be reached and are removed with their throw: `market-risk` RSK-3144
+  (the host refuses an enumerated parameter first, ENG-3002), `ccr` RSK-3153 (a trade of the book always has its paths read, an absent row
+  zero) and RSK-3154 (the what-if's own checks come first). Answers unchanged; three things the cases showed are fixed: `scope-words` and,
+  in USD, `scope-limits` are answered without the scenario vectors (the request no longer names them missing: they read the options and the
+  limits); the workbook of `node-components` and `basket-var` states the answer's figures under their `OUT_` names (it defined none) and
+  the workbook of `frtb-contributions` states the contributions with `OUT_FRTB_CONTRIBUTIONS_CONTRIBUTION`. `MarketKitIT`'s and
+  `CcrKitIT`'s comment now says the recorded cases run in the recorded test, not under tck/cases.
 - `market-risk` (2026-11-30, i9b S1, I9B_MEMORY_SPEED_REVIEW item 1): a book's memory reservation is what the book holds. The build's
   transient (16 MB + 16 bytes a scenario and row: 140.2 MB at 509 x 15,986) is reserved only while a book is built on the heap and is
   resized to the book's held bytes once built; a book found in the host's kept image reserves only those. A book read from the host's

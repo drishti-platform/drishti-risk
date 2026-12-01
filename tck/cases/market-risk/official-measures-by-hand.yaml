@@ -1,0 +1,69 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of the market-risk engine's period statistics on the other official measures: the official records of one desk (MGMT~A, under
+# MGMT~BANK) on four dates carry every declared column; FY2026 (year end 10-31, from 2025-11-01) holds the four of them. The records of the
+# dates 01-07, 01-08, 01-09 and 01-12 say VaR 5, 5, 5, 7; ES 6, 6, 6, 9; stressed VaR 8, 8, 8, 8; stressed ES 10, 11, 12, 13.
+suite: market-risk/official-measures-by-hand
+engine: market-risk
+since: "0.2"
+description: Period statistics of the expected shortfall, the stressed VaR and the stressed ES; the other columns of an official record are read.
+given:
+  snapshot: { date: "2026-01-13" }
+  options:
+    hierarchies:
+      - { id: MGMT, title: Management, levels: DESK, level-names: desk, ids: leaf, root-id: BANK, root-name: Bank }
+  inputs:
+    scenario-pv: absent
+    pnl-vector: absent
+    scenario-set:
+      rows:
+        - { SCENARIO_SET_ID: HS-4, SET_TYPE: HISTORICAL, SCENARIO_DATES: "2026-01-07,2026-01-08,2026-01-09,2026-01-12" }
+    fx-scenario:
+      rows:
+        - { FX_SCENARIO_ID: FX-EUR, SCENARIO_SET_ID: HS-4, CURRENCY: EUR, RATE: 1.25, RATES: [ 1.25, 1.25, 1.25, 1.25 ] }
+    var-limit: absent
+    system-basket: absent
+    var-history:
+      rows:
+        - { BUSINESS_DATE: "2026-01-07", HIERARCHY: MGMT, NODE_ID: "MGMT~A", NODE_NAME: Desk A, PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, CAPTURE_ID: CAP-1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SES: 10, HYPO_PNL: -1, BACKTEST_CONFIDENCE: 0.975, BACKTEST_VAR: 4, SYNTHETIC: false, CURRENCY: USD }
+        - { BUSINESS_DATE: "2026-01-08", HIERARCHY: MGMT, NODE_ID: "MGMT~A", NODE_NAME: Desk A, PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, CAPTURE_ID: CAP-2, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SES: 11, HYPO_PNL: -1, BACKTEST_CONFIDENCE: 0.975, BACKTEST_VAR: 4, SYNTHETIC: false, CURRENCY: USD }
+        - { BUSINESS_DATE: "2026-01-09", HIERARCHY: MGMT, NODE_ID: "MGMT~A", NODE_NAME: Desk A, PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, CAPTURE_ID: CAP-3, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SES: 12, HYPO_PNL: -1, BACKTEST_CONFIDENCE: 0.975, BACKTEST_VAR: 4, SYNTHETIC: false, CURRENCY: USD }
+        - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~A", NODE_NAME: Desk A, PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, CAPTURE_ID: CAP-4, VAR: 7, ES: 9, CONFIDENCE: 0.99, SVAR: 8, SES: 13, HYPO_PNL: -1, BACKTEST_CONFIDENCE: 0.975, BACKTEST_VAR: 4, SYNTHETIC: false, CURRENCY: USD }
+    desk-pnl: absent
+cases:
+  - id: period-statistics-of-the-expected-shortfall
+    source: "by hand after VarPeriodStats: the ES of FY2026's four records is 6, 6, 6, 9: end 9, average 6.75, high 9 on 01-12, low 6 on 01-07 (the first); no capital averages (the 60-day VaR average and the stressed average are the capital formula's and belong to the VaR measure only); 48 of the 52 weekdays from 2025-11-03 to 2026-01-13 have no record"
+    request: { outputs: [ period-stats ], params: { node: "", period: "", measure: es }, visibility: { var-history: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        period-stats:
+          columns: [ NODE_ID, HIERARCHY, PERIOD, FIRST_DAY, LAST_DAY, RECORDS, PERIOD_END, AVERAGE, HIGH, HIGH_DATE, LOW, LOW_DATE, AVERAGE_N, STRESSED_AVERAGE, MISSING_DAYS ]
+          rows:
+            - [ "MGMT~A", MGMT, FY2026, "2025-11-01", "2026-10-31", 4, 9, 6.75, 9, "2026-01-12", 6, "2026-01-07", null, null, 48 ]
+
+  - id: period-statistics-of-the-stressed-var
+    source: "by hand after VarPeriodStats: the SVAR of the four records is 8 on every date: end 8, average 8, high 8 on the first date 01-07, low 8 on 01-07; no capital averages (those of the VaR measure only); 48 missing weekdays"
+    request: { outputs: [ period-stats ], params: { node: "", period: "", measure: svar }, visibility: { var-history: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        period-stats:
+          columns: [ NODE_ID, HIERARCHY, PERIOD, FIRST_DAY, LAST_DAY, RECORDS, PERIOD_END, AVERAGE, HIGH, HIGH_DATE, LOW, LOW_DATE, AVERAGE_N, STRESSED_AVERAGE, MISSING_DAYS ]
+          rows:
+            - [ "MGMT~A", MGMT, FY2026, "2025-11-01", "2026-10-31", 4, 8, 8, 8, "2026-01-07", 8, "2026-01-07", null, null, 48 ]
+
+  - id: period-statistics-of-the-stressed-es
+    source: "by hand after VarPeriodStats: the SES of the four records is 10, 11, 12, 13: end 13, average 11.5, high 13 on 01-12, low 10 on 01-07; no capital averages (those of the VaR measure only); 48 missing weekdays"
+    request: { outputs: [ period-stats ], params: { node: "", period: "", measure: ses }, visibility: { var-history: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        period-stats:
+          columns: [ NODE_ID, HIERARCHY, PERIOD, FIRST_DAY, LAST_DAY, RECORDS, PERIOD_END, AVERAGE, HIGH, HIGH_DATE, LOW, LOW_DATE, AVERAGE_N, STRESSED_AVERAGE, MISSING_DAYS ]
+          rows:
+            - [ "MGMT~A", MGMT, FY2026, "2025-11-01", "2026-10-31", 4, 13, 11.5, 13, "2026-01-12", 10, "2026-01-07", null, null, 48 ]
+
+  - id: a-period-that-is-not-one
+    source: "by hand: NOT-A-PERIOD is neither FY<year>, FY<year>Q<n> nor a range of two dates: refused"
+    request: { outputs: [ period-stats ], params: { node: "", period: NOT-A-PERIOD, measure: var }, visibility: { var-history: all }, seed: 0 }
+    expect: { refused: RSK-3130 }

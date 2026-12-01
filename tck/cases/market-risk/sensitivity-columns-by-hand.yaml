@@ -1,0 +1,65 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand case of the market-risk engine's sensitivity sums on a day whose sensitivity elements, factor dictionary, default-risk rows, residual-risk
+# rows and FX mids carry every declared column: two USD elements of one position each (DV01 of the 5Y and the 10Y SOFR vertices, -1,000 and -500),
+# summed by risk class; the default-risk, residual-risk and FX rows are given with all their columns and change no sum of USD sensitivities.
+suite: market-risk/sensitivity-columns-by-hand
+engine: market-risk
+since: "0.2"
+description: The sensitivity sum of a day whose sensitivity, factor, default-risk, residual-risk and FX inputs carry every declared column.
+given:
+  snapshot: { date: "2026-01-13" }
+  inputs:
+    risk-factor:
+      rows:
+        - { RISK_FACTOR: IR/CURVE/USD/SOFR/5Y, RISK_CLASS: GIRR, FACTOR_TYPE: CURVE, QUALIFIER: USD, CURVE: SOFR, UNDERLYING: SOFR, TENOR: 5Y, UNDERLYING_TENOR: 3M, FRTB_BUCKET: USD, SIMM_BUCKET: "1" }
+        - { RISK_FACTOR: IR/CURVE/USD/SOFR/10Y, RISK_CLASS: GIRR, FACTOR_TYPE: CURVE, QUALIFIER: USD, CURVE: SOFR, UNDERLYING: SOFR, TENOR: 10Y, UNDERLYING_TENOR: 3M, FRTB_BUCKET: USD, SIMM_BUCKET: "1" }
+    sensitivity-element:
+      rows:
+        - { SENSITIVITY_ID: SENS-1, ELEMENT: 1, POSITION_ID: P1, TRADE_ID: T1, PRODUCT_GROUP: Rates, PRODUCT_TYPE: Swap, LEGAL_ENTITY: LE-1, DIVISION: DIV-1, DESK: A, TT_BOOK: A1, RISK_FACTOR: IR/CURVE/USD/SOFR/5Y, MEASURE: DV01, VALUE: -1000, CURRENCY: USD, SHOCK_SIZE: 1, IMPLIED_VOL: 0.2, NOTIONAL: 1000000 }
+        - { SENSITIVITY_ID: SENS-1, ELEMENT: 2, POSITION_ID: P1, TRADE_ID: T1, PRODUCT_GROUP: Rates, PRODUCT_TYPE: Swap, LEGAL_ENTITY: LE-1, DIVISION: DIV-1, DESK: A, TT_BOOK: A1, RISK_FACTOR: IR/CURVE/USD/SOFR/10Y, MEASURE: DV01, VALUE: -500, CURRENCY: USD, SHOCK_SIZE: 1, IMPLIED_VOL: 0.2, NOTIONAL: 1000000 }
+    default-risk:
+      rows:
+        - { DEFAULT_RISK_ID: DR-1, POSITION_ID: P1, TRADE_ID: T1, OBLIGOR: OBL-1, DRC_BUCKET: CORPORATE, SENIORITY: SENIOR, CREDIT_QUALITY: BBB, NOTIONAL: 1000000, MARKET_VALUE: 950000, CURRENCY: USD, MATURITY_DATE: "2030-01-01", CASH_EQUITY_MATURITY: 1, RECOVERY_INDEPENDENT: false }
+    residual-risk:
+      rows:
+        - { RESIDUAL_RISK_ID: RR-1, TRADE_ID: T1, POSITION_ID: P1, RRAO_CLASS: EXOTIC, GROSS_NOTIONAL: 1000000, CURRENCY: USD, BACK_TO_BACK_OF: "", LISTED_OR_CLEARABLE: false }
+    fx-spot:
+      rows:
+        - { PAIR: EURUSD, MID: 1.25 }
+cases:
+  - id: sums-with-every-column-given
+    source: "by hand: the two USD DV01 elements of one position sum to -1,500 net (gross 1,500) in the risk class GIRR; the rows of default risk, residual risk and FX that carry every column change no sum of USD sensitivities"
+    request: { outputs: [ sensitivity-sum ], params: { scope: BANK, by: RISK_CLASS, currency: USD }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        sensitivity-sum:
+          columns: [ ROW_KEY, COLUMN_KEY, NET, GROSS, POSITIONS ]
+          rows:
+            - [ GIRR, "*", -1500, 1500, 1 ]
+
+  - id: a-reporting-currency-without-an-fx-mid
+    source: "by hand: the day's FX mids hold EURUSD only; the reporting currency GBP has none (fx-spot): refused, never converted at 1"
+    request: { outputs: [ sensitivity-sum ], params: { scope: BANK, by: RISK_CLASS, currency: GBP }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect: { refused: RSK-3141 }
+
+  - id: a-sum-by-three-parts
+    source: "by hand: by names three factor parts, and a sum has rows and columns only (one or two): refused"
+    request: { outputs: [ sensitivity-sum ], params: { scope: BANK, by: "RISK_CLASS,BUCKET,TENOR", currency: USD }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect: { refused: RSK-3143 }
+
+  - id: a-scope-with-an-unknown-word
+    source: "by hand: FOO is not a word of a record scope (BANK, DESK:, BOOK:, LE:, ...): refused"
+    request: { outputs: [ sensitivity-sum ], params: { scope: "FOO:X", by: RISK_CLASS, currency: USD }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect: { refused: RSK-3142 }
+
+  - id: a-factor-dictionary-with-a-factor-twice
+    source: "by hand: the factor IR/CURVE/USD/SOFR/5Y is in two rows of the dictionary: refused whole (one row per factor)"
+    given:
+      inputs:
+        risk-factor:
+          rows:
+            - { RISK_FACTOR: IR/CURVE/USD/SOFR/5Y, RISK_CLASS: GIRR, FACTOR_TYPE: CURVE, QUALIFIER: USD, CURVE: SOFR, TENOR: 5Y, FRTB_BUCKET: USD }
+            - { RISK_FACTOR: IR/CURVE/USD/SOFR/5Y, RISK_CLASS: GIRR, FACTOR_TYPE: CURVE, QUALIFIER: USD, CURVE: SOFR, TENOR: 5Y, FRTB_BUCKET: USD }
+    request: { outputs: [ sensitivity-sum ], params: { scope: BANK, by: RISK_CLASS, currency: USD }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect: { refused: RSK-3140 }
