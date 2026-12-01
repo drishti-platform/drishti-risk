@@ -248,6 +248,7 @@ outputs:
     params: [ scenario-set, window, currency, matured, within-rows ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
+    optional: [ var-limit ]
     key: [ NODE_ID ]
     columns:
       - { name: NODE_ID, type: string, nullable: false, label: Node }
@@ -282,6 +283,7 @@ outputs:
     params: [ scenario-set, window, currency ]
     needs: [ scenario-set, fx-scenario, system-basket ]
     needs-any: [ pnl-vector, scenario-pv ]
+    optional: [ var-limit ]
     key: [ BASKET_ID ]
     columns:
       - { name: BASKET_ID, type: string, nullable: false, label: Basket }
@@ -486,6 +488,7 @@ outputs:
     about: "One row per node asked: period-stats' figures with what a page shows beside them, read from the official records (never recomputed): the period end, high and low with each record's date, result version and capture id; the average; the official dates overall (the oldest and the newest to the date: a period still open is a preview); the weekdays from the first record or the period's start to its end or the newest record without a record of the measure (a weekday whose desk P&L input is delivered and holds no row is a holiday), as dates; SYNTHETIC counts the official dates of the period whose records are synthetic; the capital formula's averages (VaR measure only) with the records they take: the last AVERAGE_N_DAYS records' VaR (the mean as a compensated sum, newest first) and the stressed VaR of the STRESS_WEEKS weeks to the period end, with the dates used and the records without one. AVERAGE_N_DAYS and STRESS_WEEKS are the params average-days and stress-weeks when given (the host's regulatory options), else the engine's settings. The USD records only."
     params: [ node, period, measure, average-days, stress-weeks ]
     needs: [ var-history ]
+    optional: [ desk-pnl ]
     key: [ NODE_ID ]
     columns:
       - { name: NODE_ID, type: string, nullable: false, label: Node }
@@ -544,6 +547,7 @@ outputs:
     about: The sensitivity elements of a scope in the reporting currency, summed net and gross by one or two factor parts (the MR cube's sums and heat map).
     params: [ scope, by, currency ]
     needs: [ sensitivity-element, risk-factor ]
+    optional: [ fx-spot ]
     key: [ ROW_KEY, COLUMN_KEY ]
     columns:
       - { name: ROW_KEY, type: string, nullable: false, label: Row }
@@ -556,6 +560,7 @@ outputs:
     about: One risk class's delta by qualifier (the curve currency for rates) and the ladder's tenor buckets, net and gross, each against its two-sided limit (within, near or breach).
     params: [ scope, risk-class, sensitivity-measure, currency ]
     needs: [ sensitivity-element, risk-factor ]
+    optional: [ fx-spot ]
     key: [ QUALIFIER, BUCKET ]
     columns:
       - { name: QUALIFIER, type: string, nullable: false, label: Qualifier }
@@ -571,6 +576,7 @@ outputs:
     about: The sensitivities-based method by risk class, measure and bucket in the three correlation scenarios, the default risk charge by bucket and the residual risk add-on; TOTAL = SBM + DRC + RRAO, a DRC or RRAO whose input is absent named missing, never 0.
     params: [ scope, currency, scenario, girr-correlation, curvature-source ]
     needs: [ sensitivity-element, risk-factor ]
+    optional: [ fx-spot, default-risk, residual-risk ]
     key: [ COMPONENT, RISK_CLASS, MEASURE, BUCKET ]
     columns:
       - { name: COMPONENT, type: string, nullable: false, label: Component }
@@ -587,6 +593,7 @@ outputs:
     about: Each value of a record attribute's contribution to the FRTB-SA total (the SBM by Euler in the reported scenario, the DRC by obligor share, the RRAO as is); the parts add up to the total.
     params: [ scope, currency, scenario, girr-correlation, curvature-source, attribute ]
     needs: [ sensitivity-element, risk-factor ]
+    optional: [ fx-spot, default-risk, residual-risk ]
     key: [ VALUE ]
     columns:
       - { name: VALUE, type: string, nullable: false, label: Value }
@@ -658,6 +665,7 @@ outputs:
     params: [ scenario-set, window ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
+    optional: [ var-limit ]
     key: [ NODE_ID ]
     columns:
       - { name: NODE_ID, type: string, nullable: false, label: Node }
@@ -679,6 +687,7 @@ outputs:
     title: The system baskets' VaR limits
     about: The var-limit rows of hierarchy PORTFOLIO, by basket id, in the reporting currency (USD as given; another currency over its base rate, as the nodes' limits).
     params: [ scenario-set, window, currency ]
+    optional: [ var-limit ]
     key: [ BASKET_ID ]
     columns:
       - { name: BASKET_ID, type: string, nullable: false, label: Basket }

@@ -241,3 +241,20 @@ cases:
     source: "by hand: an add-on line is TRADE_ID|PRODUCT|NOTIONAL|CURRENCY; the text a line is not"
     request: { outputs: [ simm-total ], params: { simm-scope: "NSET:NS-FX", direction: collect, calculation-currency: USD, simm-version: TOY-1, concentration: "on", hvr: "on", simm-addon-lines: [ a line ] }, visibility: { sensitivity-element: all }, seed: 0 }
     expect: { refused: RSK-3165 }
+
+  - id: an-element-in-euros-is-converted-at-the-days-mid
+    source: "by hand: a second element of the same trade, a EUR spot delta of 10,000 in the currency EUR: the day's mid EURUSD 1.25 (fx-spot) converts it to 12,500 in the calculation currency USD, so the factor's net is 20,000 + 12,500 = 32,500, CR = max(1, sqrt(32,500 / 100,000)) = 1 and WS = 8 x 1 x 32,500 = 260,000, one factor, the bucket's K and the margin. The notional add-on line TR-3|FX|10000|EUR is 12,500 in USD, at the factor 0.02 of the product FX: 250; the total is 260,250. Without the mid the element and the line are left out: 160,000 and no add-on"
+    request: { outputs: [ simm, simm-total, simm-product, simm-charge, simm-bucket, simm-factor, simm-group, simm-addon ], params: { simm-scope: "NSET:NS-FX", direction: collect, calculation-currency: USD, simm-version: TOY-1, concentration: "on", hvr: "on", simm-addon-lines: [ "TR-3|FX|10000|EUR" ], simm-addon-factors: [ "FX=0.02" ] }, visibility: { sensitivity-element: all }, seed: 0 }
+    given:
+      inputs:
+        sensitivity-element:
+          rows:
+            - { SENSITIVITY_ID: S3, ELEMENT: 1, TRADE_ID: TR-3, POSITION_ID: POS-3, NETTING_SET: NS-FX, COUNTERPARTY: CP-FX, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, PRODUCT_GROUP: FX, RISK_FACTOR: FX/SPOT/EUR, MEASURE: DELTA, VALUE: 20000, CURRENCY: USD, IMPLIED_VOL: 0.2 }
+            - { SENSITIVITY_ID: S3, ELEMENT: 2, TRADE_ID: TR-3, POSITION_ID: POS-3, NETTING_SET: NS-FX, COUNTERPARTY: CP-FX, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, PRODUCT_GROUP: FX, RISK_FACTOR: FX/SPOT/EUR, MEASURE: DELTA, VALUE: 10000, CURRENCY: EUR, IMPLIED_VOL: 0.2 }
+    expect:
+      status: complete
+      tables:
+        simm-total:
+          columns: [ SCOPE, VERSION, DIRECTION, TRADES, SIMM, ADD_ON, TOTAL, REGULATORY, REFUSED ]
+          rows:
+            - [ "NSET:NS-FX", TOY-1, collect, 1, 260000, 250, 260250, true, 0 ]

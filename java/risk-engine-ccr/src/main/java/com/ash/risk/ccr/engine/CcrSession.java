@@ -372,7 +372,22 @@ final class CcrSession implements Session, Explaining {
         if (tables.isEmpty()) {
             return Answers.notFound(engine.context(), this, request, missing);
         }
-        return missing.isEmpty() ? Answers.complete(engine.context(), this, request, tables) : Answers.of(engine.context(), this, request, tables, missing);
+        Answer answer = missing.isEmpty() ? Answers.complete(engine.context(), this, request, tables)
+                : Answers.of(engine.context(), this, request, tables, missing);
+        return Answers.withoutOptional(answer, engine.descriptor(), absentOptional(request, control));
+    }
+
+    /** The inputs an output asked declares optional (ENGINE_SPEC 6.2.2) that the date does not have: the answer says it was given without them. */
+    private Set<String> absentOptional(Request request, Control control) throws EngineException {
+        Set<String> absent = new java.util.TreeSet<>();
+        for (String out : request.outputs()) {
+            for (String input : engine.descriptor().output(out).optional()) {
+                if (day.missing(input, control) != null) {
+                    absent.add(input);
+                }
+            }
+        }
+        return absent;
     }
 
     /** The rows of one input the request may read (ENGINE_SPEC 8.6 rule 1). */

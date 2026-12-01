@@ -1,0 +1,81 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand case of the optional inputs of the ccr engine (ENGINE_SPEC 6.2.2 optional, 12.4 absence): the two-path day of collateral-and-options-by-hand
+# (NS-1 with T1 and T2, NS-2 with T3; three primary dates) with a CSA that binds (no threshold, no minimum transfer), a balance of 5 held and 2
+# of initial margin, trade valuations that are not the paths' means (T1 15, not 10) and a credit limit of CP-1: each of these inputs changes the
+# figures of every output that reads it, and the answer says it was given without one that is absent.
+suite: ccr/optional-inputs-by-hand
+engine: ccr
+since: "0.2"
+description: What the optional inputs of the ccr engine change: a CSA that binds, a collateral balance, trade valuations that differ from the paths' means, a credit limit; each output that reads one is shown to answer differently without it.
+given:
+  snapshot: { date: "2026-01-13" }
+  inputs:
+    simulation-run:
+      rows:
+        - { RUN_ID: XR-2, BATCH_ID: B1, BUSINESS_DATE: "2026-01-13", PATHS: 2, GRID_DATES: "2026-04-14,2026-07-14,2028-01-13", GRID_ROLE: "PRIMARY,PRIMARY,PRIMARY", LOOKBACK_OF: "-1,-1,-1" }
+    exposure-path:
+      rows:
+        - { TRADE_ID: T1, GRID_INDEX: 0, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 40, -20 ] }
+        - { TRADE_ID: T1, GRID_INDEX: 1, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 60, 10 ] }
+        - { TRADE_ID: T1, GRID_INDEX: 2, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 30, -10 ] }
+        - { TRADE_ID: T2, GRID_INDEX: 0, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: FX, PRODUCT: FWD, MATURITY_DATE: "2028-06-30", NOTIONAL: 50, MTM: [ -10, 30 ] }
+        - { TRADE_ID: T2, GRID_INDEX: 1, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: FX, PRODUCT: FWD, MATURITY_DATE: "2028-06-30", NOTIONAL: 50, MTM: [ 0, -20 ] }
+        - { TRADE_ID: T2, GRID_INDEX: 2, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: FX, PRODUCT: FWD, MATURITY_DATE: "2028-06-30", NOTIONAL: 50, MTM: [ 20, 0 ] }
+        - { TRADE_ID: T3, GRID_INDEX: 0, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D2, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ 5, 15 ] }
+        - { TRADE_ID: T3, GRID_INDEX: 1, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D2, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ -5, 25 ] }
+        - { TRADE_ID: T3, GRID_INDEX: 2, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D2, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ 10, 10 ] }
+    netting-set:
+      rows:
+        - { NETTING_SET_ID: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, CSA: CSA-1, COLLATERAL_BALANCE: CB-1 }
+        - { NETTING_SET_ID: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2 }
+    csa:
+      rows:
+        - { CSA_ID: CSA-1, THRESHOLD_THEM: 0, THRESHOLD_US: 0, MTA: 0, MTA_THEM: 0, MTA_US: 0, INDEPENDENT_AMOUNT: 0, ROUNDING: 1, MPOR_DAYS: 10, MARGIN_FREQUENCY_DAYS: 1, MARGIN_TYPE: VM }
+    collateral-balance:
+      rows:
+        - { BALANCE_ID: CB-1, NET: 5, IM_HELD: 2 }
+    trade-valuation:
+      rows:
+        - { TRADE_ID: T1, MTM: 15 }
+        - { TRADE_ID: T2, MTM: 10 }
+        - { TRADE_ID: T3, MTM: 10 }
+    credit-limit:
+      rows:
+        - { LIMIT_ID: L1, COUNTERPARTY: CP-1, MEASURE: "PFE 95 peak", LIMIT: 100 }
+    credit-limit-bucket: absent
+    sensitivity-element: absent
+    risk-factor: absent
+    simm-parameters: absent
+    fx-spot: absent
+cases:
+  - id: every-optional-input-changes-what-reads-it
+    source: "by hand: NS-1 nets T1 and T2 (paths A: 30, 60, 50 and B: 10, 0, 0 at the three dates), NS-2 holds T3. Today's MtM is the valuations': T1 15, T2 10, T3 10: NS-1 CE 25 (the paths' means give 20) and the bank's CE 35 (30). The CSA of NS-1 has no threshold and no minimum transfer, so it calls every positive exposure and its balance holds 5 and 2 of initial margin: the collateralised exposure of NS-1 is below its uncollateralised one. CP-1 has the credit limit L1 of 100 (counterparty-summary shows it). The collateral held (5) and the initial margin (2) stay on every path, no look-back point being on the grid, so the exposure of NS-1 is max(V - 5 - 2, 0): paths A 23, 53, 43 and B 3, 0, 0, EE 13, 26.5, 21.5 (20, 30, 25 uncollateralised), CE max(25 - 7, 0) = 18, PEAK_PFE 53; NS-2 has no CSA: EE 10, 12.5, 10, CE 10. The bank adds the sets path by path: A 28, 53, 53 and B 18, 25, 10: EE 23, 39, 31.5, PFE (the larger of the two paths) 28, 53, 53, ENE 0, -10, -7.5, CE 18 + 10 = 28, EEE 28, 39, 39; EPE = (23 + 39) x 91/365 + 31.5 x 183/365 and EEPE = (28 + 39) x 91/365 + 39 x 183/365. Without the netting sets, the CSA, the balance, the valuations or the limit, each output that reads it answers from what is left"
+    request: { outputs: [ exposure-summary, exposure-profile, exposure-tree, exposure-tree-ee, exposure-distribution, exposure-histogram, exposure-fan, exposure-by-netting-set, exposure-trade-ee, exposure-official, exposure-official-profile, exposure-what-if, exposure-what-if-profile, netting-set-summary, counterparty-summary, netting-set-collateral ], params: { scope: BANK, scopes: [ BANK, "NSET:NS-1" ], confidence: 0.95, at: 1, bins: 2, method: paths, candidates: [ { ID: C1, LABEL: copy of T1, NETTING_SET: NS-1, COPY_OF: T1, FACTOR: 1.0 } ] }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        exposure-summary:
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
+          rows:
+            - [ BANK, 3, 28, 31.25068493150685, 36.25753424657535, 39, 53, "2026-07-14", 1 ]
+        exposure-profile:
+          columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]
+          rows:
+            - [ 0, "2026-04-14", 3M, 23, 0, 28, 28, 30 ]
+            - [ 1, "2026-07-14", 6M, 39, -10, 39, 53, 42.5 ]
+            - [ 2, "2028-01-13", 2Y, 31.5, -7.5, 39, 53, 35 ]
+        netting-set-summary:
+          columns: [ NETTING_SET, COUNTERPARTY, TRADES, CE, EPE, EEPE, PEAK_PFE ]
+          rows:
+            - [ NS-1, CP-1, 2, 18, 20.627397260273973, 24.38082191780822, 53 ]
+            - [ NS-2, CP-2, 1, 10, 10.623287671232877, 11.876712328767123, 25 ]
+        counterparty-summary:
+          columns: [ COUNTERPARTY, NETTING_SETS, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, LIMIT_ID, LIMIT ]
+          rows:
+            - [ CP-1, 1, 2, 18, 20.627397260273973, 24.38082191780822, 26.5, 53, "2026-07-14", L1, 100 ]
+            - [ CP-2, 1, 1, 10, 10.623287671232877, 11.876712328767123, 12.5, 25, "2026-07-14", null, null ]
+        netting-set-collateral:
+          columns: [ NETTING_SET, COUNTERPARTY, CSA, MARGINED, THRESHOLD_THEM, THRESHOLD_US, MTA_THEM, INDEPENDENT_AMOUNT, MPOR_DAYS, COLLATERAL_HELD, IM_HELD, TRADES, MTM, CE_UNCOLLATERALISED, CE, EPE_UNCOLLATERALISED, EPE, PEAK_PFE_UNCOLLATERALISED, PEAK_PFE, COLLATERAL_BENEFIT ]
+          rows:
+            - [ NS-1, CP-1, CSA-1, true, 0, 0, 0, 0, 10, 5, 2, 2, 25, 25, 18, 25, 20.627397260273973, 60, 53, 4.372602739726027 ]
+            - [ NS-2, CP-2, null, false, 0, 0, 0, 0, 0, 0, 0, 1, 10, 10, 10, 10.623287671232877, 10.623287671232877, 25, 25, 0 ]

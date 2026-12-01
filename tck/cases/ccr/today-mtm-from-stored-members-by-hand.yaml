@@ -1,8 +1,8 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
 # Hand case of today's MtM on a date without trade valuations (the i9a 10K lake): Drishti's loader then reads each netting set's stored
 # members (TRADES[].MTM, here the netting-set-trade rows), never the paths' mean at the first date. The book of exposure-outputs-by-hand
-# (two paths; 91, 182 and 730 days; no CSA): NS-1 (T1, T2; EE 20, 30, 25), NS-2 (T3; EE 10, 12.5, 10). Stored MtM T1 50, T2 -20, T3 -4
-# (the paths' means are 10 each): NS-1 CE max(50 - 20, 0) = 30, its effective EE 30 throughout, EEPE 30; NS-2 CE 0, EEPE as before.
+# (two paths; 91, 182 and 730 days; no CSA): NS-1 (T1, T2; EE 20, 30, 25), NS-2 (T3; EE 10, 12.5, 10). Stored MtM T1 50, T2 -20, T3 6
+# (the paths' means are 10 each): NS-1 CE max(50 - 20, 0) = 30, its effective EE 30 throughout, EEPE 30; NS-2 CE 6, EEPE as before.
 suite: ccr/today-mtm-from-stored-members-by-hand
 engine: ccr
 since: "0.1"
@@ -32,7 +32,7 @@ given:
       rows:
         - { NETTING_SET_ID: NS-1, TRADE_ID: T1, MTM: 50 }
         - { NETTING_SET_ID: NS-1, TRADE_ID: T2, MTM: -20 }
-        - { NETTING_SET_ID: NS-2, TRADE_ID: T3, MTM: -4 }
+        - { NETTING_SET_ID: NS-2, TRADE_ID: T3, MTM: 6 }
     csa: absent
     collateral-balance: absent
     trade-valuation: absent
@@ -44,15 +44,18 @@ given:
     fx-spot: absent
 cases:
   - id: ce-and-eepe-from-the-stored-members
-    source: "by hand: NS-1 CE 50 - 20 = 30 (not the paths' mean 20), EEE max(30, EE) = 30 at every point, EEPE 30 x (91 + 91 + 183)/365 = 30; EPE 25 as before; NS-2 CE max(-4, 0) = 0, EEE 10, 12.5, 12.5: EEPE 11.876712328767123 as before"
+    source: "by hand: NS-1 CE 50 - 20 = 30 (not the paths' mean 20), EEE max(30, EE) = 30 at every point, EEPE 30 x (91 + 91 + 183)/365 = 30; EPE 25 as before; NS-2 CE max(6, 0) = 6 (the paths' mean 10), EEE 10, 12.5, 12.5: EEPE 11.876712328767123 as before; the bank adds the sets: CE 36 (the paths' means give 30), EE 30, 42.5, 35, EPE (30 + 42.5) x 91/365 + 35 x 183/365, EEE 36, 42.5, 42.5 and EEPE (36 + 42.5) x 91/365 + 42.5 x 183/365, peak EE 42.5, peak PFE 60 on 2026-07-14"
     reference: true
-    laws: { skip: [ absence ], why: "the absence law (an optional input never changes an answer) cannot hold here: with the optional netting-set members absent, today's MtM falls back to the paths' mean, so the CE and EEPE change; the stored members' MtM is what the case shows" }
-    request: { outputs: [ netting-set-summary ], params: {}, visibility: { exposure-path: all }, seed: 0 }
+    request: { outputs: [ netting-set-summary, exposure-summary, counterparty-summary, exposure-profile, exposure-official, exposure-official-profile, netting-set-collateral ], params: { scope: BANK, scopes: [ BANK ] }, visibility: { exposure-path: all }, seed: 0 }
     expect:
       status: complete
       tables:
+        exposure-summary:
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
+          rows:
+            - [ BANK, 3, 36, 35.62328767123288, 40.87945205479453, 42.5, 60, "2026-07-14", 1 ]
         netting-set-summary:
           columns: [ NETTING_SET, COUNTERPARTY, TRADES, CE, EPE, EEPE, PEAK_PFE ]
           rows:
             - [ NS-1, CP-1, 2, 30, 25, 30, 60 ]
-            - [ NS-2, CP-2, 1, 0, 10.623287671232877, 11.876712328767123, 25 ]
+            - [ NS-2, CP-2, 1, 6, 10.623287671232877, 11.876712328767123, 25 ]

@@ -3,6 +3,20 @@
 
 ## 0.2.1 (unreleased)
 
+- `market-risk` and `ccr` (2026-12-01, i9b kit laws, engine kit 0.1.1): the engines meet the 0.1.1 laws, descriptors and manifests say api 0.1.1.
+  (1) Names by key: every workbook part names the answer row its figures belong to by key, `KEY_<OUTPUT>_<KEYCOLUMN>` beside
+  `OUT_<OUTPUT>_<COLUMN>`, through `AnswerBook.named` (the one place; names are built by the engine API's `Cell`, `AnswerBook.name` is gone, a
+  guard refuses any other source that writes an `OUT_`/`KEY_` literal or defines a name); the generic part names the first row that has a
+  figure. (2) Optional inputs declared: `market-risk` `fx-spot` (sensitivity-sum, sensitivity-ladder, frtb-sa, frtb-contributions),
+  `default-risk` and `residual-risk` (frtb-sa, frtb-contributions), `desk-pnl` (official-statistics), `var-limit` (node-var, basket-var,
+  scope-nodes, scope-limits); `ccr` `netting-set`, `csa` and `collateral-balance` (the 16 outputs that read the collateral), `trade-valuation`
+  and `netting-set-trade` (the outputs that show today's MtM), `credit-limit` (counterparty-summary), `fx-spot` (the SIMM outputs): each pair
+  is shown to change its output by a hand case. (3) An answer given without a declared optional input says so in a note
+  (`answered without <input>: <outputs>`, `Answers.withoutOptional` at the one place each session builds its answer); no figure changed.
+  The absence law is no longer skipped in any case (`sensitivity-columns-by-hand`, `today-mtm-from-stored-members-by-hand`). New hand cases:
+  `optional-inputs-by-hand` (a CSA that binds, a balance, valuations, a credit limit), `an-element-in-euros-is-converted-at-the-days-mid`
+  (market-risk and ccr), `limits-reach-the-nodes-and-the-baskets`, `a-weekday-without-desk-pnl-is-a-holiday`; the stored-members case now
+  stores T3 at 6 (the bank's CE differs from the paths' means) and asks the bank's figures.
 - `market-risk` (2026-12-01, i9b, frtb name): the `frtb-sa` row that holds SBM + DRC + RRAO is `COMPONENT = TOTAL`, as released in 0.1.0 and
   0.2.0 (an earlier step of this release renamed it `ALL` so that it sorted first, and is reverted: a changed key is a new major). The
   workbook names the row by key (`KEY_FRTB_SA_COMPONENT = TOTAL`; engine kit 0.1.1), so `OUT_FRTB_SA_CHARGE` is the total whatever the

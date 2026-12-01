@@ -43,6 +43,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -192,7 +193,22 @@ final class MarketSession implements Session, Explaining {
         if (tables.isEmpty()) {
             return Answers.notFound(engine.context(), this, request, named);
         }
-        return named.isEmpty() ? Answers.complete(engine.context(), this, request, tables) : Answers.of(engine.context(), this, request, tables, named);
+        Answer answer = named.isEmpty() ? Answers.complete(engine.context(), this, request, tables)
+                : Answers.of(engine.context(), this, request, tables, named);
+        return Answers.withoutOptional(answer, engine.descriptor(), absentOptional(request, control));
+    }
+
+    /** The inputs an output asked declares optional (ENGINE_SPEC 6.2.2) that the date does not have: the answer says it was given without them. */
+    private Set<String> absentOptional(Request request, Control control) throws EngineException {
+        Set<String> absent = new TreeSet<>();
+        for (String out : request.outputs()) {
+            for (String input : engine.descriptor().output(out).optional()) {
+                if (day.missing(input, control) != null) {
+                    absent.add(input);
+                }
+            }
+        }
+        return absent;
     }
 
     /** One table of a request; null when its book cannot be built (no FX for the reporting currency). */
@@ -311,14 +327,6 @@ final class MarketSession implements Session, Explaining {
         return List.copyOf(byInput.values());
     }
 
-    /** Inputs an output reads when they are delivered and answers without when absent (never reported missing): read at its first ask. */
-    private static final Map<String, List<String>> OPTIONAL = Map.of(
-            "official-statistics", List.of(MarketExtras.DESK_PNL),
-            "sensitivity-sum", List.of(MarketExtras.FX_SPOT),
-            "sensitivity-ladder", List.of(MarketExtras.FX_SPOT),
-            "frtb-sa", List.of(MarketExtras.FX_SPOT, MarketExtras.DEFAULT_RISK, MarketExtras.RESIDUAL_RISK),
-            "frtb-contributions", List.of(MarketExtras.FX_SPOT, MarketExtras.DEFAULT_RISK, MarketExtras.RESIDUAL_RISK));
-
     /** What the outputs asked need and the date does not have, by input and output: the answer names it; nothing is substituted. */
     private Map<String, Missing> missing(Request request, Control control) throws EngineException {
         Map<String, Missing> out = new LinkedHashMap<>();
@@ -365,7 +373,7 @@ final class MarketSession implements Session, Explaining {
                     out.put(input + "|" + o, new Missing(m.input(), m.contract(), m.snapshot(), m.columns(), List.of(o)));
                 }
             }
-            for (String input : OPTIONAL.getOrDefault(o, List.of())) {
+            for (String input : engine.descriptor().output(o).optional()) {   // read at the first ask; the answer says when it is absent
                 day.missing(input, control);
             }
         }

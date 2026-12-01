@@ -67,3 +67,27 @@ cases:
     source: "by hand: NOT-A-PERIOD is neither FY<year>, FY<year>Q<n> nor a range of two dates: refused"
     request: { outputs: [ period-stats ], params: { node: "", period: NOT-A-PERIOD, measure: var }, visibility: { var-history: all }, seed: 0 }
     expect: { refused: RSK-3130 }
+
+  - id: a-weekday-without-desk-pnl-is-a-holiday
+    source: "by hand: the records of desk A are of 01-07, 01-08 and 01-12 (the one of 01-09 is not delivered). 01-09 is a Friday between the first and the newest record, so the weekdays without a record are 01-09: but when the desk P&L is delivered and holds no row of 01-09 (rows of 01-07, 01-08 and 01-12 only) that weekday is a holiday and nothing is missing; without the desk P&L input every weekday without a record is missing"
+    given:
+      inputs:
+        var-history:
+          rows:
+            - { BUSINESS_DATE: "2026-01-07", HIERARCHY: MGMT, NODE_ID: "MGMT~A", NODE_NAME: Desk A, PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, CAPTURE_ID: CAP-1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SES: 10, HYPO_PNL: -1, BACKTEST_CONFIDENCE: 0.975, BACKTEST_VAR: 4, SYNTHETIC: false, CURRENCY: USD }
+            - { BUSINESS_DATE: "2026-01-08", HIERARCHY: MGMT, NODE_ID: "MGMT~A", NODE_NAME: Desk A, PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, CAPTURE_ID: CAP-2, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SES: 11, HYPO_PNL: -1, BACKTEST_CONFIDENCE: 0.975, BACKTEST_VAR: 4, SYNTHETIC: false, CURRENCY: USD }
+            - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~A", NODE_NAME: Desk A, PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, CAPTURE_ID: CAP-4, VAR: 7, ES: 9, CONFIDENCE: 0.99, SVAR: 8, SES: 13, HYPO_PNL: -1, BACKTEST_CONFIDENCE: 0.975, BACKTEST_VAR: 4, SYNTHETIC: false, CURRENCY: USD }
+        desk-pnl:
+          rows:
+            - { DESK_PNL_ID: DPNL-A-2026-01-07, BUSINESS_DATE: "2026-01-07", DESK_ID: A, ACTUAL_PNL: -3, HYPOTHETICAL_PNL: -2 }
+            - { DESK_PNL_ID: DPNL-A-2026-01-08, BUSINESS_DATE: "2026-01-08", DESK_ID: A, ACTUAL_PNL: 1, HYPOTHETICAL_PNL: 1 }
+            - { DESK_PNL_ID: DPNL-A-2026-01-12, BUSINESS_DATE: "2026-01-12", DESK_ID: A, ACTUAL_PNL: -6, HYPOTHETICAL_PNL: -5 }
+    request: { outputs: [ official-statistics ], params: { node: "MGMT~A", period: "", measure: var }, visibility: { var-history: all, desk-pnl: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        official-statistics:
+          subset: true
+          columns: [ NODE_ID, RECORDS, MISSING ]
+          rows:
+            - [ "MGMT~A", 3, "" ]

@@ -174,3 +174,38 @@ cases:
     source: "by hand: two supplied trades are both labelled T9: refused (a label names one trade of the what-if)"
     request: { outputs: [ what-if ], params: { scenario-set: "", window: 0, currency: USD, node: "", rows: [], trades: [ { LABEL: T9, FACTOR: 1.0, PNL: [ 1, 2, 3, 4 ] }, { LABEL: T9, FACTOR: 2.0, PNL: [ 1, 2, 3, 4 ] } ] }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
     expect: { refused: RSK-3123 }
+
+  - id: limits-reach-the-nodes-and-the-baskets
+    source: "by hand: the day gives three limits: desk A 40 and desk B 16 (hierarchy MGMT, by node) and the basket PF-B 20 (hierarchy PORTFOLIO, by basket). Desk A loses 10 at worst, desk B 8, the bank 11 (no limit): desk A uses 10 / 40 = 0.25 and desk B 8 / 16 = 0.5; PF-B (the node MGMT~B, VaR 8) uses 8 / 20 = 0.4 of its 20 and PF-X has none. scope-nodes lists the nodes' limits and scope-limits the basket's; without the limits every one of these cells is empty (positions-words-and-limits, nodes-as-rows, baskets-with-their-limits)"
+    given:
+      inputs:
+        var-limit:
+          rows:
+            - { LIMIT_ID: L1, HIERARCHY: MGMT, NODE_ID: "MGMT~A", LIMIT_VAR: 40 }
+            - { LIMIT_ID: L2, HIERARCHY: MGMT, NODE_ID: "MGMT~B", LIMIT_VAR: 16 }
+            - { LIMIT_ID: L3, HIERARCHY: PORTFOLIO, NODE_ID: PF-B, LIMIT_VAR: 20 }
+    request: { outputs: [ node-var, basket-var, scope-nodes, scope-limits ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        node-var:
+          columns: [ NODE_ID, HIERARCHY, PARENT, LEVEL, NAME, MEMBERS, VAR, ES, VAR_UNITS, ES_UNITS, VAR_SCENARIO, LIMIT, LIMIT_USE ]
+          rows:
+            - [ "MGMT~A", MGMT, "MGMT~BANK", desk, A, 1, 10, 10, 10, 10, 0, 40, 0.25 ]
+            - [ "MGMT~B", MGMT, "MGMT~BANK", desk, B, 2, 8, 8, 8, 8, 1, 16, 0.5 ]
+            - [ "MGMT~BANK", MGMT, null, bank, Bank, 3, 11, 11, 11, 11, 0, null, null ]
+        basket-var:
+          columns: [ BASKET_ID, NAME, TYPE, OWNER, MEMBERS, UNKNOWN, VAR, ES, VAR_UNITS, ES_UNITS, LIMIT, LIMIT_USE ]
+          rows:
+            - [ PF-B, Desk B basket, HIERARCHY, risk, 2, null, 8, 8, 8, 8, 20, 0.4 ]
+            - [ PF-X, Picked positions, BASKET, trader, 1, P9, 10, 10, 10, 10, null, null ]
+        scope-nodes:
+          columns: [ NODE_ID, HIERARCHY, PARENT, LEVEL, NAME, LIMIT, RUNS ]
+          rows:
+            - [ "MGMT~A", MGMT, "MGMT~BANK", desk, A, 40, [ 0, 1 ] ]
+            - [ "MGMT~B", MGMT, "MGMT~BANK", desk, B, 16, [ 1, 3 ] ]
+            - [ "MGMT~BANK", MGMT, null, bank, Bank, null, [ 0, 3 ] ]
+        scope-limits:
+          columns: [ BASKET_ID, LIMIT ]
+          rows:
+            - [ PF-B, 20 ]

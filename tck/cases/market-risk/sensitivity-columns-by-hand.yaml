@@ -66,7 +66,6 @@ cases:
 
   - id: the-charges-read-the-default-and-residual-risk-rows
     source: "by hand (MAR21, MAR22, MAR23): the same day asked for its FRTB-SA charge reads the default-risk and residual-risk rows beside the sensitivity elements (each input is read at the first output that needs it). SBM: GIRR USD DV01 5Y -1,000 and 10Y -500, s = DV01 x 10,000, RW 1.1% / sqrt 2 (USD is specified) = 0.00777817, WS5 = -77,781.7459, WS10 = -38,890.8730, rho(5Y,10Y) = 0.97 (table), K = sqrt(WS5^2 + WS10^2 + 2 x 0.97 x WS5 x WS10) = 115,892.1913 (low rho 0.94: 115,106.4725, high rho 1: 116,672.6189), one bucket, one class, medium reported. DRC: senior LGD 0.75, P&L 950,000 - 1,000,000 = -50,000, JTD = 0.75 x 1,000,000 - 50,000 = 700,000, maturity over one year scales by 1, one obligor so HBR 1, BBB RW 6%: 0.06 x 700,000 = 42,000. RRAO: exotic 1.0% x 1,000,000 = 10,000. TOTAL = 115,892.1913 + 42,000 + 10,000 = 167,892.1913"
-    laws: { skip: [ absence ], why: "i9b item 25: the default-risk and residual-risk inputs are optional to frtb-sa and change its charge (a part not delivered adds nothing and is named missing), so removing either input changes the answer by design; the explain law holds and is run" }
     request: { outputs: [ frtb-sa ], params: { scope: BANK, currency: USD, scenario: medium, girr-correlation: table, curvature-source: revaluation }, visibility: { sensitivity-element: all }, seed: 0 }
     expect:
       status: complete
@@ -83,3 +82,32 @@ cases:
             - [ SBM, GIRR, DELTA, "*", 115892.19128138012, 115106.4724505099, 115892.19128138012, 116672.61889578032, null ]
             - [ SBM-BUCKET, GIRR, DELTA, USD, 115892.19128138012, 115106.4724505099, 115892.19128138012, 116672.61889578032, null ]
             - [ TOTAL, "*", "*", "*", 167892.19128138012, null, null, null, null ]
+
+  - id: an-element-in-euros-is-converted-at-the-days-mid
+    source: "by hand: a second position P2 (desk B) holds one element, DV01 -100 EUR on the EUR 5Y vertex; the day's mid EURUSD 1.25 (fx-spot) converts it to -125 USD, so the GIRR cell sums -1,500 + -125 = -1,625 net, 1,625 gross, over 2 positions; the ladder puts the 5Y vertex of each curve in the bucket 5-10Y, the EUR one at -125 (the 10Y vertex of the USD curve is in 10Y+); without the mid only the USD element is used (-1,500, one position) and the answer says so. The FRTB-SA charge, the FRTB-SA charge and the contributions read the same mid, and the default-risk and residual-risk rows of the day add to the charge when they are given"
+    given:
+      inputs:
+        risk-factor:
+          rows:
+            - { RISK_FACTOR: IR/CURVE/USD/SOFR/5Y, RISK_CLASS: GIRR, FACTOR_TYPE: CURVE, QUALIFIER: USD, CURVE: SOFR, UNDERLYING: SOFR, TENOR: 5Y, UNDERLYING_TENOR: 3M, FRTB_BUCKET: USD, SIMM_BUCKET: "1" }
+            - { RISK_FACTOR: IR/CURVE/USD/SOFR/10Y, RISK_CLASS: GIRR, FACTOR_TYPE: CURVE, QUALIFIER: USD, CURVE: SOFR, UNDERLYING: SOFR, TENOR: 10Y, UNDERLYING_TENOR: 3M, FRTB_BUCKET: USD, SIMM_BUCKET: "1" }
+            - { RISK_FACTOR: IR/CURVE/EUR/ESTR/5Y, RISK_CLASS: GIRR, FACTOR_TYPE: CURVE, QUALIFIER: EUR, CURVE: ESTR, UNDERLYING: ESTR, TENOR: 5Y, UNDERLYING_TENOR: 3M, FRTB_BUCKET: EUR, SIMM_BUCKET: "1" }
+        sensitivity-element:
+          rows:
+            - { SENSITIVITY_ID: SENS-1, ELEMENT: 1, POSITION_ID: P1, TRADE_ID: T1, PRODUCT_GROUP: Rates, PRODUCT_TYPE: Swap, LEGAL_ENTITY: LE-1, DIVISION: DIV-1, DESK: A, TT_BOOK: A1, RISK_FACTOR: IR/CURVE/USD/SOFR/5Y, MEASURE: DV01, VALUE: -1000, CURRENCY: USD, SHOCK_SIZE: 1, IMPLIED_VOL: 0.2, NOTIONAL: 1000000 }
+            - { SENSITIVITY_ID: SENS-1, ELEMENT: 2, POSITION_ID: P1, TRADE_ID: T1, PRODUCT_GROUP: Rates, PRODUCT_TYPE: Swap, LEGAL_ENTITY: LE-1, DIVISION: DIV-1, DESK: A, TT_BOOK: A1, RISK_FACTOR: IR/CURVE/USD/SOFR/10Y, MEASURE: DV01, VALUE: -500, CURRENCY: USD, SHOCK_SIZE: 1, IMPLIED_VOL: 0.2, NOTIONAL: 1000000 }
+            - { SENSITIVITY_ID: SENS-2, ELEMENT: 1, POSITION_ID: P2, TRADE_ID: T2, PRODUCT_GROUP: Rates, PRODUCT_TYPE: Swap, LEGAL_ENTITY: LE-1, DIVISION: DIV-1, DESK: B, TT_BOOK: B1, RISK_FACTOR: IR/CURVE/EUR/ESTR/5Y, MEASURE: DV01, VALUE: -100, CURRENCY: EUR, SHOCK_SIZE: 1, IMPLIED_VOL: 0.2, NOTIONAL: 1000000 }
+    request: { outputs: [ sensitivity-sum, sensitivity-ladder, frtb-sa, frtb-contributions ], params: { scope: BANK, by: RISK_CLASS, currency: USD, risk-class: GIRR, scenario: medium, girr-correlation: table, curvature-source: revaluation, attribute: DESK }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        sensitivity-sum:
+          columns: [ ROW_KEY, COLUMN_KEY, NET, GROSS, POSITIONS ]
+          rows:
+            - [ GIRR, "*", -1625, 1625, 2 ]
+        sensitivity-ladder:
+          columns: [ QUALIFIER, BUCKET, NET, GROSS, POSITIONS, LIMIT, LIMIT_USE, STATUS ]
+          rows:
+            - [ EUR, 5-10Y, -125, 125, 1, null, null, null ]
+            - [ USD, 10Y+, -500, 500, 1, null, null, null ]
+            - [ USD, 5-10Y, -1000, 1000, 1, null, null, null ]

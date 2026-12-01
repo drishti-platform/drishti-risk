@@ -48,7 +48,7 @@
     <drishti.tools.version>1.1.0</drishti.tools.version>
     <argLine></argLine>
     <!-- the engine API level the engine JARs are built against (their manifest's Engine-Api) -->
-    <engine.api.built>0.1</engine.api.built>
+    <engine.api.built>0.1.1</engine.api.built>
     <!-- the private libraries merged into the engine JARs, at the versions Drishti used at the freeze commit (bit-exact) -->
     <arrow.version>19.0.0</arrow.version>
     <javacpp.version>1.5.10</javacpp.version>
