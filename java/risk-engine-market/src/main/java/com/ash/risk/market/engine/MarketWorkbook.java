@@ -117,8 +117,14 @@ final class MarketWorkbook implements AnswerBook.Part {
             main.row(row).text(0, nodes.get(c).id(), "normal").formula(1, var, ms.var(), "decimal").formula(2, es, ms.es(), "decimal");
         }
         if (!nodes.isEmpty()) {
-            wb.name(AnswerBook.name("node-var", "VAR"), main.name(), "$B$" + firstNode);
-            wb.name(AnswerBook.name("node-var", "ES"), main.name(), "$C$" + firstNode);
+            int answerFirst = 0;                                        // the answer's first row is its least NODE_ID (the output's key order)
+            for (int c = 1; c < nodes.size(); c++) {
+                if (nodes.get(c).id().compareTo(nodes.get(answerFirst).id()) < 0) {
+                    answerFirst = c;
+                }
+            }
+            wb.name(AnswerBook.name("node-var", "VAR"), main.name(), "$B$" + (firstNode + answerFirst));
+            wb.name(AnswerBook.name("node-var", "ES"), main.name(), "$C$" + (firstNode + answerFirst));
             if (headline && rootRow > 0) {
                 wb.name(AnswerBook.name("headline", "VAR"), main.name(), "$B$" + rootRow);
                 wb.name(AnswerBook.name("headline", "ES"), main.name(), "$C$" + rootRow);

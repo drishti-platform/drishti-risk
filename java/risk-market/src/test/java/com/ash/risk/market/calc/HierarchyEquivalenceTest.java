@@ -129,7 +129,7 @@ class HierarchyEquivalenceTest {
 
     @AfterAll
     static void close() {
-        sums.close();
+        if (sums != null) sums.close();
     }
 
     /** The date's book: the given hierarchies from the trades' promoted columns, with the var-limit rows. */

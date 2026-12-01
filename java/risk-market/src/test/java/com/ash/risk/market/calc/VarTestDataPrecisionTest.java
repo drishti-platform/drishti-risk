@@ -224,8 +224,8 @@ class VarTestDataPrecisionTest {
 
     @AfterAll
     static void close() {
-        mapped.close();
-        sums.close();
+        if (mapped != null) mapped.close();
+        if (sums != null) sums.close();
     }
 
     @Test

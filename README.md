@@ -5,7 +5,7 @@ summary: >-
   Market risk and counterparty credit risk as engines: historical and parametric VaR, ES, backtesting, stress windows, intraday, what-if,
   FRTB-SA, SIMM, exposure (EE, EPE, PFE), pre-deal checks and limits, each figure explained and with its formula workbook. Delivered to a
   host as one JAR that registers the engines market-risk and ccr on the engine API; usable by an embedder through its own facade.
-status: 0.1.0-SNAPSHOT; the repository and the risk-api skeleton (design step K1, cut against engine-api 0.1); the code moves at K3
+status: 0.2.0 (0.1.0 released); the repository and the risk-api skeleton (design step K1, cut against engine-api 0.1); the code moves at K3
 coordinates: {groupId: com.ash.risk, package: com.ash.risk (+ .spi, .contract, .table, .explain, .workbook), bom: com.ash.risk:risk-bom}
 java: 21
 modules: [risk-api, risk-bom, risk-guards]

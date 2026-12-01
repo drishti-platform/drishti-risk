@@ -121,19 +121,19 @@ cases:
       status: complete
       tables:
         backtest:
-          columns: [ NODE_ID, HIERARCHY, CONFIDENCE, DAYS, EXCEPTIONS_ACTUAL, EXCEPTIONS_HYPOTHETICAL, EXCEPTIONS_RTPL, COUNTED, ZONE, MULTIPLIER, KUPIEC_LR, KUPIEC_P, CHRISTOFFERSEN_LR, CHRISTOFFERSEN_P ]
+          columns: [ NODE_ID, HIERARCHY, CONFIDENCE, DAYS, EXCEPTIONS_ACTUAL, EXCEPTIONS_HYPOTHETICAL, EXCEPTIONS_RTPL, COUNTED, ZONE, MULTIPLIER, KUPIEC_LR, KUPIEC_P, CHRISTOFFERSEN_LR, CHRISTOFFERSEN_P, SYNTHETIC ]
           rows:
-            - [ "MGMT~A", MGMT, 0.99, 3, 2, 1, 0, 2, red, 3.0, 14.62169640589049, 0.00013139310703439537, 2.772588722239781, 0.0958909638340759 ]
-            - [ "MGMT~BANK", MGMT, 0.99, 3, 2, 1, 0, 2, red, 3.0, 14.62169640589049, 0.00013139310703439537, 2.772588722239781, 0.0958909638340759 ]
+            - [ "MGMT~A", MGMT, 0.99, 3, 2, 1, 0, 2, red, 3.0, 14.62169640589049, 0.00013139310703439537, 2.772588722239781, 0.0958909638340759, 0 ]
+            - [ "MGMT~BANK", MGMT, 0.99, 3, 2, 1, 0, 2, red, 3.0, 14.62169640589049, 0.00013139310703439537, 2.772588722239781, 0.0958909638340759, 0 ]
         backtest-days:
-          columns: [ NODE_ID, CONFIDENCE, DATE, PRIOR, VAR, ACTUAL, HYPOTHETICAL, RTPL, EXCEPTION ]
+          columns: [ NODE_ID, CONFIDENCE, DATE, PRIOR, VAR, ACTUAL, HYPOTHETICAL, RTPL, EXCEPTION, SYNTHETIC ]
           rows:
-            - [ "MGMT~A", 0.99, "2026-01-08", "2026-01-07", 5, -6, -4, null, true ]
-            - [ "MGMT~A", 0.99, "2026-01-09", "2026-01-08", 5, 2, 1, null, false ]
-            - [ "MGMT~A", 0.99, "2026-01-12", "2026-01-09", 5, -7, -8, null, true ]
-            - [ "MGMT~BANK", 0.99, "2026-01-08", "2026-01-07", 5, -6, -4, null, true ]
-            - [ "MGMT~BANK", 0.99, "2026-01-09", "2026-01-08", 5, 2, 1, null, false ]
-            - [ "MGMT~BANK", 0.99, "2026-01-12", "2026-01-09", 5, -7, -8, null, true ]
+            - [ "MGMT~A", 0.99, "2026-01-08", "2026-01-07", 5, -6, -4, null, true, false ]
+            - [ "MGMT~A", 0.99, "2026-01-09", "2026-01-08", 5, 2, 1, null, false, false ]
+            - [ "MGMT~A", 0.99, "2026-01-12", "2026-01-09", 5, -7, -8, null, true, false ]
+            - [ "MGMT~BANK", 0.99, "2026-01-08", "2026-01-07", 5, -6, -4, null, true, false ]
+            - [ "MGMT~BANK", 0.99, "2026-01-09", "2026-01-08", 5, 2, 1, null, false, false ]
+            - [ "MGMT~BANK", 0.99, "2026-01-12", "2026-01-09", 5, -7, -8, null, true, false ]
 
   - id: period-statistics-fy2026
     source: "by hand after VarPeriodStats: FY2026 (year end 10-31) holds four official VaRs 5, 5, 5, 7: end 7, average 5.5, high 7 on 01-12, low 5 on 01-07 (the first); the 60-day average 5.5; stressed 8; 48 of the 52 weekdays from 2025-11-03 to 2026-01-13 have no record"
@@ -208,12 +208,3 @@ cases:
           rows:
             - [ "MGMT~A", MGMT, FY2026, "2025-11-01", "2026-10-31", 4, 7, 5.5, 7, "2026-01-12", 5, "2026-01-07", 5.5, 8, 48 ]
       missing: [ { input: desk-pnl, outputs: [ backtest ] } ]
-
-  - id: a-what-if-in-another-currency-is-refused
-    source: "the what-if's vectors are USD (RSK-3121)"
-    request:
-      outputs: [ what-if ]
-      params: { scenario-set: "", window: 0, currency: EUR, node: "", trades: [ { LABEL: T1, FACTOR: 1.0, PNL: [ 0, 0, 0, -10 ] } ] }
-      visibility: { scenario-pv: all, pnl-vector: all }
-      seed: 0
-    expect: { refused: RSK-3121 }

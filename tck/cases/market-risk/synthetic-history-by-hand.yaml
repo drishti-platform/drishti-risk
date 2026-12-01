@@ -1,0 +1,202 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of i9a lane gaps-market-b (cause C16, engine half): the SYNTHETIC flag of the var-history input (contract risk/var-official, the
+# column of the kinds var-official and var-official-synthetic) survives the engine. Read through Drishti's in-tree route
+# (VarBacktesting.series: a tested day is synthetic when the record of the day before it OR its own record is synthetic; the day count of
+# the answer is the tested days, after the window cut, so flagged; VarEngineHistory.statistics: the dates of the period whose record is
+# synthetic; a node's official history marks each record as stored). The day is the one of outputs-by-hand (desk A and the bank, official
+# VaR 5, 5, 5, 7 on 01-07, 01-08, 01-09, 01-12, desk A's actual P&L -6, 2, -7 on 01-08, 01-09, 01-12): the figures of its backtest
+# case are unchanged, only the flags move. Here 01-07 and 01-08 are synthetic: 01-08 (prior 01-07) and 01-09 (prior 01-08) are
+# synthetic days, 01-12 (prior 01-09, own 01-12) is not: 2 synthetic days of 3.
+suite: market-risk/synthetic-history-by-hand
+engine: market-risk
+since: "0.1"
+description: the SYNTHETIC flag through backtest (days counted), backtest-days (the day's flag), official-history (the record's flag) and official-statistics (the period's synthetic dates).
+given:
+  snapshot: { date: "2026-01-13" }
+  options:
+    hierarchies:
+      - { id: MGMT, title: Management, levels: DESK, level-names: desk, ids: leaf, root-id: BANK, root-name: Bank }
+    stress-window-length: 10
+    stress-window-top: 2
+  inputs:
+    scenario-pv: absent
+    pnl-vector:
+      rows:
+        - { VECTOR_ID: V1, SCENARIO_SET_ID: HS-4, POSITION_ID: P1, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PNL: [ -10, 5, 3, -2 ] }
+        - { VECTOR_ID: V2, SCENARIO_SET_ID: HS-4, POSITION_ID: P2, TRADE_STATUS: NEW, CURRENCY: USD, DESK: B, TT_BOOK: B1, PNL: [ 4, -8, 1, 6 ] }
+        - { VECTOR_ID: V3, SCENARIO_SET_ID: HS-STRESS-4, POSITION_ID: P1, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PNL: [ -20, 1, 1, 1 ] }
+        - { VECTOR_ID: V4, SCENARIO_SET_ID: HS-STRESS-4, POSITION_ID: P2, TRADE_STATUS: NEW, CURRENCY: USD, DESK: B, TT_BOOK: B1, PNL: [ 0, 0, 0, 0 ] }
+    scenario-set:
+      rows:
+        - { SCENARIO_SET_ID: HS-4, SET_TYPE: HISTORICAL, SCENARIO_DATES: "2026-01-07,2026-01-08,2026-01-09,2026-01-12" }
+        - { SCENARIO_SET_ID: HS-STRESS-4, SET_TYPE: STRESS, SCENARIO_DATES: "2008-09-15,2008-09-16,2008-09-17,2008-09-18" }
+    fx-scenario:
+      rows:
+        - { FX_SCENARIO_ID: FX-EUR, SCENARIO_SET_ID: HS-4, CURRENCY: EUR, RATE: 1.25, RATES: [ 1.25, 1.25, 1.25, 1.25 ] }
+    var-limit: absent
+    system-basket: absent
+    var-history:
+      rows:
+        - { BUSINESS_DATE: "2026-01-07", HIERARCHY: MGMT, NODE_ID: "MGMT~BANK", LEVEL: bank, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: true }
+        - { BUSINESS_DATE: "2026-01-07", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: true }
+        - { BUSINESS_DATE: "2026-01-08", HIERARCHY: MGMT, NODE_ID: "MGMT~BANK", LEVEL: bank, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: true }
+        - { BUSINESS_DATE: "2026-01-08", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: true }
+        - { BUSINESS_DATE: "2026-01-09", HIERARCHY: MGMT, NODE_ID: "MGMT~BANK", LEVEL: bank, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: false }
+        - { BUSINESS_DATE: "2026-01-09", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: false }
+        - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~BANK", LEVEL: bank, RESULT_VERSION: 1, VAR: 7, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: false }
+        - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 7, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: false }
+    desk-pnl:
+      rows:
+        - { DESK_PNL_ID: DPNL-A-2026-01-08, BUSINESS_DATE: "2026-01-08", DESK_ID: A, ACTUAL_PNL: -6, HYPOTHETICAL_PNL: -4 }
+        - { DESK_PNL_ID: DPNL-A-2026-01-09, BUSINESS_DATE: "2026-01-09", DESK_ID: A, ACTUAL_PNL: 2, HYPOTHETICAL_PNL: 1 }
+        - { DESK_PNL_ID: DPNL-A-2026-01-12, BUSINESS_DATE: "2026-01-12", DESK_ID: A, ACTUAL_PNL: -7, HYPOTHETICAL_PNL: -8 }
+    pnl-history:
+      rows:
+        - { HISTORY_ID: "PNLH-MGMT~BANK", HIERARCHY: MGMT, NODE_ID: "MGMT~BANK", NAME: Bank, LEVEL: bank, SYNTHETIC: false, HISTORY_DATES: "2025-12-01,2025-12-02,2025-12-03,2025-12-04,2025-12-05,2025-12-08,2025-12-09,2025-12-10,2025-12-11,2025-12-12,2025-12-15,2025-12-16", PNL: [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, -50, 11 ] }
+    report-row:
+      rows:
+        - { REPORT_ID: R1, ROW_ORDER: 1, LABEL: Desk A, CODE: "010", NODE_ID: "MGMT~A" }
+        - { REPORT_ID: R1, ROW_ORDER: 2, LABEL: Diversification, CODE: "020", COMPUTE: diversification }
+        - { REPORT_ID: R1, ROW_ORDER: 3, LABEL: Total, CODE: "030", NODE_ID: "MGMT~BANK", TOTAL: true }
+    sensitivity-element:
+      rows:
+        - { SENSITIVITY_ID: SENS-P1, ELEMENT: 1, POSITION_ID: P1, DESK: A, TT_BOOK: A1, RISK_FACTOR: IR/CURVE/USD/SOFR/5Y, MEASURE: DV01, VALUE: -1000, CURRENCY: USD }
+        - { SENSITIVITY_ID: SENS-P2, ELEMENT: 1, POSITION_ID: P2, DESK: B, TT_BOOK: B1, RISK_FACTOR: IR/CURVE/USD/SOFR/10Y, MEASURE: DV01, VALUE: -500, CURRENCY: USD }
+        - { SENSITIVITY_ID: SENS-P3, ELEMENT: 1, POSITION_ID: P3, DESK: A, TT_BOOK: A1, RISK_FACTOR: IR/CURVE/EUR/ESTR/2Y, MEASURE: DV01, VALUE: 800, CURRENCY: USD }
+    risk-factor:
+      rows:
+        - { RISK_FACTOR: IR/CURVE/USD/SOFR/5Y, RISK_CLASS: GIRR, FACTOR_TYPE: CURVE, QUALIFIER: USD, CURVE: SOFR, TENOR: 5Y, FRTB_BUCKET: USD }
+        - { RISK_FACTOR: IR/CURVE/USD/SOFR/10Y, RISK_CLASS: GIRR, FACTOR_TYPE: CURVE, QUALIFIER: USD, CURVE: SOFR, TENOR: 10Y, FRTB_BUCKET: USD }
+        - { RISK_FACTOR: IR/CURVE/EUR/ESTR/2Y, RISK_CLASS: GIRR, FACTOR_TYPE: CURVE, QUALIFIER: EUR, CURVE: ESTR, TENOR: 2Y, FRTB_BUCKET: EUR }
+    default-risk: absent
+    residual-risk: absent
+    fx-spot: absent
+cases:
+  - id: synthetic-days-from-the-day-before
+    source: "by hand after VarBacktesting.series: the prior record of 01-08 is 01-07 (synthetic), of 01-09 is 01-08 (synthetic), of 01-12 is 01-09 (official, and 01-12 itself is official): days flagged true, true, false, counted 2; the other figures are outputs-by-hand's backtest-three-days"
+    request: { outputs: [ backtest, backtest-days ], params: { node: "MGMT~A" }, visibility: { var-history: all, desk-pnl: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        backtest:
+          subset: true
+          columns: [ NODE_ID, CONFIDENCE, DAYS, EXCEPTIONS_ACTUAL, COUNTED, ZONE, SYNTHETIC ]
+          rows:
+            - [ "MGMT~A", 0.99, 3, 2, 2, red, 2 ]
+        backtest-days:
+          subset: true
+          columns: [ NODE_ID, DATE, PRIOR, VAR, ACTUAL, EXCEPTION, SYNTHETIC ]
+          rows:
+            - [ "MGMT~A", "2026-01-08", "2026-01-07", 5, -6, true, true ]
+            - [ "MGMT~A", "2026-01-09", "2026-01-08", 5, 2, false, true ]
+            - [ "MGMT~A", "2026-01-12", "2026-01-09", 5, -7, true, false ]
+
+  - id: synthetic-day-from-its-own-record
+    source: "by hand after VarBacktesting.series (the day's own record, today, counts as well as the one before it): only 01-12 is synthetic, so the days 01-08 and 01-09 (records of the day before and their own official) are false and 01-12 true: counted 1"
+    given:
+      inputs:
+        var-history:
+          rows:
+            - { BUSINESS_DATE: "2026-01-07", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: false }
+            - { BUSINESS_DATE: "2026-01-08", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: false }
+            - { BUSINESS_DATE: "2026-01-09", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: false }
+            - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 7, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: true }
+    request: { outputs: [ backtest, backtest-days ], params: { node: "MGMT~A" }, visibility: { var-history: all, desk-pnl: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        backtest:
+          subset: true
+          columns: [ NODE_ID, CONFIDENCE, DAYS, SYNTHETIC ]
+          rows:
+            - [ "MGMT~A", 0.99, 3, 1 ]
+        backtest-days:
+          subset: true
+          columns: [ NODE_ID, DATE, SYNTHETIC ]
+          rows:
+            - [ "MGMT~A", "2026-01-08", false ]
+            - [ "MGMT~A", "2026-01-09", false ]
+            - [ "MGMT~A", "2026-01-12", true ]
+
+  - id: no-synthetic-column-is-no-synthetic-day
+    source: "by hand: records without the SYNTHETIC column (a bank's var-official) are official: no day is flagged, the count is 0 (the in-tree series of a store with no synthetic record)"
+    given:
+      inputs:
+        var-history:
+          rows:
+            - { BUSINESS_DATE: "2026-01-07", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8 }
+            - { BUSINESS_DATE: "2026-01-08", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8 }
+            - { BUSINESS_DATE: "2026-01-09", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8 }
+            - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 7, ES: 6, CONFIDENCE: 0.99, SVAR: 8 }
+    request: { outputs: [ backtest, backtest-days ], params: { node: "MGMT~A" }, visibility: { var-history: all, desk-pnl: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        backtest:
+          subset: true
+          columns: [ NODE_ID, DAYS, SYNTHETIC ]
+          rows:
+            - [ "MGMT~A", 3, 0 ]
+        backtest-days:
+          subset: true
+          columns: [ NODE_ID, DATE, SYNTHETIC ]
+          rows:
+            - [ "MGMT~A", "2026-01-08", false ]
+            - [ "MGMT~A", "2026-01-09", false ]
+            - [ "MGMT~A", "2026-01-12", false ]
+
+  - id: official-history-carries-each-records-flag
+    source: "by hand after VarBacktesting / the history of a node with official records: each record as stored with its flag; the hypothetical P&L 1, -6, 2, -5.5 against the VaR of the record before (5, 5, 5): -6 < -5 and -5.5 < -5 are exceptions (01-08, 01-12)"
+    given:
+      inputs:
+        var-history:
+          rows:
+            - { BUSINESS_DATE: "2026-01-07", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, HYPO_PNL: 1, SYNTHETIC: true }
+            - { BUSINESS_DATE: "2026-01-08", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, HYPO_PNL: -6, SYNTHETIC: true }
+            - { BUSINESS_DATE: "2026-01-09", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, HYPO_PNL: 2, SYNTHETIC: false }
+            - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 7, ES: 6, CONFIDENCE: 0.99, SVAR: 8, HYPO_PNL: -5.5, SYNTHETIC: false }
+    request: { outputs: [ official-history ], params: { node: "MGMT~A", days: 250 }, visibility: { var-history: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        official-history:
+          columns: [ NODE_ID, DATE, VAR, ES, HYPO_PNL, EXCEPTION, SYNTHETIC ]
+          rows:
+            - [ "MGMT~A", "2026-01-07", 5, 6, 1, false, true ]
+            - [ "MGMT~A", "2026-01-08", 5, 6, -6, true, true ]
+            - [ "MGMT~A", "2026-01-09", 5, 6, 2, false, false ]
+            - [ "MGMT~A", "2026-01-12", 7, 6, -5.5, true, false ]
+
+  - id: statistics-count-the-synthetic-dates
+    source: "by hand after VarEngineHistory.statistics: FY2026 holds the four official dates, two of them (01-07, 01-08) synthetic: 4 records, 2 synthetic"
+    request: { outputs: [ official-statistics ], params: { node: "MGMT~A", period: "", measure: var }, visibility: { var-history: all, desk-pnl: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        official-statistics:
+          subset: true
+          columns: [ NODE_ID, MEASURE, RECORDS, SYNTHETIC ]
+          rows:
+            - [ "MGMT~A", var, 4, 2 ]
+
+  - id: statistics-count-the-asked-nodes-synthetic-records-only
+    source: "by hand after Drishti's VarPeriodStats.stats (synthetic: the asked node's points of the period whose record is synthetic): desk A's records 01-07 and 01-08 are synthetic, 01-09 and 01-12 are not; the bank's records of 01-09 and 01-12 are synthetic and do not count for desk A: 4 records, 2 synthetic (a count of the dates where any node's record is synthetic would say 4)"
+    given:
+      inputs:
+        var-history:
+          rows:
+            - { BUSINESS_DATE: "2026-01-07", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: true }
+            - { BUSINESS_DATE: "2026-01-08", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: true }
+            - { BUSINESS_DATE: "2026-01-09", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: false }
+            - { BUSINESS_DATE: "2026-01-09", HIERARCHY: MGMT, NODE_ID: "MGMT~BANK", LEVEL: bank, RESULT_VERSION: 1, VAR: 5, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: true }
+            - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~A", PARENT_ID: "MGMT~BANK", LEVEL: desk, RESULT_VERSION: 1, VAR: 7, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: false }
+            - { BUSINESS_DATE: "2026-01-12", HIERARCHY: MGMT, NODE_ID: "MGMT~BANK", LEVEL: bank, RESULT_VERSION: 1, VAR: 7, ES: 6, CONFIDENCE: 0.99, SVAR: 8, SYNTHETIC: true }
+    request: { outputs: [ official-statistics ], params: { node: "MGMT~A", period: "", measure: var }, visibility: { var-history: all, desk-pnl: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        official-statistics:
+          subset: true
+          columns: [ NODE_ID, MEASURE, RECORDS, SYNTHETIC ]
+          rows:
+            - [ "MGMT~A", var, 4, 2 ]

@@ -755,4 +755,28 @@ public final class ExposureBook implements AutoCloseable {
     public boolean mapped() {
         return v instanceof MappedMatrix;
     }
+
+    /**
+     * A date from its parts: the skeleton (grid, sets, trades) and the three matrices read where another owner keeps them (an engine's
+     * kept image: the host maps it). The rows are read as given; {@code tier} names where they are.
+     */
+    public static ExposureBook of(ExposureGrid grid, int paths, String runId, String batchId, List<SetInfo> sets, List<TradeInfo> trades, Vectors v,
+            Vectors e, Vectors n, ExposureMath.Model model, String tier) {
+        return new ExposureBook(grid, paths, runId, batchId, Map.of(), sets, trades, v, e, n, model, tier, null, Map.of());
+    }
+
+    /** The value rows ({@code set * G + k}, P wide), as kept. */
+    public Vectors valueRows() {
+        return v;
+    }
+
+    /** The exposure rows under the default model ({@code set * G_primary + i}), as kept. */
+    public Vectors exposureRows() {
+        return e;
+    }
+
+    /** The negative exposure rows ({@code set * G_primary + i}), as kept. */
+    public Vectors negativeRows() {
+        return n;
+    }
 }

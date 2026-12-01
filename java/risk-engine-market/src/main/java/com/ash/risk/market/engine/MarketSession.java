@@ -37,6 +37,7 @@ import com.ash.risk.market.calc.VarLens;
 import com.ash.risk.market.frtb.calc.FrtbSa;
 import java.io.IOException;
 import java.io.OutputStream;
+import com.ash.risk.market.calc.VarCalc;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -189,6 +190,9 @@ final class MarketSession implements Session, Explaining {
         if (MarketScopes.OUTPUTS.contains(out)) {
             return new MarketScopes(engine.descriptor(), o, engine.sums(), this).table(c.request, c.control, out);
         }
+        if (MarketScopes.nodesOver(request, out)) {                    // a basket's own tree, or every node with its matured items
+            return new MarketScopes(engine.descriptor(), o, engine.sums(), this).nodes(c.request, c.control, out);
+        }
         if (BOOK.contains(out)) {
             boolean lensed = out.equals("node-var-horizon") || out.equals("node-pvar") && lensed(request);   // node-pvar through a lens
             MarketBooks.Built b = lensed ? c.horizon() : c.book();
@@ -210,9 +214,7 @@ final class MarketSession implements Session, Explaining {
                 }
                 default -> {
                     MarketWhatIf w = new MarketWhatIf(engine.descriptor(), o);
-                    double[] rows = request.param("rows") instanceof java.util.Collection<?> rc && !rc.isEmpty()   // a row set: any scope
-                            ? new MarketScopes(engine.descriptor(), o, engine.sums(), this).usdRows(request, c.control) : null;
-                    yield w.table(c.get("what-if", () -> w.ask(b, request, rows)));
+                    yield w.table(whatIf(c, w, b));
                 }
             };
         }
@@ -235,8 +237,20 @@ final class MarketSession implements Session, Explaining {
         };
     }
 
+    /**
+     * The request's what-if, once per request: on its row set ({@code rows}: any scope the host resolved, summed as scope-var sums it, in
+     * the reporting currency) or on its node; the answer, its explanations and its workbook part all read this one.
+     */
+    private MarketWhatIf.Asked whatIf(Computed c, MarketWhatIf w, MarketBooks.Built b) throws EngineException {
+        return c.get("what-if", () -> {
+            double[] rows = c.request.param("rows") instanceof java.util.Collection<?> rc && !rc.isEmpty()
+                    ? new MarketScopes(engine.descriptor(), engine.options(), engine.sums(), this).rowsVector(c.request, c.control) : null;
+            return w.ask(b, c.request, rows);
+        });
+    }
+
     /** True when a request asks a horizon or the stress set (node-pvar then fits each node's vector through that lens). */
-    private static boolean lensed(Request request) {
+    static boolean lensed(Request request) {
         return Boolean.TRUE.equals(request.param("stressed")) || "10d".equals(String.valueOf(request.param("horizon")))
                 || nonZero(request.param("lens-confidence")) || nonZero(request.param("lens-es-confidence"));
     }
@@ -245,7 +259,7 @@ final class MarketSession implements Session, Explaining {
         return q instanceof Number n ? n.doubleValue() != 0 : q != null && !String.valueOf(q).isBlank() && Double.parseDouble(String.valueOf(q)) != 0;
     }
 
-    private String setOf(Request request) {
+    String setOf(Request request) {
         if (Boolean.TRUE.equals(request.param("stressed"))) {
             MarketDay.ScenarioSet s = day.stressSet(engine.options().stressedPrefix());
             return s == null ? "" : s.id();
@@ -318,10 +332,10 @@ final class MarketSession implements Session, Explaining {
                     out.put(MarketDay.SCENARIO_SET + "|normal", new Missing(MarketDay.SCENARIO_SET, MarketDay.CONTRACT.get(MarketDay.SCENARIO_SET),
                             snapshot, List.of("SCENARIO_SET_ID " + request.param("scenario-set")), normal));
                 }
-                if (book.contains("node-var-horizon") && Boolean.TRUE.equals(request.param("stressed"))
-                        && day.stressSet(engine.options().stressedPrefix()) == null) {
+                List<String> stressed = book.stream().filter(x -> x.equals("node-var-horizon") || MarketScopes.LENSED.contains(x)).toList();
+                if (!stressed.isEmpty() && Boolean.TRUE.equals(request.param("stressed")) && day.stressSet(engine.options().stressedPrefix()) == null) {
                     out.put(MarketDay.SCENARIO_SET + "|stress", new Missing(MarketDay.SCENARIO_SET, MarketDay.CONTRACT.get(MarketDay.SCENARIO_SET),
-                            snapshot, List.of("SET_TYPE STRESS"), List.of("node-var-horizon")));
+                            snapshot, List.of("SET_TYPE STRESS"), stressed));
                 }
             }
         }
@@ -374,19 +388,34 @@ final class MarketSession implements Session, Explaining {
         return book(request, control, null, new Filter[] {Filter.ALL, Filter.ALL}, ALL, currency);
     }
 
+    /** The same on {@code over} (the stress set; null: the request's set). */
+    MarketBooks.Built allBook(Request request, Control control, String currency, MarketDay.ScenarioSet over) throws EngineException {
+        return book(request, control, over, new Filter[] {Filter.ALL, Filter.ALL}, ALL, currency);
+    }
+
+    /** The book of every matured record of the date (USD, the request's set and window; MarketBooks.build with matured), built once. */
+    MarketBooks.Built maturedBook(Request request, Control control) throws EngineException {
+        return book(request, control, null, new Filter[] {Filter.ALL, Filter.ALL}, ALL, "USD", true);
+    }
+
     MarketDay day() {
         return day;
     }
 
     private MarketBooks.Built book(Request request, Control control, MarketDay.ScenarioSet over, Filter[] see, String signature,
             String currency) throws EngineException {
+        return book(request, control, over, see, signature, currency, false);
+    }
+
+    private MarketBooks.Built book(Request request, Control control, MarketDay.ScenarioSet over, Filter[] see, String signature,
+            String currency, boolean matured) throws EngineException {
         MarketDay.ScenarioSet set = over != null ? over : day.set(String.valueOf(request.param("scenario-set")));
         if (set == null) {
             throw new EngineException("ENG-3005", Kind.REFUSED, "the date has no such scenario set");
         }
         int window = ((Number) request.param("window")).intValue();
         window = window <= 0 || window >= set.dates().size() ? 0 : window;    // the whole set however asked: one book
-        MarketBooks.Key key = new MarketBooks.Key(set.id(), window, currency, signature);
+        MarketBooks.Key key = new MarketBooks.Key(set.id(), window, currency, signature, matured);
         MarketBooks.Built have = books.get(key);
         if (have != null) {
             engine.meter().cacheHit();
@@ -404,7 +433,7 @@ final class MarketSession implements Session, Explaining {
             MarketBooks.Built b;
             try {
                 b = MarketBooks.build(day, set, window, currency, see[0], see[1], engine.options(), engine.sums(), this::kept,
-                        ALL.equals(signature) ? "all" : signature, control);
+                        ALL.equals(signature) ? "all" : signature, matured, control);
             } catch (RuntimeException e) {
                 hold.close();
                 throw e;
@@ -455,11 +484,14 @@ final class MarketSession implements Session, Explaining {
         MarketOptions o = engine.options();
         MarketExplain historical = new MarketExplain(o, engine.sums());
         String out = cell.output();
-        if (BOOK.contains(out)) {
-            if (out.equals("node-pvar") && lensed(request)) {
-                throw new EngineException("ENG-3005", Kind.REFUSED, "node-pvar is explained on the 1-day normal set; through a horizon or the "
-                        + "stress set its cells are not explained yet");
+        if (MarketAnswered.handles(request, out)) {
+            Answer a = ask(request, control);
+            if (a.table(out) == null) {
+                throw new EngineException("ENG-3005", Kind.REFUSED, "the cell is not in this request's answer");
             }
+            return answered(request, control, out, a.table(out)).explain(cell);
+        }
+        if (BOOK.contains(out)) {
             MarketBooks.Built b = out.equals("node-var-horizon") ? c.horizon() : c.book();
             if (b == null) {
                 throw new EngineException("ENG-3005", Kind.REFUSED, "the cell is not in this request's answer: the reporting currency has no FX");
@@ -472,7 +504,7 @@ final class MarketSession implements Session, Explaining {
                 }
                 case "what-if" -> {
                     MarketWhatIf w = new MarketWhatIf(engine.descriptor(), o);
-                    yield w.explain(w.ask(b, request), b, cell);
+                    yield w.explain(whatIf(c, w, b), b, cell);
                 }
                 default -> historical.explain(b, day, cell);
             };
@@ -492,6 +524,44 @@ final class MarketSession implements Session, Explaining {
         };
     }
 
+    /**
+     * The explain contract of an output read from its answer ({@link MarketAnswered}): each row's measured vector, the scope's (its PNL
+     * list, or scope-var's for the replay and the parametric fit), a node's of a basket's own tree, with matured items or through a lens.
+     */
+    private MarketAnswered answered(Request request, Control control, String out, Table t) throws EngineException {
+        MarketOptions o = engine.options();
+        VarCalc base = o.calc();
+        VarCalc lensCalc = lensed(request) ? new MarketHorizon(engine.descriptor(), o).lens(request).calc(base) : base;
+        List<String> key = engine.descriptor().output(out).key();
+        MarketAnswered.Vectors vs = null;
+        switch (out) {
+            case "scope-var", "scope-path" -> vs = r -> t.isNull("PNL", r) ? null : new MarketAnswered.Vector(t.lists("PNL")[r], lensCalc);
+            case "scope-backtest", "scope-pvar" -> {
+                MarketAnswered.Vector[] held = {null};
+                vs = r -> {
+                    if (held[0] == null) {
+                        Table sv = new MarketScopes(engine.descriptor(), o, engine.sums(), this).table(request, control, "scope-var");
+                        held[0] = sv == null || sv.rows() == 0 ? new MarketAnswered.Vector(new double[0], lensCalc)
+                                : new MarketAnswered.Vector(sv.lists("PNL")[0], lensCalc);
+                    }
+                    return held[0].v().length == 0 ? null : held[0];
+                };
+            }
+            case "node-var", "node-var-horizon", "node-pvar" -> {
+                java.util.Map<String, double[]> byNode = new java.util.HashMap<>();
+                new MarketScopes(engine.descriptor(), o, engine.sums(), this).nodes(request, control, out, byNode);
+                VarCalc calc = out.equals("node-var") ? base : lensCalc;
+                vs = r -> {
+                    double[] v = byNode.get(t.texts("NODE_ID")[r]);
+                    return v == null ? null : new MarketAnswered.Vector(v, calc);
+                };
+            }
+            default -> {
+            }
+        }
+        return new MarketAnswered(out, t, key, vs);
+    }
+
     @Override
     public void workbook(Request request, OutputStream out, Control control) throws EngineException, IOException {
         engine.running();
@@ -504,6 +574,10 @@ final class MarketSession implements Session, Explaining {
             if (a.table(name) == null) {
                 continue;
             }
+            if (MarketAnswered.handles(request, name)) {                 // read from the answer: scopes, a basket's own tree, matured, stored
+                parts.add(answered(request, control, name, a.table(name)));
+                continue;
+            }
             switch (name) {
                 case "node-var", "node-components", "basket-var", "headline" -> {
                     if (!varDone) {
@@ -511,11 +585,8 @@ final class MarketSession implements Session, Explaining {
                         parts.add(new MarketWorkbook(c.book(), o, request.outputs().contains("headline")));
                     }
                 }
-                case "node-pvar" -> {
-                    if (!lensed(request)) {                                // through a horizon or the stress set: no workbook part yet
-                        parts.add(new MarketParametric(engine.descriptor(), o).part(c.book(), request.outputs().contains("node-pvar-components")));
-                    }
-                }
+                case "node-pvar" -> parts.add(new MarketParametric(engine.descriptor(), o).part(c.book(),
+                        request.outputs().contains("node-pvar-components")));
                 case "node-pvar-components" -> {
                     if (!request.outputs().contains("node-pvar")) {
                         parts.add(new MarketParametric(engine.descriptor(), o).part(c.book(), true));
@@ -527,7 +598,7 @@ final class MarketSession implements Session, Explaining {
                 }
                 case "what-if" -> {
                     MarketWhatIf w = new MarketWhatIf(engine.descriptor(), o);
-                    parts.add(w.part(w.ask(c.book(), request), c.book()));
+                    parts.add(w.part(whatIf(c, w, c.book()), c.book()));
                 }
                 case "backtest", "backtest-days" -> {
                     if (name.equals("backtest") || !request.outputs().contains("backtest")) {

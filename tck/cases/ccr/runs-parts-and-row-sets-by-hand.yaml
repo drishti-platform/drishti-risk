@@ -1,0 +1,182 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of i9a lane E2 (I9A_ANALYSIS.md 3.2 X1, X4; section 4): the date's runs and a run asked by name, strict, a trade alone and the
+# contributions' profile, the trade index and its row sets, and the book in the host's kept image (vector-tier mapped). The book of
+# exposure-outputs-by-hand.yaml (two paths; primary dates 91, 182 and 730 days ahead; no CSA; NS-1 = T1 + T2 of CP-1, NS-2 = T3 of CP-2;
+# today's MtM 10 each) is the run XR-2, the newest complete one. XR-1 (complete, computed earlier) holds T3 alone on other paths
+# (0|20, -10|50, 20|20: EE 10, 25, 20; PFE 95 the larger path: 20, 50, 20; the first date's mean is today's MtM, so the stand-in without
+# trade-valuation is the same); XR-3 (computed last, STATUS running) holds the same rows as XR-1.
+# EPE and EEPE integrate EE and its running maximum over the first year (91/365 at each of the first two points, 183/365 at the third);
+# the figures with fractions were worked in IEEE doubles in ExposureMath's order (the moved calculator on the same rows).
+suite: ccr/runs-parts-and-row-sets-by-hand
+engine: ccr
+since: "0.1"
+description: the date's run and a run by name, strict, a trade alone and the contributions' profile, the trade index's row sets, the kept image.
+given:
+  snapshot: { date: "2026-01-13" }
+  inputs:
+    simulation-run:
+      rows:
+        - { RUN_ID: XR-1, BATCH_ID: B0, BUSINESS_DATE: "2026-01-13", PATHS: 2, GRID_DATES: "2026-04-14,2026-07-14,2028-01-13", GRID_ROLE: "PRIMARY,PRIMARY,PRIMARY", LOOKBACK_OF: "-1,-1,-1", GRID_TENORS: "3M,6M,2Y", STATUS: complete, COMPUTED_AT: "2026-01-13T20:00:00Z", CURRENCY: USD }
+        - { RUN_ID: XR-2, BATCH_ID: B1, BUSINESS_DATE: "2026-01-13", PATHS: 2, GRID_DATES: "2026-04-14,2026-07-14,2028-01-13", GRID_ROLE: "PRIMARY,PRIMARY,PRIMARY", LOOKBACK_OF: "-1,-1,-1", GRID_TENORS: "3M,6M,2Y", STATUS: complete, COMPUTED_AT: "2026-01-13T23:00:00Z", CURRENCY: USD }
+        - { RUN_ID: XR-3, BATCH_ID: B3, BUSINESS_DATE: "2026-01-13", PATHS: 2, GRID_DATES: "2026-04-14,2026-07-14,2028-01-13", GRID_ROLE: "PRIMARY,PRIMARY,PRIMARY", LOOKBACK_OF: "-1,-1,-1", GRID_TENORS: "3M,6M,2Y", STATUS: running, COMPUTED_AT: "2026-01-13T23:30:00Z", CURRENCY: USD }
+    exposure-path:
+      rows:
+        - { RUN_ID: XR-2, BATCH_ID: B1, TRADE_ID: T1, GRID_INDEX: 0, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, SOURCE_SYSTEM: ENDUR, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 40, -20 ] }
+        - { RUN_ID: XR-2, BATCH_ID: B1, TRADE_ID: T1, GRID_INDEX: 1, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, SOURCE_SYSTEM: ENDUR, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 60, 10 ] }
+        - { RUN_ID: XR-2, BATCH_ID: B1, TRADE_ID: T1, GRID_INDEX: 2, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, SOURCE_SYSTEM: ENDUR, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 30, -10 ] }
+        - { RUN_ID: XR-2, BATCH_ID: B1, TRADE_ID: T2, GRID_INDEX: 0, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: FX, PRODUCT: FWD, SOURCE_SYSTEM: ENDUR, MATURITY_DATE: "2028-06-30", NOTIONAL: 50, MTM: [ -10, 30 ] }
+        - { RUN_ID: XR-2, BATCH_ID: B1, TRADE_ID: T2, GRID_INDEX: 1, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: FX, PRODUCT: FWD, SOURCE_SYSTEM: ENDUR, MATURITY_DATE: "2028-06-30", NOTIONAL: 50, MTM: [ 0, -20 ] }
+        - { RUN_ID: XR-2, BATCH_ID: B1, TRADE_ID: T2, GRID_INDEX: 2, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: FX, PRODUCT: FWD, SOURCE_SYSTEM: ENDUR, MATURITY_DATE: "2028-06-30", NOTIONAL: 50, MTM: [ 20, 0 ] }
+        - { RUN_ID: XR-2, BATCH_ID: B1, TRADE_ID: T3, GRID_INDEX: 0, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D2, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, SOURCE_SYSTEM: ENDUR, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ 5, 15 ] }
+        - { RUN_ID: XR-2, BATCH_ID: B1, TRADE_ID: T3, GRID_INDEX: 1, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D2, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, SOURCE_SYSTEM: ENDUR, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ -5, 25 ] }
+        - { RUN_ID: XR-2, BATCH_ID: B1, TRADE_ID: T3, GRID_INDEX: 2, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D2, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, SOURCE_SYSTEM: ENDUR, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ 10, 10 ] }
+        - { RUN_ID: XR-1, BATCH_ID: B0, TRADE_ID: T3, GRID_INDEX: 0, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D2, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, SOURCE_SYSTEM: ENDUR, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ 0, 20 ] }
+        - { RUN_ID: XR-1, BATCH_ID: B0, TRADE_ID: T3, GRID_INDEX: 1, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D2, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, SOURCE_SYSTEM: ENDUR, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ -10, 50 ] }
+        - { RUN_ID: XR-1, BATCH_ID: B0, TRADE_ID: T3, GRID_INDEX: 2, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D2, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, SOURCE_SYSTEM: ENDUR, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ 20, 20 ] }
+        - { RUN_ID: XR-3, BATCH_ID: B3, TRADE_ID: T3, GRID_INDEX: 0, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D2, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, SOURCE_SYSTEM: ENDUR, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ 0, 20 ] }
+        - { RUN_ID: XR-3, BATCH_ID: B3, TRADE_ID: T3, GRID_INDEX: 1, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D2, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, SOURCE_SYSTEM: ENDUR, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ -10, 50 ] }
+        - { RUN_ID: XR-3, BATCH_ID: B3, TRADE_ID: T3, GRID_INDEX: 2, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D2, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, SOURCE_SYSTEM: ENDUR, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ 20, 20 ] }
+    netting-set:
+      rows:
+        - { NETTING_SET_ID: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1 }
+        - { NETTING_SET_ID: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2 }
+    csa: absent
+    collateral-balance: absent
+    trade-valuation:
+      rows:
+        - { TRADE_ID: T1, MTM: 10 }
+        - { TRADE_ID: T2, MTM: 10 }
+        - { TRADE_ID: T3, MTM: 10 }
+    credit-limit: absent
+    credit-limit-bucket: absent
+    sensitivity-element: absent
+    risk-factor: absent
+    simm-parameters: absent
+    fx-spot: absent
+cases:
+  - id: the-dates-run-is-its-newest-complete-one
+    source: "by hand: XR-3 is newer but running, so XR-2 answers: the whole book of exposure-outputs-by-hand (its GROUP:G-1 figures, the bank's); its rows name its own batch, no run flag"
+    request: { outputs: [ exposure-run, exposure-summary, exposure-flags ], params: { scope: BANK }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        exposure-run:
+          columns: [ RUN_ID, PATHS, GRID_DATES, PRIMARY_DATES ]
+          rows:
+            - [ XR-2, 2, 3, 3 ]
+        exposure-summary:
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
+          rows:
+            - [ BANK, 3, 30, "0x4041cfc7e3f1f8fd", 39.38356164383562, 42.5, 60, "2026-07-14", 1 ]
+        exposure-flags:
+          columns: [ SCOPE, NETTING_SETS, FLAGS, RUN_ID, RUN_FLAGS ]
+          rows:
+            - [ BANK, 2, "", XR-2, "" ]
+
+  - id: a-run-asked-by-name
+    source: "by hand: XR-1 holds T3 alone (NS-2), today's MtM 10: CE 10, EE 10, 25, 20, EPE (10 + 25) x 91/365 + 20 x 183/365, EEPE (10 + 25) x 91/365 + 25 x 183/365, peak EE 25, peak PFE 50 at the second point; ENE 0, -5, 0"
+    request: { outputs: [ exposure-run, exposure-summary, exposure-profile ], params: { scope: BANK, run: XR-1 }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        exposure-run:
+          columns: [ RUN_ID, PATHS, GRID_DATES, PRIMARY_DATES ]
+          rows:
+            - [ XR-1, 2, 3, 3 ]
+        exposure-summary:
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
+          rows:
+            - [ BANK, 1, 10, 18.753424657534246, 21.26027397260274, 25, 50, "2026-07-14", 1 ]
+        exposure-profile:
+          columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]
+          rows:
+            - [ 0, "2026-04-14", "3M", 10, 0, 10, 20, 10 ]
+            - [ 1, "2026-07-14", "6M", 25, -5, 25, 50, 25 ]
+            - [ 2, "2028-01-13", "2Y", 20, 0, 25, 20, 20 ]
+
+  - id: a-run-the-date-does-not-hold
+    source: "by hand: the date holds XR-1, XR-2 and XR-3"
+    request: { outputs: [ exposure-summary ], params: { scope: BANK, run: XR-9 }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      refused: RSK-3104
+
+  - id: a-run-not-complete-is-flagged
+    source: "by hand: XR-3 (STATUS running) answers when asked by name, its rows those of XR-1, and exposure-flags says run-not-complete"
+    request: { outputs: [ exposure-summary, exposure-flags ], params: { scope: BANK, run: XR-3 }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        exposure-summary:
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
+          rows:
+            - [ BANK, 1, 10, 18.753424657534246, 21.26027397260274, 25, 50, "2026-07-14", 1 ]
+        exposure-flags:
+          columns: [ SCOPE, NETTING_SETS, FLAGS, RUN_ID, RUN_FLAGS ]
+          rows:
+            - [ BANK, 1, "", XR-3, run-not-complete ]
+
+  - id: strict-refuses-a-run-not-complete
+    source: "by hand: XR-3 is running; strict refuses it instead of answering with its flag"
+    request: { outputs: [ exposure-summary ], params: { scope: BANK, run: XR-3, strict: true }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      refused: RSK-3105
+
+  - id: a-trade-alone-and-the-contributions-profile
+    source: "by hand: NS-2 by trade is T3 whole: EE at the second point 12.5 (all of it); T3 alone, its own paths floored at zero, PFE 95 (the larger path) 15, 25, 10: peak 25 at 6M; its EE contribution at each point the set's EE 10, 12.5, 10"
+    request: { outputs: [ exposure-contributions, exposure-contributions-profile ], params: { scope: "NSET:NS-2", by: trade, figure: EE, at: 1, alone: true }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        exposure-contributions:
+          columns: [ RANK, KEY, SCOPE, LABEL, KIND, VALUE, PCT, INCREMENTAL, PEAK_PFE_ALONE, PEAK_PFE_ALONE_TENOR ]
+          rows:
+            - [ 0, T3, "TRD:T3", "T3 · SWAP", trade, 12.5, 1, null, 25, "6M" ]
+        exposure-contributions-profile:
+          columns: [ KEY, POINT, EE ]
+          rows:
+            - [ T3, 0, 10 ]
+            - [ T3, 1, 12.5 ]
+            - [ T3, 2, 10 ]
+
+  - id: the-trade-index-and-a-scope-of-its-rows
+    source: "by hand: the run XR-2's trades in trade order T1, T2, T3; the host's scope X is row 2 (T3): NS-2 whole, its figures those of NSET:NS-2 (CE 10, EPE 3877.5/365, peak EE 12.5, peak PFE 25 at 95% and 99%)"
+    request: { outputs: [ trade-index, exposure-official ], params: { scopes: [ X ], member-rows: [ 2, -1 ], member-scopes: [ X ] }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        trade-index:
+          columns: [ TRADE_ROW, TRADE_ID ]
+          rows:
+            - [ 0, T1 ]
+            - [ 1, T2 ]
+            - [ 2, T3 ]
+        exposure-official:
+          subset: true
+          columns: [ SCOPE, TRADES, CE, EPE, PEAK_EE ]
+          rows:
+            - [ X, 1, 10, 10.623287671232877, 12.5 ]
+
+  - id: member-rows-not-ended
+    source: "by hand: a row set is ended by -1"
+    request: { outputs: [ exposure-official ], params: { scopes: [ X ], member-rows: [ 2 ], member-scopes: [ X ] }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      refused: RSK-3106
+
+  - id: the-book-in-the-hosts-kept-image
+    source: "by hand: vector-tier mapped keeps the book's rows float32 in the host's kept image; every value of this book is exact in float32, so the bank's figures are those of the heap (the first case)"
+    given:
+      options: { vector-tier: mapped }
+    request: { outputs: [ exposure-summary, exposure-profile ], params: { scope: BANK }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        exposure-summary:
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
+          rows:
+            - [ BANK, 3, 30, "0x4041cfc7e3f1f8fd", 39.38356164383562, 42.5, 60, "2026-07-14", 1 ]
+        exposure-profile:
+          columns: [ POINT, DATE, TENOR, EE, ENE, EEE, PFE, EE_UNCOLL ]
+          rows:
+            - [ 0, "2026-04-14", "3M", 30, 0, 30, 35, 30 ]
+            - [ 1, "2026-07-14", "6M", 42.5, -7.5, 42.5, 60, 42.5 ]
+            - [ 2, "2028-01-13", "2Y", 35, -5, 42.5, 60, 35 ]

@@ -2,7 +2,7 @@
 # The counterparty-credit engine of Drishti Risk: exposure from supplied simulator paths (EE, EPE, EEPE, PFE), netting and collateral.
 engine: 1
 id: ccr
-version: 0.1.0
+version: 0.2.0
 title: Counterparty credit exposure
 about: >-
   Exposure profiles and figures (current exposure, EE, ENE, effective EE, EPE, effective EPE, PFE at each confidence and its peak) for
@@ -20,15 +20,15 @@ snapshot:
 inputs:
   simulation-run:
     contract: risk/simulation-run@1
-    about: The simulator's run for the date; its grid (dates, roles, look-back indices, tenors) and the number of paths.
+    about: "The simulator's runs for the date; each run's grid (dates, roles, look-back indices, tenors) and the number of paths. The date's run is its newest complete one (by COMPUTED_AT; STATUS absent counts as complete); any other is asked by name (run)."
     key: [ RUN_ID ]
-    columns: [ RUN_ID, BATCH_ID, BUSINESS_DATE, PATHS, GRID_DATES, GRID_ROLE, LOOKBACK_OF, GRID_TENORS ]
+    columns: [ RUN_ID, BATCH_ID, BUSINESS_DATE, PATHS, GRID_DATES, GRID_ROLE, LOOKBACK_OF, GRID_TENORS, STATUS, COMPUTED_AT, CURRENCY ]
   exposure-path:
     contract: risk/exposure-path@1
-    about: One row per trade and grid point; the trade's MtM on every path (MTM).
+    about: "One row per trade and grid point of a run; the trade's MtM on every path (MTM). RUN_ID: the run the row is of (absent: every run); BATCH_ID: the batch that wrote it (another than its run's is flagged run-batch)."
     key: [ TRADE_ID, GRID_INDEX ]
     columns: [ TRADE_ID, GRID_INDEX, NETTING_SET, COUNTERPARTY, LEGAL_ENTITY, DESK, TT_BOOK, ASSET_CLASS, PRODUCT, SOURCE_SYSTEM,
-               MATURITY_DATE, NOTIONAL, MTM ]
+               MATURITY_DATE, NOTIONAL, MTM, RUN_ID, BATCH_ID ]
     vector: MTM
     scope-columns: [ COUNTERPARTY, LEGAL_ENTITY, DESK, TT_BOOK, NETTING_SET ]
   netting-set:
@@ -37,6 +37,12 @@ inputs:
     required: false
     key: [ NETTING_SET_ID ]
     columns: [ NETTING_SET_ID, COUNTERPARTY, LEGAL_ENTITY, CSA, COLLATERAL_BALANCE ]
+  netting-set-trade:
+    contract: risk/netting-set-trade@1
+    about: "Each netting set's stored members with their MtM (the TRADES child rows of risk/netting-set): today's MtM of a trade when the date has no trade-valuation rows, as Drishti reads it."
+    required: false
+    key: [ NETTING_SET_ID, TRADE_ID ]
+    columns: [ NETTING_SET_ID, TRADE_ID, MTM ]
   csa:
     contract: risk/csa@1
     about: The CSA terms (thresholds, minimum transfer amounts, independent amount, rounding, margin period, frequency, type).
@@ -51,7 +57,7 @@ inputs:
     columns: [ BALANCE_ID, NET, IM_HELD ]
   trade-valuation:
     contract: risk/trade-valuation@1
-    about: Each trade's MtM on the business date (else its paths' mean at the first grid date stands in).
+    about: Each trade's MtM on the business date (none on the date: the netting sets' stored members' MtM; else its paths' mean at the first grid date stands in).
     required: false
     key: [ TRADE_ID ]
     columns: [ TRADE_ID, MTM ]
@@ -155,6 +161,14 @@ params:
     max-rows: 2000000
     label: SIMM scope members
     help: "Scopes of SIMM the host resolves itself (a netting set's records as its trade master places them, an analytic scope's records): SCOPE, SENSITIVITY_ID; each scope is its records' elements in the input's order, one trade per record; simm-scope is then not read."
+  simm-rows: { type: list, items: int, label: SIMM scope rows, help: "Scopes of SIMM the host resolves itself as row sets of simm-index: each scope's ordinals, one after another, each ended by -1 (named in simm-row-scopes, in order; a name given twice is the union). Each scope is its records' elements in the input's order, one trade per record; simm-members and simm-scope are then not read." }
+  simm-row-scopes: { type: list, items: text, label: SIMM scope names, help: "The name of each row set of simm-rows, in order." }
+  member-rows: { type: list, items: int, label: Scope member rows, help: "Scopes of exposure-official the host resolves itself as row sets of trade-index: each scope's ordinals, each ended by -1 (named in member-scopes, in order; a name given twice is the union); such a scope is its trades evaluated as a set, each netting set whole or partial, never standalone. scope-members is then not read." }
+  member-scopes: { type: list, items: text, label: Scope member names, help: "The name of each row set of member-rows, in order." }
+  run: { type: text, default: "", label: Run, help: "The simulation run (RUN_ID) of the date the answer is computed on; empty: the date's run (its newest complete one). A run the date does not hold is refused (RSK-3104). A run asked by name is held beside the date's (never two others: the last is let go)." }
+  strict: { type: bool, default: false, label: Strict, help: "True: a run that is not consistent (run-not-complete, run-currency, run-batch; exposure-flags names them) is refused (RSK-3105) instead of answered with its flags." }
+  dates: { type: enum, options: [ primary, all ], default: primary, label: Profile dates, help: "primary: exposure-profile at the primary grid points; all: at every grid date, the look-back points with their uncollateralised EE only (Drishti's dates=all)." }
+  alone: { type: bool, default: false, label: Alone, help: "True, by trade: each trade's peak PFE as if it had no netting set (its own paths floored at zero, uncollateralised, at the request's confidence) and that peak's tenor, in exposure-contributions." }
   simm-scope: { type: text, default: "", label: SIMM netting set, help: "NSET:<id> or CPTY:<id>; EXAMPLE: the hand-built examples (SIMM.md section 15, no data read); empty: every netting set of the sensitivities." }
   simm-overrides: { type: list, items: text, label: SIMM parameter overrides, help: "key=value, a key as the workbook's Config tab names it (InterestRate.concentration-thresholds.delta.1=3000); any override makes the figures not regulatory." }
   simm-addon-fixed: { type: number, default: 0, label: Fixed add-on, help: "The CSA's fixed IM add-on, in the calculation currency (the host's CSA terms)." }
@@ -171,7 +185,7 @@ outputs:
     title: Exposure figures of a scope
     about: One row for the scope asked.
     shape: row
-    params: [ scope, standalone, confidence, collateral, groups ]
+    params: [ scope, standalone, confidence, collateral, groups, run, strict ]
     key: [ SCOPE ]
     columns:
       - { name: SCOPE, type: string, nullable: false, label: Scope }
@@ -182,26 +196,27 @@ outputs:
       - { name: PEAK_EE, type: number, nullable: false, label: Peak EE, measure: true }
       - { name: PEAK_PFE, type: number, nullable: false, label: Peak PFE, measure: true }
       - { name: PEAK_PFE_DATE, type: date, nullable: true, label: Peak PFE date }
+      - { name: HORIZON_YEARS, type: number, nullable: false, label: Horizon (years) }
   exposure-profile:
     title: Exposure profile of a scope
-    about: One row per primary grid point.
+    about: "One row per primary grid point (POINT its primary index); with dates all, one row per grid date of the run (POINT its grid index, Drishti's dates=all): a look-back point with its uncollateralised EE only (each netting set's mean over the paths of max(V, 0), a whole set its netted value, a cut set its scope trades' paths summed, added over the sets), its tenor and other figures null."
     shape: series
     axis: POINT
-    params: [ scope, standalone, confidence, collateral, groups ]
+    params: [ scope, standalone, confidence, collateral, groups, run, strict, dates ]
     key: [ POINT ]
     columns:
       - { name: POINT, type: integer, nullable: false, label: Point }
       - { name: DATE, type: date, nullable: false, label: Date }
       - { name: TENOR, type: string, nullable: true, label: Tenor }
-      - { name: EE, type: number, nullable: false, label: EE, measure: true }
-      - { name: ENE, type: number, nullable: false, label: ENE, measure: true }
-      - { name: EEE, type: number, nullable: false, label: Effective EE, measure: true }
-      - { name: PFE, type: number, nullable: false, label: PFE, measure: true }
+      - { name: EE, type: number, nullable: true, label: EE, measure: true }
+      - { name: ENE, type: number, nullable: true, label: ENE, measure: true }
+      - { name: EEE, type: number, nullable: true, label: Effective EE, measure: true }
+      - { name: PFE, type: number, nullable: true, label: PFE, measure: true }
       - { name: EE_UNCOLL, type: number, nullable: false, label: EE uncollateralised, measure: true }
   exposure-contributions:
     title: Contributions to a scope's exposure
     about: "Each part of the scope (by netting set, counterparty, legal entity, trade or asset) and its contribution to one figure (EE, EPE or PFE; at a primary point, or the figure's own: the peak EE, EPE, the peak PFE), its share and, for PFE, its incremental exposure; in the calculation's order (RANK). Trades and assets read each trade's paths."
-    params: [ scope, standalone, confidence, collateral, groups, by, figure, at ]
+    params: [ scope, standalone, confidence, collateral, groups, by, figure, at, run, strict, alone ]
     key: [ RANK ]
     columns:
       - { name: RANK, type: integer, nullable: false, label: Order }
@@ -212,10 +227,45 @@ outputs:
       - { name: VALUE, type: number, nullable: false, label: Contribution, measure: true }
       - { name: PCT, type: number, nullable: true, label: Share }
       - { name: INCREMENTAL, type: number, nullable: true, label: Incremental }
+      - { name: PEAK_PFE_ALONE, type: number, nullable: true, label: Peak PFE alone, measure: true }
+      - { name: PEAK_PFE_ALONE_TENOR, type: string, nullable: true, label: Peak PFE alone tenor }
+  exposure-contributions-profile:
+    title: Contributions to a scope's exposure profile
+    about: "Each part of exposure-contributions (the same parts, in its order) and its EE contribution at every primary point: the mean over the paths of its part of the scope's exposure; the parts add up to the scope's EE at every point (Drishti's contribution profile)."
+    params: [ scope, standalone, confidence, collateral, groups, by, figure, at, run, strict ]
+    key: [ KEY, POINT ]
+    columns:
+      - { name: KEY, type: string, nullable: false, label: Part }
+      - { name: POINT, type: integer, nullable: false, label: Point }
+      - { name: EE, type: number, nullable: false, label: EE contribution, measure: true }
+  exposure-contributions-trades:
+    title: The trades of a scope's contributions
+    about: "By trade, each trade part of exposure-contributions (the same parts, in its order) with the trade's columns as the run holds them: its netting set, product, desk, book, asset class, notional, maturity and today's MtM (Drishti's trade rows of the contributions); no rows by any other part."
+    params: [ scope, standalone, confidence, collateral, groups, by, figure, at, run, strict ]
+    key: [ RANK ]
+    columns:
+      - { name: RANK, type: integer, nullable: false, label: Order }
+      - { name: KEY, type: string, nullable: false, label: Trade }
+      - { name: NETTING_SET, type: string, nullable: false, label: Netting set }
+      - { name: PRODUCT, type: string, nullable: true, label: Product }
+      - { name: DESK, type: string, nullable: true, label: Desk }
+      - { name: BOOK, type: string, nullable: true, label: Book }
+      - { name: ASSET_CLASS, type: string, nullable: true, label: Asset class }
+      - { name: NOTIONAL, type: number, nullable: false, label: Notional }
+      - { name: MATURITY, type: string, nullable: true, label: Maturity }
+      - { name: MTM, type: number, nullable: false, label: MtM today }
+  trade-index:
+    title: The run's trade index
+    about: "Each trade of the run the request sees, in trade order, under its ordinal: the rows a host names in member-rows (its own scopes resolved to trades). The index is the viewer's: the trades it sees, numbered as a session of those rows alone numbers them."
+    params: [ run, strict ]
+    key: [ TRADE_ROW ]
+    columns:
+      - { name: TRADE_ROW, type: integer, nullable: false, label: Row }
+      - { name: TRADE_ID, type: string, nullable: false, label: Trade }
   scope-resolution:
     title: How a scope reads
-    about: The scope's canonical text, its kind (bank, netting-set, counterparty, group, legal-entity, desk, book, trade, trades or adhoc), its id when it names one, and the trades it holds that the request sees.
-    params: [ scope, groups ]
+    about: The scope's canonical text, its kind (bank, netting-set, counterparty, group, legal-entity, desk, book, trade, trades or adhoc), its id when it names one, the trades it holds that the request sees, the names it holds that the date does not, and how its groups read.
+    params: [ scope, groups, run, strict ]
     key: [ SCOPE ]
     columns:
       - { name: SCOPE, type: string, nullable: false, label: Scope }
@@ -223,9 +273,12 @@ outputs:
       - { name: KIND, type: string, nullable: false, label: Kind }
       - { name: ID, type: string, nullable: true, label: Id }
       - { name: TRADES, type: integer, nullable: false, label: Trades }
+      - { name: UNKNOWN, type: string, nullable: false, label: Unknown names }
+      - { name: NOTES, type: string, nullable: false, label: Resolution notes }
   netting-set-summary:
     title: Exposure figures of every netting set
     about: One row per netting set, standalone.
+    params: [ run, strict ]
     key: [ NETTING_SET ]
     columns:
       - { name: NETTING_SET, type: string, nullable: false, label: Netting set }
@@ -238,7 +291,7 @@ outputs:
   counterparty-summary:
     title: Exposure figures of every counterparty
     about: One row per counterparty with paths the request sees (its netting sets netted each, then added), in counterparty order; the same figures as exposure-summary of CPTY:<id>, and the counterparty's stored credit limit (credit-limit, the first by id; empty without one or without the input).
-    params: [ confidence, collateral ]
+    params: [ confidence, collateral, run, strict ]
     key: [ COUNTERPARTY ]
     columns:
       - { name: COUNTERPARTY, type: string, nullable: false, label: Counterparty }
@@ -255,7 +308,7 @@ outputs:
   exposure-tree:
     title: The exposure tree
     about: "Every netting set with paths the request sees (in the book's order), every counterparty (in counterparty order), the bank and every legal entity (in order), each scope evaluated as exposure-summary evaluates it under the request's confidence and collateral model: its netting sets, trades, EPE, peak EE, peak PFE and the peak's tenor, and its flags (comma-separated); NOTE, and no figures, when an interactive answer cannot sum the scope. A host joins its own names, groups and reference netting sets."
-    params: [ confidence, collateral ]
+    params: [ confidence, collateral, run, strict ]
     key: [ SCOPE ]
     columns:
       - { name: SCOPE, type: string, nullable: false, label: Scope }
@@ -273,7 +326,7 @@ outputs:
   exposure-tree-ee:
     title: The exposure tree's EE lines
     about: Each scope of exposure-tree with figures, its EE at every primary grid point (the tree's sparklines).
-    params: [ confidence, collateral ]
+    params: [ confidence, collateral, run, strict ]
     key: [ SCOPE, POINT ]
     columns:
       - { name: SCOPE, type: string, nullable: false, label: Scope }
@@ -283,6 +336,7 @@ outputs:
     title: The date's simulation run
     about: One row: the run's id, the number of paths, the grid's dates and its primary dates, as the book holds them.
     shape: row
+    params: [ run, strict ]
     key: [ RUN_ID ]
     columns:
       - { name: RUN_ID, type: string, nullable: false, label: Run }
@@ -293,17 +347,19 @@ outputs:
     title: A scope's netting sets and flags
     about: One row for the scope asked, the netting sets it sums and its flags comma-separated (partial, standalone, its netting sets' data-quality flags such as PAST_MATURITY or MPOR_MISMATCH).
     shape: row
-    params: [ scope, standalone, confidence, collateral, groups ]
+    params: [ scope, standalone, confidence, collateral, groups, run, strict ]
     key: [ SCOPE ]
     columns:
       - { name: SCOPE, type: string, nullable: false, label: Scope }
       - { name: NETTING_SETS, type: integer, nullable: false, label: Netting sets }
       - { name: FLAGS, type: string, nullable: false, label: Flags }
+      - { name: RUN_ID, type: string, nullable: true, label: Run }
+      - { name: RUN_FLAGS, type: string, nullable: false, label: Run flags }
   exposure-distribution:
     title: A scope's exposure distribution at a point
     about: "The scope's exposure across the paths at one primary point (at; -1: the peak PFE's point at the request's confidence): its mean (EE), the share of paths without exposure, the number of paths, the lowest and highest path."
     shape: row
-    params: [ scope, standalone, confidence, collateral, groups, at ]
+    params: [ scope, standalone, confidence, collateral, groups, at, run, strict ]
     key: [ SCOPE ]
     columns:
       - { name: SCOPE, type: string, nullable: false, label: Scope }
@@ -318,7 +374,7 @@ outputs:
   exposure-histogram:
     title: A scope's exposure histogram at a point
     about: "The distribution's bins (bins of equal width from the lowest path to the highest; width 1 when every path is equal): each edge, and the paths from it to the next (the last edge has none)."
-    params: [ scope, standalone, confidence, collateral, groups, at, bins ]
+    params: [ scope, standalone, confidence, collateral, groups, at, bins, run, strict ]
     key: [ EDGE_INDEX ]
     columns:
       - { name: EDGE_INDEX, type: integer, nullable: false, label: Edge }
@@ -327,7 +383,7 @@ outputs:
   exposure-fan:
     title: A scope's exposure quantiles at every point
     about: "The scope's exposure quantiles (5, 25, 50, 75, 90, 95, 97.5 and 99%) across the paths at every primary point, under the engine's quantile rule: the path fan around EE and a distribution's quantiles."
-    params: [ scope, standalone, confidence, collateral, groups ]
+    params: [ scope, standalone, confidence, collateral, groups, run, strict ]
     key: [ POINT, QUANTILE ]
     columns:
       - { name: POINT, type: integer, nullable: false, label: Point }
@@ -339,7 +395,7 @@ outputs:
   exposure-what-if:
     title: Exposure what-if of a scope
     about: "A scope's exposure before and after hypothetical trades (EXPOSURE_GUIDE.md section 18.7): method paths, each candidate's MtM on every path added to its netting set path by path, collateral and exposure computed again (rows BEFORE, AFTER and ITEM:<id> with the candidate's peak PFE alone and its incremental peak PFE); method addon, the conservative proxy on the scope's own profile (EPE, peak EE and peak PFE only). The engine prices nothing: the candidates' paths are a booked trade's or supplied."
-    params: [ scope, confidence, collateral, groups, method, candidates ]
+    params: [ scope, confidence, collateral, groups, method, candidates, run, strict ]
     key: [ ROW ]
     columns:
       - { name: ROW, type: string, nullable: false, label: Row }
@@ -358,7 +414,7 @@ outputs:
   exposure-what-if-profile:
     title: Exposure what-if profile
     about: "The what-if's profile at every primary point: EE and PFE (the request's confidence) before and after; ADDED, the addon method's own increment at the point."
-    params: [ scope, confidence, collateral, groups, method, candidates ]
+    params: [ scope, confidence, collateral, groups, method, candidates, run, strict ]
     key: [ POINT ]
     columns:
       - { name: POINT, type: integer, nullable: false, label: Primary point }
@@ -373,7 +429,7 @@ outputs:
   exposure-official:
     title: Official exposure figures of scopes
     about: "The figures of Drishti's official exposure record (EXPOSURE_GUIDE.md section 20) for each scope asked, in order, evaluated with no interactive limit (the batch's): netting sets, partial sets, trades, CE, EPE, EEPE, peak EE, peak PFE at 95% and 99%, the peak PFE's date at the request's confidence, flags; a scope the book cannot answer is a row with its note. The record's versions, store and published tables are the host's."
-    params: [ scopes, confidence, collateral, groups, scope-members ]
+    params: [ scopes, confidence, collateral, groups, scope-members, run, strict, member-rows, member-scopes ]
     key: [ SCOPE ]
     columns:
       - { name: SCOPE, type: string, nullable: false, label: Scope }
@@ -392,7 +448,7 @@ outputs:
   exposure-official-profile:
     title: Official exposure profiles of scopes
     about: Each answered scope of exposure-official at every primary point (EE, ENE, effective EE, PFE at 95% and 99%).
-    params: [ scopes, confidence, collateral, groups, scope-members ]
+    params: [ scopes, confidence, collateral, groups, scope-members, run, strict, member-rows, member-scopes ]
     key: [ SCOPE, POINT ]
     columns:
       - { name: SCOPE, type: string, nullable: false, label: Scope }
@@ -407,7 +463,7 @@ outputs:
   exposure-trade-ee:
     title: Each trade's EE contribution
     about: Every trade's part of its netting set's EE at every primary point (the mean over the paths of its share of the set's exposure), every netting set with paths in the book's order, each set's trades in the calculation's order (ORDER); the official record's audit of who drove the exposure.
-    params: [ confidence, collateral ]
+    params: [ confidence, collateral, run, strict ]
     key: [ TRADE_ID, POINT ]
     columns:
       - { name: TRADE_ID, type: string, nullable: false, label: Trade }
@@ -418,7 +474,7 @@ outputs:
   exposure-by-netting-set:
     title: A scope's netting sets
     about: "Each netting set of the scope (its part of the scope's exposure, in the calculation's order) with its own EPE, peak EE and peak PFE at the request's confidence over the scope's horizon, and its contribution to the scope's peak PFE; PARTIAL when the scope holds only some of its trades (Drishti's scope answer, byNettingSet)."
-    params: [ scope, standalone, confidence, collateral, groups ]
+    params: [ scope, standalone, confidence, collateral, groups, run, strict ]
     key: [ NETTING_SET ]
     columns:
       - { name: NETTING_SET, type: string, nullable: false, label: Netting set }
@@ -432,6 +488,7 @@ outputs:
   netting-set-collateral:
     title: Netting and collateral by netting set
     about: Each netting set's CSA terms, collateral and initial margin held, its MtM today, current exposure uncollateralised and collateralised, and EPE and peak PFE without and with collateral (the collateral's benefit).
+    params: [ run, strict ]
     key: [ NETTING_SET ]
     columns:
       - { name: NETTING_SET, type: string, nullable: false, label: Netting set }
@@ -458,7 +515,7 @@ outputs:
     title: Pre-deal check
     about: Does a new trade, a copy of a booked template scaled to the notional, fit the counterparty's credit limit? approve (the exact method, the limit and every bucket within it, the whole counterparty seen), decline (the limit or a bucket over), or refer (no limit on record for the counterparty, a measure the engine does not compute, the trade alone in a netting set of its own); each reason said. Without the limits' inputs the check is not found. The IMM EAD (alpha x EEPE) before and after.
     shape: row
-    params: [ counterparty, template, notional, reverse, netting-set ]
+    params: [ counterparty, template, notional, reverse, netting-set, run, strict ]
     needs: [ simulation-run, exposure-path, credit-limit, credit-limit-bucket ]
     key: [ COUNTERPARTY ]
     columns:
@@ -482,7 +539,7 @@ outputs:
   pre-deal-buckets:
     title: Pre-deal check by tenor bucket
     about: Each tenor bucket of the counterparty's limit, the profile's peak of the limit's measure within it before and after the trade, against the bucket's own limit.
-    params: [ counterparty, template, notional, reverse, netting-set ]
+    params: [ counterparty, template, notional, reverse, netting-set, run, strict ]
     needs: [ simulation-run, exposure-path, credit-limit, credit-limit-bucket ]
     key: [ BUCKET ]
     columns:
@@ -496,7 +553,7 @@ outputs:
   simm:
     title: ISDA SIMM by product and risk class
     about: Initial margin of a netting set's (or every set's) sensitivities under the bank's SIMM version, by product class and risk class (delta, vega, curvature, base correlation), for the bank's side (collect) or the counterparty's (post).
-    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines ]
+    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines, simm-rows, simm-row-scopes ]
     needs: [ sensitivity-element, risk-factor, simm-parameters ]
     key: [ SCOPE, PRODUCT_CLASS, RISK_CLASS ]
     columns:
@@ -511,7 +568,7 @@ outputs:
   simm-total:
     title: ISDA SIMM of a scope
     about: The scope's SIMM (the product classes added), its add-on and the total initial margin, with the version used.
-    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines ]
+    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines, simm-rows, simm-row-scopes ]
     needs: [ sensitivity-element, risk-factor, simm-parameters ]
     key: [ SCOPE ]
     columns:
@@ -527,7 +584,7 @@ outputs:
   simm-product:
     title: ISDA SIMM by product class
     about: Each scope's SIMM of a product class (its risk classes aggregated by psi, SIMM paragraph 2), for the side asked; the product classes added are simm-total's SIMM.
-    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines ]
+    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines, simm-rows, simm-row-scopes ]
     needs: [ sensitivity-element, risk-factor, simm-parameters ]
     key: [ SCOPE, PRODUCT_CLASS ]
     columns:
@@ -537,7 +594,7 @@ outputs:
   simm-version:
     title: The SIMM parameter file of a run
     about: The version each scope's run used, as the parameter file states it (its SHA-256 for provenance, the regimes it recognises, the currency its thresholds are set in).
-    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines ]
+    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines, simm-rows, simm-row-scopes ]
     needs: [ sensitivity-element, risk-factor, simm-parameters ]
     key: [ SCOPE ]
     columns:
@@ -551,7 +608,7 @@ outputs:
   simm-charge:
     title: ISDA SIMM charges (the explanation's steps)
     about: Each scope's charges in the method's order, a charge per product class, risk class and measure (delta, vega, curvature, base correlation); curvature with theta, lambda, the summed CVR and the IR scale.
-    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines ]
+    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines, simm-rows, simm-row-scopes ]
     needs: [ sensitivity-element, risk-factor, simm-parameters ]
     key: [ SCOPE, CHARGE ]
     columns:
@@ -570,7 +627,7 @@ outputs:
   simm-bucket:
     title: ISDA SIMM buckets of each charge
     about: Each charge's buckets in the method's order with K, the net sum, S, the bucket's concentration factor and its weighted sensitivities (the RISK indices of simm-factor, in order).
-    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines ]
+    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines, simm-rows, simm-row-scopes ]
     needs: [ sensitivity-element, risk-factor, simm-parameters ]
     key: [ SCOPE, CHARGE, BUCKET_INDEX ]
     columns:
@@ -587,7 +644,7 @@ outputs:
   simm-factor:
     title: ISDA SIMM weighted sensitivities
     about: Each scope's weighted sensitivities in the method's order (s, the risk weight and its parameter key, HVR, the concentration factor, WS, the trades netted in it).
-    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines ]
+    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines, simm-rows, simm-row-scopes ]
     needs: [ sensitivity-element, risk-factor, simm-parameters ]
     key: [ SCOPE, RISK ]
     columns:
@@ -607,7 +664,7 @@ outputs:
   simm-group:
     title: ISDA SIMM concentration groups
     about: Each scope's concentration groups (the sum against the threshold and the concentration factor CR).
-    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines ]
+    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines, simm-rows, simm-row-scopes ]
     needs: [ sensitivity-element, risk-factor, simm-parameters ]
     key: [ SCOPE, GROUP_INDEX ]
     columns:
@@ -623,7 +680,7 @@ outputs:
   simm-addon:
     title: ISDA SIMM add-on lines
     about: Each scope's add-on, the totals (LINE empty; fixed, notional, multipliers) then line by line (the fixed amount, notional by product, multiplier by product class).
-    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines ]
+    params: [ simm-scope, simm-members, direction, calculation-currency, simm-version, concentration, hvr, simm-overrides, simm-addon-fixed, simm-addon-multipliers, simm-addon-factors, simm-addon-lines, simm-rows, simm-row-scopes ]
     needs: [ sensitivity-element, risk-factor, simm-parameters ]
     key: [ SCOPE, LINE ]
     columns:
@@ -645,6 +702,15 @@ outputs:
       - { name: EFFECTIVE_FROM, type: string, nullable: true, label: Effective from }
       - { name: PARAMETER_SHA256, type: string, nullable: true, label: Parameter file SHA-256 }
       - { name: PROBLEM, type: string, nullable: true, label: Why refused }
+  simm-index:
+    title: The sensitivity index of SIMM
+    about: "Each sensitivity id of the date (sensitivity-element) the request sees a record of, in key order, under its ordinal: the rows a host names in simm-rows (its own scopes resolved to records). The index is the viewer's: the ids it sees, numbered as a session of those rows alone numbers them."
+    params: []
+    needs: [ sensitivity-element ]
+    key: [ SIMM_ROW ]
+    columns:
+      - { name: SIMM_ROW, type: integer, nullable: false, label: Row }
+      - { name: SENSITIVITY_ID, type: string, nullable: false, label: Sensitivity }
 capabilities: [ explain, workbook ]
 limits:
   memory: { fixed-bytes: 16777216, per-row-bytes: { exposure-path: 2048 } }

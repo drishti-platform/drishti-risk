@@ -42,10 +42,15 @@ import java.util.TreeMap;
  * exposure book built from them per visibility, by Drishti's own builder. Netting sets without a CSA are unmargined; a balance's
  * holdings are its NET (posted negative), as the loader reads a balance without positions.
  *
- * <p>The paths are read in one pass each: the columns by batch into one array a column, each delivered vector copied once from the host's
- * buffer into its row; no map a row, no second copy. They are the session's one copy of the trades' paths (a set cut by a scope, a trade's
- * share and a what-if copy read them by trade through an index built once), counted in the session's memory. The limits and SIMM's inputs
- * are read at the first output that needs them ({@link CcrExtras}).
+ * <p>The paths are read at the first output that needs them (a session that finds its book in the host's kept image reads none to answer a
+ * scope), in one pass each: the columns by batch into one array a column, each delivered vector copied once from the host's buffer into its
+ * row; no map a row, no second copy. They are the session's one copy of the trades' paths (a set cut by a scope, a trade's share and a
+ * what-if copy read them by trade through an index built once), counted in the session's memory. The limits and SIMM's inputs are read at
+ * the first output that needs them ({@link CcrExtras}).
+ *
+ * <p>Runs (i9a, X1): the date may hold several simulation runs; a path row belongs to the run its {@code RUN_ID} names (a row without one,
+ * to every run). The date's run is its newest complete one (by {@code COMPUTED_AT}; {@code STATUS} absent counts as complete; among equals
+ * the first by {@code RUN_ID}), as Drishti's loader chooses it; any other is asked by name.
  */
 final class CcrDay {
 
@@ -55,18 +60,24 @@ final class CcrDay {
     static final String CSA = "csa";
     static final String BALANCE = "collateral-balance";
     static final String VALUATION = "trade-valuation";
+    static final String SET_TRADE = "netting-set-trade";
     static final Map<String, String> CONTRACT = Map.of(RUN, "risk/simulation-run@1", PATH, "risk/exposure-path@1", SET, "risk/netting-set@1",
-            CSA, "risk/csa@1", BALANCE, "risk/collateral-balance@1", VALUATION, "risk/trade-valuation@1");
+            CSA, "risk/csa@1", BALANCE, "risk/collateral-balance@1", VALUATION, "risk/trade-valuation@1",
+            SET_TRADE, "risk/netting-set-trade@1");
     private static final Set<String> NUMBERS = Set.of("PATHS", "GRID_INDEX", "NOTIONAL", "THRESHOLD_THEM", "THRESHOLD_US", "MTA", "MTA_THEM",
             "MTA_US", "INDEPENDENT_AMOUNT", "ROUNDING", "MPOR_DAYS", "MARGIN_FREQUENCY_DAYS", "NET", "IM_HELD", "MTM");
+    /** The run statuses a date's run is chosen among (absent: complete). */
+    private static final String COMPLETE = "complete";
     private static final Map<String, List<String>> NEEDED = Map.of(RUN, List.of("RUN_ID", "PATHS", "GRID_DATES"),
             PATH, List.of("TRADE_ID", "GRID_INDEX", "MTM"), SET, List.of("NETTING_SET_ID"), CSA, List.of("CSA_ID"), BALANCE, List.of("BALANCE_ID"),
-            VALUATION, List.of("TRADE_ID", "MTM"));
+            VALUATION, List.of("TRADE_ID", "MTM"), SET_TRADE, List.of("NETTING_SET_ID", "TRADE_ID", "MTM"));
 
     final Snapshot snapshot;
     final LocalDate date;
+    /** The date's run (its newest complete one), or null. */
     final Map<String, Object> run;
-    final PathRows paths;
+    /** Every run of the date by its id. */
+    final Map<String, Map<String, Object>> runs;
     final Map<String, Map<String, Object>> sets;
     final Map<String, Map<String, Object>> csas;
     final Map<String, Map<String, Object>> balances;
@@ -74,30 +85,43 @@ final class CcrDay {
     private final Map<String, Missing> missing;
     private final Inputs inputs;
     private final long bytes;
-    private volatile ExposureGrid grid;
+    /** The path input and the columns read of it (null when the date has no usable paths). */
+    private final InputTable pathTable;
+    private final List<String> pathColumns;
+    private volatile PathRows paths;
+    private final Map<String, ExposureGrid> grids = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, List<String>> runFlags = new java.util.concurrent.ConcurrentHashMap<>();
     private volatile CcrExtras.Limits limits;
     private volatile CcrExtras.SimmInputs simm;
 
-    private CcrDay(Snapshot snapshot, Inputs inputs, Map<String, Object> run, PathRows paths, Map<String, Map<String, Object>> sets,
-            Map<String, Map<String, Object>> csas, Map<String, Map<String, Object>> balances, Map<String, Double> mtm0, Map<String, Missing> missing) {
+    private CcrDay(Snapshot snapshot, Inputs inputs, Map<String, Object> run, Map<String, Map<String, Object>> runs, InputTable pathTable,
+            List<String> pathColumns, Map<String, Map<String, Object>> sets, Map<String, Map<String, Object>> csas,
+            Map<String, Map<String, Object>> balances, Map<String, Double> mtm0, Map<String, Missing> missing) {
         this.snapshot = snapshot;
         this.inputs = inputs;
         this.date = LocalDate.parse(snapshot.dimensions().get("date"));
         this.run = run;
-        this.paths = paths;
+        this.runs = runs;
+        this.pathTable = pathTable;
+        this.pathColumns = pathColumns;
         this.sets = sets;
         this.csas = csas;
         this.balances = balances;
         this.mtm0 = mtm0;
         this.missing = missing;
-        this.bytes = paths.bytes() + 256L * (sets.size() + csas.size() + balances.size() + mtm0.size());
+        this.bytes = 256L * (runs.size() + sets.size() + csas.size() + balances.size() + mtm0.size());
     }
 
     static CcrDay read(Snapshot snapshot, Inputs inputs, Control control) throws EngineException {
         Map<String, Missing> missing = new TreeMap<>();
         Map<String, List<Map<String, Object>>> rows = new HashMap<>();
-        PathRows paths = PathRows.EMPTY;
-        for (String name : List.of(RUN, PATH, SET, CSA, BALANCE, VALUATION)) {
+        InputTable pathTable = null;
+        List<String> pathColumns = List.of();
+        for (String name : List.of(RUN, PATH, SET, CSA, BALANCE, VALUATION, SET_TRADE)) {
+            if (SET_TRADE.equals(name) && !rows.get(VALUATION).isEmpty()) {
+                rows.put(name, List.of());                              // the valuations name today's MtM: the stored members are not read
+                continue;
+            }
             InputTable t = inputs.table(name);
             if (!t.present()) {
                 missing.put(name, new Missing(name, CONTRACT.get(name), snapshot, List.of(), List.of()));
@@ -112,7 +136,8 @@ final class CcrDay {
             }
             List<String> cols = t.columns().stream().filter(c -> !(PATH.equals(name) && "MTM".equals(c))).sorted().toList();
             if (PATH.equals(name)) {
-                paths = PathRows.read(t, cols, control);
+                pathTable = t;                                          // read at the first output that needs the rows
+                pathColumns = cols;
                 continue;
             }
             List<Map<String, Object>> out = new ArrayList<>();
@@ -124,11 +149,105 @@ final class CcrDay {
             });
             rows.put(name, out);
         }
-        Map<String, Object> run = rows.get(RUN).stream().min(Comparator.comparing(r -> String.valueOf(r.get("RUN_ID")))).orElse(null);
+        Map<String, Map<String, Object>> runs = byKey(rows.get(RUN), "RUN_ID");
         Map<String, Double> mtm0 = new TreeMap<>();
         rows.get(VALUATION).forEach(r -> mtm0.put(String.valueOf(r.get("TRADE_ID")), num(r, "MTM")));
-        return new CcrDay(snapshot, inputs, run, paths, byKey(rows.get(SET), "NETTING_SET_ID"), byKey(rows.get(CSA), "CSA_ID"),
-                byKey(rows.get(BALANCE), "BALANCE_ID"), mtm0, missing);
+        if (mtm0.isEmpty()) {                                           // a date without trade valuations: the sets' stored members and MtM (Drishti's loader)
+            rows.get(SET_TRADE).forEach(r -> {
+                double m = num(r, "MTM");
+                if (text(r, "TRADE_ID") != null && !Double.isNaN(m)) {
+                    mtm0.put(text(r, "TRADE_ID"), m);
+                }
+            });
+        }
+        return new CcrDay(snapshot, inputs, newestComplete(runs), Map.copyOf(runs), pathTable, pathColumns, byKey(rows.get(SET), "NETTING_SET_ID"),
+                byKey(rows.get(CSA), "CSA_ID"), byKey(rows.get(BALANCE), "BALANCE_ID"), mtm0, missing);
+    }
+
+    /**
+     * The date's run as Drishti's loader chooses it: the newest complete one by {@code COMPUTED_AT} ({@code STATUS} absent counts as
+     * complete), the first by {@code RUN_ID} among equals; null when none is complete.
+     */
+    static Map<String, Object> newestComplete(Map<String, Map<String, Object>> runs) {
+        Map<String, Object> best = null;
+        for (Map<String, Object> r : runs.values()) {                   // by RUN_ID
+            String status = text(r, "STATUS");
+            if (status != null && !status.equalsIgnoreCase(COMPLETE)) {
+                continue;
+            }
+            if (best == null || String.valueOf(text(r, "COMPUTED_AT")).compareTo(String.valueOf(text(best, "COMPUTED_AT"))) > 0) {
+                best = r;
+            }
+        }
+        return best;
+    }
+
+    /** The run asked by name ({@code run}; empty: the date's run), or null when the date holds no run of that name. */
+    Map<String, Object> run(String name) {
+        return name == null || name.isBlank() ? run : runs.get(name.strip());
+    }
+
+    /** The date's path rows, read at the first output that needs them (every run's; empty when the date has none). */
+    PathRows paths(Control control) throws EngineException {
+        PathRows p = paths;
+        if (p == null) {
+            synchronized (this) {
+                p = paths;
+                if (p == null) {
+                    p = pathTable == null ? PathRows.EMPTY : PathRows.read(pathTable, pathColumns, control);
+                    paths = p;
+                }
+            }
+        }
+        return p;
+    }
+
+    /** The path rows read so far (0 before the first output that needs them). */
+    int pathRowsRead() {
+        PathRows p = paths;
+        return p == null ? 0 : p.size();
+    }
+
+    /** True when path row {@code i} is of the run {@code runId} (a row that names no run is of every run). */
+    private static boolean ofRun(PathRows r, int i, String runId) {
+        String x = r.text("RUN_ID", i);
+        return x == null || x.equals(runId);
+    }
+
+    /**
+     * What is not consistent about a run, in the words Drishti's exposure flags use: {@code run-not-complete} (its STATUS is another than
+     * complete), {@code run-currency} (its CURRENCY is not USD: paths are in USD), {@code run-batch} (a path row of the run names another
+     * BATCH_ID than the run's). Empty: consistent. Read once a run.
+     */
+    List<String> runFlags(Map<String, Object> runRow, Control control) throws EngineException {
+        String id = String.valueOf(text(runRow, "RUN_ID"));
+        List<String> have = runFlags.get(id);
+        if (have != null) {
+            return have;
+        }
+        List<String> f = new ArrayList<>();
+        String status = text(runRow, "STATUS");
+        if (status != null && !status.equalsIgnoreCase(COMPLETE)) {
+            f.add("run-not-complete");
+        }
+        String ccy = text(runRow, "CURRENCY");
+        if (ccy != null && !ccy.equalsIgnoreCase("USD")) {
+            f.add("run-currency");
+        }
+        String batch = text(runRow, "BATCH_ID");
+        if (batch != null) {
+            PathRows r = paths(control);
+            for (int i = 0; i < r.size(); i++) {
+                String b = r.text("BATCH_ID", i);
+                if (b != null && ofRun(r, i, id) && !b.equals(batch)) {
+                    f.add("run-batch");
+                    break;
+                }
+            }
+        }
+        List<String> out = List.copyOf(f);
+        runFlags.put(id, out);
+        return out;
     }
 
     /** What the date does not have of one input (null when it has it): the limits and SIMM's inputs read at this first question about them. */
@@ -327,6 +446,8 @@ final class CcrDay {
                 }
             });
             String[] tradeCol = texts.getOrDefault("TRADE_ID", new String[n]);
+            String[] runCol = texts.get("RUN_ID");                       // several runs on one date: a vector is its run's (i9a, X1)
+            boolean byRun = runCol != null;
             double[] gridCol = numbers.getOrDefault("GRID_INDEX", new double[n]);
             boolean[] gridHas = present.getOrDefault("GRID_INDEX", new boolean[n]);
             String[] trade = new String[n];
@@ -339,13 +460,15 @@ final class CcrDay {
                 trade[i] = String.valueOf(tradeCol[i]);
                 double g = gridHas[i] ? gridCol[i] : Double.NaN;
                 k[i] = (int) g;
-                byInt.computeIfAbsent(trade[i] + "\u0000" + k[i], x -> new ArrayList<>(1)).add(i);
-                byNumber.computeIfAbsent(trade[i] + "\u0000" + (gridHas[i] ? Double.toString(g) : "null"), x -> new ArrayList<>(1)).add(i);
+                String run = byRun ? "\u0000" + runCol[i] : "";
+                byInt.computeIfAbsent(trade[i] + "\u0000" + k[i] + run, x -> new ArrayList<>(1)).add(i);
+                byNumber.computeIfAbsent(trade[i] + "\u0000" + (gridHas[i] ? Double.toString(g) : "null") + run, x -> new ArrayList<>(1)).add(i);
             }
             double[][] asInt = new double[n][];
             double[][] asNumber = new double[n][];
-            t.vectors(new VectorScan("MTM", List.of("TRADE_ID", "GRID_INDEX"), Filter.ALL), (id, values, length, ks) -> {
-                String key = ks[0] + "\u0000" + ks[1];
+            List<String> keys = byRun ? List.of("TRADE_ID", "GRID_INDEX", "RUN_ID") : List.of("TRADE_ID", "GRID_INDEX");
+            t.vectors(new VectorScan("MTM", keys, Filter.ALL), (id, values, length, ks) -> {
+                String key = ks[0] + "\u0000" + ks[1] + (byRun ? "\u0000" + ks[2] : "");
                 List<Integer> a = byInt.get(key);
                 List<Integer> b = byNumber.get(key);
                 if (a == null && b == null) {
@@ -416,17 +539,12 @@ final class CcrDay {
         return out;
     }
 
-    /** The run's grid, read from the run once. */
-    ExposureGrid grid() {
-        ExposureGrid g = grid;
-        if (g == null) {
-            g = readGrid();
-            grid = g;
-        }
-        return g;
+    /** A run's grid, read from the run once. */
+    ExposureGrid grid(Map<String, Object> runRow) {
+        return grids.computeIfAbsent(String.valueOf(text(runRow, "RUN_ID")), x -> readGrid(runRow));
     }
 
-    private ExposureGrid readGrid() {
+    private ExposureGrid readGrid(Map<String, Object> run) {
         List<LocalDate> dates = new ArrayList<>();
         list(run.get("GRID_DATES")).forEach(d -> dates.add(LocalDate.parse(d)));
         List<Integer> lb = new ArrayList<>();
@@ -435,20 +553,28 @@ final class CcrDay {
         return ExposureGrid.of(business, dates, list(run.get("GRID_ROLE")), lb, list(run.get("GRID_TENORS")));
     }
 
-    /** The exposure book of the rows the filter lets through, built as Drishti's builder builds it. */
-    ExposureBook book(Filter see, CcrOptions o, Control control) throws EngineException {
-        ExposureGrid g = grid();
-        int p = (int) num(run, "PATHS");
-        ExposureBook.Builder b = new ExposureBook.Builder(g, p, text(run, "RUN_ID"), text(run, "BATCH_ID"), Map.of(), o.model(), 0).float32(o.float32());
-        PathRows r = paths;
-        for (int i = 0; i < r.size(); i++) {
-            final int row = i;
-            if (r.mtm[i] == null || see != Filter.ALL && !see.test(c -> r.text(c, row))) {
-                continue;
+    /**
+     * The exposure book of the run's rows the filter lets through, built as Drishti's builder builds it; rows that do not make one run
+     * (a trade in two netting sets, two rows of one grid index) refuse in the run's words (RSK-3105).
+     */
+    ExposureBook book(Filter see, Map<String, Object> runRow, CcrOptions o, Control control) throws EngineException {
+        ExposureGrid g = grid(runRow);
+        int p = (int) num(runRow, "PATHS");
+        String runId = text(runRow, "RUN_ID");
+        ExposureBook.Builder b = new ExposureBook.Builder(g, p, runId, text(runRow, "BATCH_ID"), Map.of(), o.model(), 0).float32(o.float32());
+        PathRows r = paths(control);
+        try {
+            for (int i = 0; i < r.size(); i++) {
+                final int row = i;
+                if (r.mtm[i] == null || !ofRun(r, i, runId) || see != Filter.ALL && !see.test(c -> r.text(c, row))) {
+                    continue;
+                }
+                b.row(r.trade[i], r.text("NETTING_SET", i), new String[] {r.text("COUNTERPARTY", i), r.text("LEGAL_ENTITY", i), r.text("DESK", i),
+                    r.text("TT_BOOK", i), r.text("ASSET_CLASS", i), r.text("PRODUCT", i), r.text("SOURCE_SYSTEM", i)}, r.text("MATURITY_DATE", i),
+                        r.number("NOTIONAL", i), r.k[i], r.mtm[i], p);
             }
-            b.row(r.trade[i], r.text("NETTING_SET", i), new String[] {r.text("COUNTERPARTY", i), r.text("LEGAL_ENTITY", i), r.text("DESK", i),
-                r.text("TT_BOOK", i), r.text("ASSET_CLASS", i), r.text("PRODUCT", i), r.text("SOURCE_SYSTEM", i)}, r.text("MATURITY_DATE", i),
-                    r.number("NOTIONAL", i), r.k[i], r.mtm[i], p);
+        } catch (IllegalArgumentException e) {
+            throw new EngineException("RSK-3105", EngineException.Kind.REFUSED, "the run " + runId + " of " + date + " is not one run: " + e.getMessage());
         }
         control.check();
         ExposureBook.Reference ref = new ExposureBook.Reference() {
@@ -494,25 +620,28 @@ final class CcrDay {
         return Double.isNaN(d) ? 0 : d;
     }
 
-    /** The bytes the date holds: its paths and reference rows, and the limits and SIMM's inputs once read. */
+    /** The bytes the date holds: its reference rows, and its paths, the limits and SIMM's inputs once read. */
     long bytes() {
+        PathRows p = paths;
         CcrExtras.Limits l = limits;
         CcrExtras.SimmInputs s = simm;
-        return bytes + (l == null ? 0 : l.bytes()) + (s == null ? 0 : s.bytes());
+        return bytes + (p == null ? 0 : p.bytes()) + (l == null ? 0 : l.bytes()) + (s == null ? 0 : s.bytes());
     }
 
     /**
-     * The trades' full paths (grid points x paths, a row the date lacks zero), each a new array, for pieces that are part of a netting set;
-     * every row of the trade, whatever the viewer (as the paths are read for a cut set).
+     * The trades' full paths on a run (grid points x paths, a row the date lacks zero), each a new array, for pieces that are part of a
+     * netting set; every row of the trade on that run, whatever the viewer (as the paths are read for a cut set).
      */
-    Map<String, double[]> tradePaths(java.util.Collection<String> ids) {
+    Map<String, double[]> tradePaths(Map<String, Object> runRow, java.util.Collection<String> ids, Control control) throws EngineException {
         ExposureGrid g;
         try {
-            g = grid();
+            g = grid(runRow);
         } catch (RuntimeException e) {
             return Map.of();
         }
-        int p = (int) num(run, "PATHS");
+        int p = (int) num(runRow, "PATHS");
+        String runId = text(runRow, "RUN_ID");
+        PathRows paths = paths(control);
         Map<String, double[]> out = new HashMap<>();
         for (String id : new java.util.HashSet<>(ids)) {
             int[] at = paths.rowsOf(id);
@@ -520,7 +649,7 @@ final class CcrDay {
                 continue;
             }
             for (int i = at[0]; i < at[1]; i++) {
-                if (paths.mtm[i] != null) {
+                if (paths.mtm[i] != null && ofRun(paths, i, runId)) {
                     double[] tp = out.computeIfAbsent(id, x -> new double[g.size() * p]);
                     System.arraycopy(paths.mtm[i], 0, tp, paths.k[i] * p, p);
                 }

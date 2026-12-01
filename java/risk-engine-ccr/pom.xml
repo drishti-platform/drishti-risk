@@ -19,7 +19,7 @@
   <parent>
     <groupId>com.ash.risk</groupId>
     <artifactId>risk-parent</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
   </parent>
   <artifactId>risk-engine-ccr</artifactId>
   <name>Drishti Risk: risk-engine-ccr (the ccr engine; its JAR drishti-risk-ccr-&lt;version&gt;.jar)</name>
@@ -60,11 +60,11 @@
                   <exclude>com.ash.tools:*</exclude>
                   <exclude>com.ash.lake:*</exclude>
                   <exclude>com.ash.rachana:*</exclude>
+                  <!-- JavaCPP and OpenBLAS are the host's: one copy per JVM (engine SPEC 17.1 rule 2), so the server's BLAS and the engine's bind the same library; the kit keeps them on its test class path -->
+                  <exclude>org.bytedeco:*</exclude>
                 </excludes>
               </artifactSet>
               <filters>
-                <!-- javacpp's Maven plugin classes and its SLF4J logger left out (their links reach Maven and SLF4J), the rest of tools kept: the JAR as tested in i8 (RUN 6). In the packaged server the bundled OpenBLAS does not load with it (tools.Logger links tools.Slf4jLogger: NoClassDefFoundError), so auto binds Java, logged with the reason; OpenBLAS in the server is i9 (owner, 2026-11-28) -->
-                <filter><artifact>org.bytedeco:javacpp</artifact><excludes><exclude>org/bytedeco/javacpp/tools/*Mojo*</exclude><exclude>org/bytedeco/javacpp/tools/Slf4jLogger*</exclude></excludes></filter>
                 <filter><artifact>*:*</artifact><excludes><exclude>META-INF/*.SF</exclude><exclude>META-INF/*.DSA</exclude><exclude>META-INF/*.RSA</exclude><exclude>module-info.class</exclude></excludes></filter>
               </filters>
               <transformers>

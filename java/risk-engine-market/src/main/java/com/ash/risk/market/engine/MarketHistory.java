@@ -67,11 +67,19 @@ final class MarketHistory {
 
     // ------------------------------------------------------------------------------------------------------------- the official records
 
-    /** The official records a request sees, to the session's date: by date, then node id, then confidence. */
+    /** The USD official records a request sees, to the session's date: by date, then node id, then confidence. */
     private Map<LocalDate, Map<String, Map<Double, MarketExtras.Official>>> officials(Filter see) {
+        return officials(see, "USD");
+    }
+
+    /**
+     * The official records of one reporting currency a request sees ({@code currency}: Drishti's records of that currency, kept apart and
+     * never converted; a record without CURRENCY is USD), to the session's date: by date, then node id, then confidence.
+     */
+    private Map<LocalDate, Map<String, Map<Double, MarketExtras.Official>>> officials(Filter see, String currency) {
         Map<LocalDate, Map<String, Map<Double, MarketExtras.Official>>> out = new TreeMap<>();
         for (MarketExtras.Official o : day.extras().officials) {
-            if (o.date().isAfter(day.date)) {
+            if (o.date().isAfter(day.date) || !o.currency().equals(currency)) {
                 continue;
             }
             Map<String, Object> keys = new HashMap<>();
@@ -157,8 +165,8 @@ final class MarketHistory {
 
     // ------------------------------------------------------------------------------------------------------------- the backtest
 
-    /** One tested day of a node at a confidence. */
-    record TestedDay(LocalDate date, LocalDate prior, double var, double actual, double hypothetical, double rtpl) {
+    /** One tested day of a node at a confidence; {@code synthetic}: the record of the day before or the day's own is synthetic (Drishti's tested day). */
+    record TestedDay(LocalDate date, LocalDate prior, double var, double actual, double hypothetical, double rtpl, boolean synthetic) {
 
         boolean exception() {
             return actual < -var;
@@ -167,7 +175,7 @@ final class MarketHistory {
 
     /** A node's backtest at a confidence: its tested days (oldest first, at most the window) and the figures. */
     record Test(String node, String hierarchy, double confidence, List<TestedDay> days, Backtest backtest, int actual, int hypothetical, int rtpl,
-            int counted, String zone, double multiplier) {}
+            int counted, String zone, double multiplier, int synthetic) {}
 
     List<Test> backtests(Request request, Filter seeRecords, Filter seeDesks) {
         Map<LocalDate, Map<String, Map<Double, MarketExtras.Official>>> recs = officials(seeRecords);
@@ -214,7 +222,8 @@ final class MarketHistory {
                     if (today == null && recs.get(d) != null && recs.get(d).get(node) != null) {
                         today = recs.get(d).get(node).values().iterator().next();     // the record's own hypothetical P&L at any confidence
                     }
-                    days.add(new TestedDay(d, dates.get(i - 1), priorVar, sum[0], sum[1], today == null ? Double.NaN : today.hypo()));
+                    boolean synthetic = synthetic(recs.get(dates.get(i - 1)), node) || synthetic(recs.get(d), node);
+                    days.add(new TestedDay(d, dates.get(i - 1), priorVar, sum[0], sum[1], today == null ? Double.NaN : today.hypo(), synthetic));
                 }
                 while (days.size() > window) {
                     days.remove(0);
@@ -226,8 +235,10 @@ final class MarketHistory {
                 int a = 0;
                 int h = 0;
                 int t = 0;
+                int syn = 0;
                 for (int i = 0; i < days.size(); i++) {
                     TestedDay x = days.get(i);
+                    syn += x.synthetic() ? 1 : 0;
                     v[i] = x.var();
                     p[i + 1] = x.actual();
                     a += x.actual() < -x.var() ? 1 : 0;
@@ -237,10 +248,23 @@ final class MarketHistory {
                 Backtest bt = Backtest.of(p, v, Double.isNaN(q) ? options.calc().confidence() : q);
                 int counted = options.regulatory().counted(a, h);
                 out.add(new Test(node, r.hierarchy(), q, List.copyOf(days), bt, a, h, t, counted, Backtest.light(counted, days.size()),
-                        options.regulatory().multiplier(counted)));
+                        options.regulatory().multiplier(counted), syn));
             }
         }
         return out;
+    }
+
+    /** True when a node's record on a date (any confidence) is synthetic; false when it has none. */
+    private static boolean synthetic(Map<String, Map<Double, MarketExtras.Official>> date, String node) {
+        if (date == null || date.get(node) == null) {
+            return false;
+        }
+        for (MarketExtras.Official o : date.get(node).values()) {
+            if (o.synthetic()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The desk P&amp;L a node takes on a day: {actual, hypothetical}; null when no row is the node's. */
@@ -282,8 +306,10 @@ final class MarketHistory {
             throw new EngineException("ENG-3001", Kind.REFUSED, "days is 2 or more, not " + days);
         }
         double q = options.calc().confidence();
+        Object cp = request.param("currency");
+        String currency = cp == null || String.valueOf(cp).isBlank() ? "USD" : String.valueOf(cp).strip().toUpperCase(java.util.Locale.ROOT);
         List<MarketExtras.Official> list = new ArrayList<>();
-        for (Map<String, Map<Double, MarketExtras.Official>> date : officials(see).values()) {
+        for (Map<String, Map<Double, MarketExtras.Official>> date : officials(see, currency).values()) {
             MarketExtras.Official o = at(date, node, q);
             if (o != null) {
                 list.add(o);
@@ -309,7 +335,7 @@ final class MarketHistory {
         for (int i = 0; i < h.records().size(); i++) {
             MarketExtras.Official o = h.records().get(i);
             t.row(h.node(), o.date().toString(), o.var(), Double.isFinite(o.es()) ? o.es() : null, Double.isFinite(o.hypo()) ? o.hypo() : null,
-                    h.backtest() != null && h.backtest().exceptionFlags()[i]);
+                    h.backtest() != null && h.backtest().exceptionFlags()[i], o.synthetic());
         }
         return t.build();
     }
@@ -352,12 +378,15 @@ final class MarketHistory {
                 pts.add(o);
             }
         }
-        int n = options.regulatory().averageDays();
-        int weeks = options.regulatory().stressWeeks();
+        int n = setting(request, "average-days", options.regulatory().averageDays());
+        int weeks = setting(request, "stress-weeks", options.regulatory().stressWeeks());
+        // the node's records of the period (its finite points) that are synthetic: Drishti's VarPeriodStats.stats counts the asked node's
+        // points, never another node's record of the same date
+        long synthetic = pts.stream().filter(MarketExtras.Official::synthetic).count();
         Tables.Builder t = Tables.of(descriptor.schema("official-statistics"));
         if (pts.isEmpty()) {
             t.row(node, measure, p.name(), p.from().toString(), p.to().toString(), day(oldest), day(newest), 0L, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, (long) n, null, null, null, (long) weeks, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, (long) n, null, null, null, (long) weeks, null, null, null, null, null, synthetic);
             return t.build();
         }
         MarketExtras.Official hi = pts.get(0);
@@ -430,8 +459,13 @@ final class MarketHistory {
                 measure(end, measure), nn(end.version()), end.capture(), sum / pts.size(), hi.date().toString(), measure(hi, measure),
                 nn(hi.version()), hi.capture(), lo.date().toString(), measure(lo, measure), nn(lo.version()), lo.capture(),
                 String.join(",", missing), (long) n, lastN[0], lastN[1], lastN[2], (long) weeks, stressed[0], stressed[1], stressed[2],
-                stressed[3], stressed[4]);
+                stressed[3], stressed[4], synthetic);
         return t.build();
+    }
+
+    /** A regulatory option the request names ({@code average-days}, {@code stress-weeks}: the host's), else the engine's setting (0 or absent). */
+    private static int setting(Request request, String name, int configured) {
+        return request.param(name) instanceof Number v && v.intValue() > 0 ? v.intValue() : configured;
     }
 
     private static String day(LocalDate d) {
@@ -443,7 +477,7 @@ final class MarketHistory {
         for (Test x : tests) {
             Backtest b = x.backtest();
             t.row(x.node(), x.hierarchy(), x.confidence(), (long) x.days().size(), (long) x.actual(), (long) x.hypothetical(), (long) x.rtpl(),
-                    (long) x.counted(), x.zone(), x.multiplier(), b.kupiecLr(), b.kupiecPValue(), b.christoffersenLr(), b.christoffersenPValue());
+                    (long) x.counted(), x.zone(), x.multiplier(), b.kupiecLr(), b.kupiecPValue(), b.christoffersenLr(), b.christoffersenPValue(), (long) x.synthetic());
         }
         return t.build();
     }
@@ -453,7 +487,7 @@ final class MarketHistory {
         for (Test x : tests) {
             for (TestedDay d : x.days()) {
                 t.row(x.node(), x.confidence(), d.date().toString(), d.prior().toString(), d.var(), d.actual(), d.hypothetical(),
-                        Double.isFinite(d.rtpl()) ? d.rtpl() : null, d.exception());
+                        Double.isFinite(d.rtpl()) ? d.rtpl() : null, d.exception(), d.synthetic());
             }
         }
         return t.build();

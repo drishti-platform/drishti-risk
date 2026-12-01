@@ -58,6 +58,36 @@ final class MarketParametric {
         return ParametricVar.of(v, options.calc().confidence(), options.calc().esConfidence(), options.parametric());
     }
 
+    /**
+     * The parametric figures of a vector read through a lens, as Drishti's in-tree {@code VarParametric.figures}: the fit of the lens's own
+     * vector at the lens's confidences ({@code pvar-horizon-rule} lens, and every 1-day lens), or at 10 days under square-root-of-time the
+     * 1-day fit's mean times 10 and standard deviation times the square root of 10 (z, the ES factor and the shape the 1-day fit's), the
+     * scenarios beyond counted on the lens's vector.
+     *
+     * @param lensed the lens's vector ({@code lens.apply(oneDay)})
+     * @param oneDay the 1-day vector it is read from
+     */
+    static ParametricVar.Figures figures(double[] lensed, double[] oneDay, com.ash.risk.market.calc.VarLens lens, MarketOptions options) {
+        ParametricVar.Settings st = options.parametric();
+        if (!lens.tenDay() || !options.pvarSquareRootOfTime()) {
+            return ParametricVar.of(lensed, lens.confidence(), lens.esConfidence(), st);
+        }
+        ParametricVar.Figures one = ParametricVar.of(oneDay, lens.confidence(), lens.esConfidence(), st);
+        ParametricVar.Fit f = one.fit();
+        int h = com.ash.risk.market.calc.VarLens.TEN;
+        ParametricVar.Fit scaled = new ParametricVar.Fit(f.n(), f.mu() * h, f.sigma() * Math.sqrt(h), f.skew(), f.excessKurtosis(), f.weights(), st);
+        double zs = one.z() * scaled.sigma();
+        double var = zs - scaled.mu();
+        int beyond = 0;
+        for (double x : lensed) {
+            if (x < -var) {
+                beyond++;
+            }
+        }
+        return new ParametricVar.Figures(scaled, one.confidence(), one.esConfidence(), one.z(), one.zEs(), one.esFactor(), var,
+                scaled.sigma() * one.esFactor() - scaled.mu(), zs, beyond);
+    }
+
     /** Every node's figures on the book's own 1-day vectors; each node's historical measures the session's, measured once. */
     Table nodes(MarketBooks.Built built) {
         return nodes(built.book(), null, built.derived());
@@ -75,8 +105,7 @@ final class MarketParametric {
         for (VarBook.Node x : b.nodes().values()) {
             double[] one = b.aggregate(x.id());
             double[] v = lens == null ? one : lens.apply(one);
-            ParametricVar.Figures f = lens == null ? figures(v)                // through a lens: at the lens's confidences
-                    : ParametricVar.of(v, lens.confidence(), lens.esConfidence(), options.parametric());
+            ParametricVar.Figures f = lens == null ? figures(v) : figures(v, one, lens, options);   // through a lens: at the lens's confidences
             VarCalc.Measures h = lens != null ? lens.measures(options.calc(), one, v) : derived != null ? derived.node(x.id()) : options.calc().measures(v);
             t.row(x.id(), x.hierarchy(), (long) v.length, f.fit().mu(), f.fit().sigma(), f.z(), f.var(), f.es(), h.var(),
                     (long) f.beyond(), f.expectedBeyond(), f.fit().skew(), f.fit().excessKurtosis(), f.zEs(), f.esFactor(), (long) h.k(),
@@ -228,6 +257,12 @@ final class MarketParametric {
                 return at + n;
             }
 
+            /** The historical VaR of a range at the configured confidence: the k-th smallest negated (the interpolated rule between two ranks). */
+            private String hvar(String v, int k) {
+                return options.calc().rule() == com.ash.risk.market.calc.VarMath.RankRule.INTERPOLATED
+                        ? MarketHorizon.interpolated(v, n, options.calc().confidence()) : "-SMALL(" + v + "," + k + ")";
+            }
+
             private String mean(String v, String w, boolean equal) {
                 return equal ? "AVERAGE(" + v + ")" : "SUMPRODUCT(" + w + "," + v + ")";
             }
@@ -258,8 +293,9 @@ final class MarketParametric {
                         ParametricVar.esFactor(ce), "decimal");
                 int row = at + 3;
                 main.row(row).text(0, components ? "NODE_ID / CHILD" : "NODE_ID", "header").text(1, "MU", "header").text(2, "SIGMA", "header")
-                        .text(3, "PVAR", "header").text(4, "PES", "header");
+                        .text(3, "PVAR", "header").text(4, "PES", "header").text(5, "HVAR", "header");
                 int firstRow = row + 1;
+                int kHist = com.ash.risk.market.calc.VarMath.rank(n, c);
                 for (int i = 0; i < nodes.size(); i++) {
                     row++;
                     String v = AnswerBook.range(i + 2, first + 1, first + n);
@@ -267,7 +303,8 @@ final class MarketParametric {
                     main.row(row).text(0, nodes.get(i).id(), "normal").formula(1, mean(v, w, equal), f.fit().mu(), "decimal")
                             .formula(2, sigma(v, w, equal), f.fit().sigma(), "decimal")
                             .formula(3, "$B$" + zRow + "*C" + row + "-B" + row, f.var(), "decimal")
-                            .formula(4, "C" + row + "*$B$" + fRow + "-B" + row, f.es(), "decimal");
+                            .formula(4, "C" + row + "*$B$" + fRow + "-B" + row, f.es(), "decimal")
+                            .formula(5, hvar(v, kHist), options.calc().measures(vectors.get(i)).var(), "decimal");   // the historical VaR beside it
                 }
                 if (!nodes.isEmpty()) {
                     int answerFirst = 0;                                // the answer's first row is its least NODE_ID (the output's key order)
@@ -280,6 +317,7 @@ final class MarketParametric {
                     wb.name(AnswerBook.name("node-pvar", "SIGMA"), main.name(), "$C$" + named);
                     wb.name(AnswerBook.name("node-pvar", "PVAR"), main.name(), "$D$" + named);
                     wb.name(AnswerBook.name("node-pvar", "PES"), main.name(), "$E$" + named);
+                    wb.name(AnswerBook.name("node-pvar", "HVAR"), main.name(), "$F$" + named);
                 }
                 if (!components) {
                     return row;

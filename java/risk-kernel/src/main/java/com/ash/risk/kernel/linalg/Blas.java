@@ -405,9 +405,9 @@ public final class Blas {
     public record Choice(LinearAlgebra la, Status status) {}
 
     /**
-     * The linear algebra of one engine instance (ENGINE_SPEC 8.4: native code only from the engine's own JAR, behind a guard that falls
-     * back to Java; no static binding: the choice is the instance's): {@code java} true (the engine's option that forces the exact path)
-     * is Java; otherwise the bundled OpenBLAS unpacked under {@code nativeDir} (the engine's work folder) behind {@link GuardedBlas} when it
+     * The linear algebra of one engine instance (ENGINE_SPEC 8.4, 17.1: JavaCPP and OpenBLAS are the host's, one copy per JVM, behind a guard that
+     * falls back to Java, also where a host provides none; no static binding: the choice is the instance's): {@code java} true (the engine's option that forces the exact path)
+     * is Java; otherwise the host's OpenBLAS unpacked under {@code nativeDir} (the engine's work folder, when the host has not unpacked it already) behind {@link GuardedBlas} when it
      * loads and passes its self-test, else Java with the reason. Never throws. What is process-wide, and why: a JNI library is loaded once
      * per JVM, and JavaCPP 1.5 reads its unpack folder and its native-memory check only from JVM system properties at its first load (it
      * has no other API): the first load sets {@code org.bytedeco.javacpp.cachedir} (the first instance's work folder, so nothing is

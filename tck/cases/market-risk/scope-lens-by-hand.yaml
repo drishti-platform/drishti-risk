@@ -1,0 +1,240 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of the lens on the scope outputs (i9a lane E1: V1, V2, V6, V7, V8, V9, V10): a row set read through Drishti's in-tree lens
+# (VarService.scoped with a VarLens: the scope's 1-day vector on the lens's scenario set, then VarLens.apply and VarLens.measures; the parts
+# through the same lens, VarViews.contributions; VarParametric.figures for the horizon rule; VarViews.listed and largest for the max-parts
+# cut; VarWhatIf in the answer's currency). Three positions sent whole, twelve scenarios (so 10-day windows exist: 3 of them), MGMT over
+# DESK: P1 and P2 on desk A, P3 on desk B (ordinals 0, 1, 2); a stress set of twelve; EUR at 0.5 USD so every conversion is exact. Every
+# value was worked by hand and checked in IEEE doubles in the same order of operations as the moved classes (VarMath, VarCalc, VarLens,
+# ParametricVar, VarWhatIfMath); a node's figure through the engine's row-set path is shown equal, to the bit, to node-var-horizon's and
+# node-pvar's in the same answer. Z, PVAR, PES, SKEW and the ES factor are compared within the descriptor's relative 1e-12.
+suite: market-risk/scope-lens-by-hand
+engine: market-risk
+since: "0.1"
+description: scope-var, scope-path, scope-backtest, scope-contributions (lens, scenario-day, part-by position with top), scope-pvar and scope-pcomponents through the 10-day, stressed and confidence lenses; the parametric horizon rule; a what-if in EUR.
+given:
+  snapshot: { date: "2026-01-20" }
+  options:
+    hierarchies:
+      - { id: MGMT, title: Management, levels: DESK, level-names: desk, ids: leaf, root-id: BANK, root-name: Bank }
+  inputs:
+    scenario-pv: absent
+    pnl-vector:
+      rows:
+        - { VECTOR_ID: V1, SCENARIO_SET_ID: HS-12, POSITION_ID: P1, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PV: 100, PNL: [ -10, 5, 3, -2, 7, -6, 1, 4, -3, 2, 8, -1 ] }
+        - { VECTOR_ID: V2, SCENARIO_SET_ID: HS-12, POSITION_ID: P2, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PV: 300, PNL: [ 4, -8, 1, 6, -5, 2, -7, 3, 0, -4, 1, 5 ] }
+        - { VECTOR_ID: V3, SCENARIO_SET_ID: HS-12, POSITION_ID: P3, TRADE_STATUS: NEW, CURRENCY: USD, DESK: B, TT_BOOK: B1, PV: 200, PNL: [ 2, 3, -9, 1, -2, 4, 6, -5, 3, 1, -6, 2 ] }
+        - { VECTOR_ID: S1, SCENARIO_SET_ID: HS-STRESS-12, POSITION_ID: P1, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PV: 100, PNL: [ -20, 1, 2, -3, 4, -5, 6, -7, 8, -9, 10, -11 ] }
+        - { VECTOR_ID: S2, SCENARIO_SET_ID: HS-STRESS-12, POSITION_ID: P2, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PV: 300, PNL: [ 3, -4, 5, -6, 7, -8, 9, -10, 11, -12, 1, 2 ] }
+        - { VECTOR_ID: S3, SCENARIO_SET_ID: HS-STRESS-12, POSITION_ID: P3, TRADE_STATUS: NEW, CURRENCY: USD, DESK: B, TT_BOOK: B1, PV: 200, PNL: [ 5, 5, -15, 5, 5, 5, -1, 5, 5, 5, 5, -2 ] }
+    scenario-set:
+      rows:
+        - { SCENARIO_SET_ID: HS-12, SET_TYPE: HISTORICAL, SCENARIO_DATES: "2026-01-02,2026-01-05,2026-01-06,2026-01-07,2026-01-08,2026-01-09,2026-01-12,2026-01-13,2026-01-14,2026-01-15,2026-01-16,2026-01-19" }
+        - { SCENARIO_SET_ID: HS-STRESS-12, SET_TYPE: STRESS, SCENARIO_DATES: "2008-09-02,2008-09-03,2008-09-04,2008-09-05,2008-09-08,2008-09-09,2008-09-10,2008-09-11,2008-09-12,2008-09-15,2008-09-16,2008-09-17" }
+    fx-scenario:
+      rows:
+        - { FX_SCENARIO_ID: FX-EUR, SCENARIO_SET_ID: HS-12, CURRENCY: EUR, RATE: 0.5, RATES: [ 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 ] }
+    var-limit: absent
+    system-basket: absent
+cases:
+  - id: a-node-whole-at-10-days-by-sum
+    source: "by hand: the book's rows are P1, P2 (desk A) and P3 (desk B), ordinals 0, 1, 2; desk A's 1-day P&L P1 + P2 summed in 10-day windows is [-7.0, 8.0, 15.0] (3 windows): VaR and ES 7 at k = 1, the same as node-var-horizon's MGMT~A (VarLens.tenDaySum, VarLens.measures)"
+    request: { outputs: [ scope-index, scope-var, node-var-horizon ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1 ], node: "MGMT~A", horizon: 10d, ten-day-method: sum }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-index:
+          subset: true
+          columns: [ ORDINAL, TRADE_ID, POSITION, SUPPLIED ]
+          rows:
+            - [ 0, P1, 0, true ]
+            - [ 1, P2, 1, true ]
+            - [ 2, P3, 2, true ]
+        scope-var:
+          columns: [ MEMBERS, HIDDEN, VAR, ES, VAR_SCENARIO, PNL ]
+          rows:
+            - [ 2, 0, 7, 7, 0, [ -7, 8, 15 ] ]
+        node-var-horizon:
+          columns: [ NODE_ID, HIERARCHY, SET, HORIZON, METHOD, SCENARIOS, VAR, ES ]
+          rows:
+            - [ "MGMT~A", MGMT, HS-12, 10D, SUM, 3, 7, 7 ]
+            - [ "MGMT~B", MGMT, HS-12, 10D, SUM, 3, 5, 5 ]
+            - [ "MGMT~BANK", MGMT, HS-12, 10D, SUM, 3, 3, 3 ]
+
+  - id: a-cross-desk-set-at-10-days-by-sqrt10
+    source: "by hand: P1 + P3 (rows 0 and 2, no node) is [-8.0, 8.0, -6.0, -1.0, 5.0, -2.0, 7.0, -1.0, 0.0, 3.0, 2.0, 1.0]; its worst day -8 (scenario 0) times sqrt(10) is VaR and ES (k = 1); PNL each day times sqrt(10)"
+    request: { outputs: [ scope-var ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 2 ], horizon: 10d, ten-day-method: sqrt10 }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-var:
+          columns: [ MEMBERS, HIDDEN, VAR, ES, VAR_SCENARIO, PNL ]
+          rows:
+            - [ 2, 0, "0x40394c583ada5b53", "0x40394c583ada5b53", 0, [ "0xc0394c583ada5b53", "0x40394c583ada5b53", "0xc032f9422c23c47e", "0xc0094c583ada5b53", "0x402f9f6e4990f228", "0xc0194c583ada5b53", "0x403622cd337f0fe9", "0xc0094c583ada5b53", 0, "0x4022f9422c23c47e", "0x40194c583ada5b53", "0x40094c583ada5b53" ] ]
+
+  - id: a-cross-desk-set-on-the-stress-set
+    source: "by hand: the same rows on the stress set HS-STRESS-12 (each trade's row there): P1 + P3 is [-15.0, 6.0, -13.0, 2.0, 9.0, 0.0, 5.0, -2.0, 13.0, -4.0, 15.0, -13.0]; the worst -15 (scenario 0): stressed VaR and ES 15"
+    request: { outputs: [ scope-var ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 2 ], stressed: true }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-var:
+          columns: [ MEMBERS, HIDDEN, VAR, ES, VAR_SCENARIO, PNL ]
+          rows:
+            - [ 2, 0, 15, 15, 0, [ -15, 6, -13, 2, 9, 0, 5, -2, 13, -4, 15, -13 ] ]
+
+  - id: a-node-whole-on-the-stress-set-is-node-var-horizon
+    source: "by hand: desk A on the stress set is S1 + S2 = [-17.0, -3.0, 7.0, -9.0, 11.0, -13.0, 15.0, -17.0, 19.0, -21.0, 11.0, -9.0], its stored aggregate; the worst -21 (scenario 9): VaR and ES 21, node-var-horizon's MGMT~A to the bit"
+    request: { outputs: [ scope-var, node-var-horizon ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1 ], node: "MGMT~A", stressed: true }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-var:
+          columns: [ MEMBERS, HIDDEN, VAR, ES, VAR_SCENARIO, PNL ]
+          rows:
+            - [ 2, 0, 21, 21, 9, [ -17, -3, 7, -9, 11, -13, 15, -17, 19, -21, 11, -9 ] ]
+        node-var-horizon:
+          columns: [ NODE_ID, HIERARCHY, SET, HORIZON, METHOD, SCENARIOS, VAR, ES ]
+          rows:
+            - [ "MGMT~A", MGMT, HS-STRESS-12, 1D, null, 12, 21, 21 ]
+            - [ "MGMT~B", MGMT, HS-STRESS-12, 1D, null, 12, 15, 15 ]
+            - [ "MGMT~BANK", MGMT, HS-STRESS-12, 1D, null, 12, 16, 16 ]
+
+  - id: another-confidence-on-a-cross-desk-set
+    source: "by hand: P1 + P3 at 75% VaR and 80% ES: k = ceil(12 x 0.25) = 3 and ceil(12 x 0.2) = 3 (VarMath.rank); worst first -8, -6, -2: VaR 2 (scenario 5), ES 16/3"
+    request: { outputs: [ scope-var ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 2 ], lens-confidence: 0.75, lens-es-confidence: 0.8 }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-var:
+          columns: [ MEMBERS, HIDDEN, VAR, ES, VAR_SCENARIO, PNL ]
+          rows:
+            - [ 2, 0, 2, "0x4015555555555555", 5, [ -8, 8, -6, -1, 5, -2, 7, -1, 0, 3, 2, 1 ] ]
+
+  - id: the-path-of-a-cross-desk-set-at-10-days
+    source: "by hand: P1 + P3 in 10-day windows is [5.0, 15.0, 8.0]: worst first windows 0, 2, 1; VaR and ES -5 (a gain) at k = 1; 2 bins over 5..15: [2, 1]; window i runs from scenario i to i + 9 (Drishti's windowFrom and the window's date)"
+    request: { outputs: [ scope-path ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 2 ], bins: 2, horizon: 10d, ten-day-method: sum }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-path:
+          columns: [ MEMBERS, HIDDEN, VAR, ES, VAR_SCENARIO, K, ES_COUNT, PNL, ORDER, EDGES, COUNTS, WINDOW_FROM, WINDOW_TO, FROM, FROM_PNL, PART_KEYS ]
+          rows:
+            - [ 2, 0, -5, -5, 0, 1, 1, [ 5, 15, 8 ], [ 0, 2, 1 ], [ 5, 10, 15 ], [ 2, 1 ], [ 0, 1, 2 ], [ 9, 10, 11 ], null, null, null ]
+
+  - id: the-stressed-replay-of-a-cross-desk-set
+    source: "by hand after Drishti's in-tree replay: the newest 5 stress days of P1 + P3 ([-2.0, 13.0, -4.0, 15.0, -13.0]) against today's stressed VaR and ES 15; stressed VaR is not backtested: no days tested, no exceptions"
+    request: { outputs: [ scope-backtest ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 2 ], days: 5, stressed: true }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-backtest:
+          columns: [ MEMBERS, FIRST, VAR, ES, DAYS, EXCEPTIONS, ZONE, KUPIEC_LR, KUPIEC_P, CHRISTOFFERSEN_LR, CHRISTOFFERSEN_P, PNL, FLAGS ]
+          rows:
+            - [ 2, 7, 15, 15, 0, null, null, null, null, null, null, [ -2, 13, -4, 15, -13 ], [ 0, 0, 0, 0, 0 ] ]
+
+  - id: contributions-of-a-cross-desk-set-at-10-days-on-a-scenario
+    source: "by hand after Drishti's in-tree contributions through a lens: each part's vector times sqrt(10), measured against the set's 10-day figures (the 1-day order, tail ranks 1..3 = scenarios 0, 2, 5, the 1-day VaR 8 times sqrt(10)); 2026-01-06 is scenario 2: P1 3 and P3 -9 times sqrt(10)"
+    request: { outputs: [ scope-contributions ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 2 ], parts: [ 0, -1, 2, -1 ], horizon: 10d, ten-day-method: sqrt10, scenario-day: "2026-01-06" }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-contributions:
+          columns: [ PART, MEMBERS, STANDALONE_VAR, STANDALONE_ES, COMPONENT_VAR, COMPONENT_ES, PCT, INCREMENTAL_VAR, POSITION, SCENARIO_PNL, PARTS, SUM_STANDALONE_VAR, SUM_COMPONENT_VAR, TRADE ]
+          rows:
+            - [ 0, 1, "0x403f9f6e4990f228", "0x403f9f6e4990f228", "0x40348e07afd16a34", "0x403f9f6e4990f228", "0x3fea000000000001", "0xc0094c583ada5b50", null, "0x4022f9422c23c47e", null, null, null, null ]
+            - [ 1, 1, "0x403c75e34235a6bd", "0x403c75e34235a6bd", "0x4012f9422c23c47d", "0xc0194c583ada5b53", "0x3fc7fffffffffffe", "0xc0194c583ada5b54", null, "0xc03c75e34235a6bd", null, null, null, null ]
+
+  - id: the-bank-by-position-the-largest-two-and-the-rest
+    source: "by hand after Drishti's max-parts cut: the bank's positions by gross size (PV 100, 300, 200): P2 and P3 are rows, P1 the REST row (PART -1, one position); SUM_STANDALONE_VAR the three standalone VaRs added in the book's order, SUM_COMPONENT_VAR the bank's own component over its tail (scenarios 2, 0, 9); scenario 3: P2 6, P3 1, P1 -2. Drishti's in-tree contributions (VarViews.listed, largest) keep P2 and P3 with no REST row and take the two totals over every position (VarPartTotals, VarMath.component); the engine's rows come in the output's key order (PART: the REST row first), the host sorts them as in-tree does (by component VaR, or by the scenario's P&L)"
+    request: { outputs: [ scope-contributions ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1, 2 ], node: "MGMT~BANK", part-by: position, top: 2, scenario-day: "3" }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-contributions:
+          columns: [ PART, MEMBERS, STANDALONE_VAR, STANDALONE_ES, COMPONENT_VAR, COMPONENT_ES, PCT, INCREMENTAL_VAR, POSITION, SCENARIO_PNL, PARTS, SUM_STANDALONE_VAR, SUM_COMPONENT_VAR, TRADE ]
+          rows:
+            - [ -1, 1, 10, 10, "0x4004000000000000", -3, "0x3fe0000000000000", -3, null, -2, 1, 27, 5, null ]
+            - [ 1, 1, 8, 8, "0xbfe0000000000000", -1, "0xbfb999999999999a", -3, 1, 6, null, null, null, null ]
+            - [ 2, 1, 9, 9, 3, 9, "0x3fe3333333333333", -1, 2, 1, null, null, null, null ]
+
+  - id: the-parametric-fit-of-a-node-whole-at-10-days-is-node-pvar
+    source: "by hand after ParametricVar.of on desk A's P&L times sqrt(10) (the lens rule): mean and sample standard deviation, z at 0.99, PVaR z sigma - mu, PES sigma phi(z_ES)/0.025 - mu; HVAR the lens's VaR (6 times sqrt(10)); node-pvar's MGMT~A row through the same lens"
+    request: { outputs: [ scope-pvar, node-pvar ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1 ], node: "MGMT~A", horizon: 10d, ten-day-method: sqrt10 }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-pvar:
+          columns: [ MEMBERS, HIDDEN, SCENARIOS, MU, SIGMA, Z, PVAR, PES, HVAR, BEYOND, EXPECTED_BEYOND, SKEW, EXCESS_KURTOSIS, Z_ES, ES_FACTOR, K, SCENARIO_SET, LAST_DAY ]
+          rows:
+            - [ 2, 0, 12, "0x3ff94c583ada5b53", "0x403035781cbb13ff", 2.3263478740408408, 36.126317516888115, 36.31198872768074, "0x4032f9422c23c47e", 0, "0x3fbeb851eb851ec0", 0.19671979454985428, "0xbff4eba1e6c958a4", 1.9599639845400536, 2.3378027922014155, 1, HS-12, "2026-01-19" ]
+        node-pvar:
+          columns: [ NODE_ID, HIERARCHY, SCENARIOS, MU, SIGMA, Z, PVAR, PES, HVAR, BEYOND, EXPECTED_BEYOND, SKEW, EXCESS_KURTOSIS, Z_ES, ES_FACTOR, K, SCENARIO_SET, LAST_DAY ]
+          rows:
+            - [ "MGMT~A", MGMT, 12, "0x3ff94c583ada5b53", "0x403035781cbb13ff", 2.3263478740408408, 36.126317516888115, 36.31198872768074, "0x4032f9422c23c47e", 0, "0x3fbeb851eb851ec0", 0.19671979454985428, "0xbff4eba1e6c958a4", 1.9599639845400536, 2.3378027922014155, 1, HS-12, "2026-01-19" ]
+            - [ "MGMT~B", MGMT, 12, "0x3cb0000000000000", "0x402caad8d9c9d6b2", 2.3263478740408408, 33.34513923168196, 33.50933042819825, "0x403c75e34235a6bd", 0, "0x3fbeb851eb851ec0", -0.7402264254935905, "0xbfe2f7eba17375ac", 1.9599639845400536, 2.3378027922014155, 1, HS-12, "2026-01-19" ]
+            - [ "MGMT~BANK", MGMT, 12, "0x3ff94c583ada5b53", "0x40244559395cf6f6", 2.3263478740408408, 21.99743524024771, 22.11353594871551, "0x402f9f6e4990f228", 0, "0x3fbeb851eb851ec0", 0.04325777893223122, "0xbfdd9f2a5cd326c0", 1.9599639845400536, 2.3378027922014155, 1, HS-12, "2026-01-19" ]
+
+  - id: the-parametric-fit-at-10-days-by-the-square-root-of-time
+    source: "by hand after Drishti's VarParametric.figures under horizon-rule square-root-of-time: P1 + P3's 1-day fit, its mean times 10 and sigma times sqrt(10), z and the ES factor the 1-day fit's; the scenarios beyond counted on the 10-day sums ([5.0, 15.0, 8.0]); HVAR -5 and K 1 the sums'; EXPECTED_BEYOND the 1-day fit's 12 x 0.01"
+    given: { options: { hierarchies: [ { id: MGMT, title: Management, levels: DESK, level-names: desk, ids: leaf, root-id: BANK, root-name: Bank } ], pvar-horizon-rule: square-root-of-time } }
+    request: { outputs: [ scope-pvar ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 2 ], horizon: 10d, ten-day-method: sum }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-pvar:
+          columns: [ MEMBERS, HIDDEN, SCENARIOS, MU, SIGMA, Z, PVAR, PES, HVAR, BEYOND, EXPECTED_BEYOND, SKEW, EXCESS_KURTOSIS, Z_ES, ES_FACTOR, K, SCENARIO_SET, LAST_DAY ]
+          rows:
+            - [ 2, 0, 3, "0x401aaaaaaaaaaaaa", "0x402e4fbf610f7e59", 2.3263478740408408, 28.590896367852437, 28.764504323742628, -5, 0, "0x3fbeb851eb851ec0", -0.19914606545423277, "0xbfe464e8cb2ffc80", 1.9599639845400536, 2.3378027922014155, 1, HS-12, "2026-01-19" ]
+
+  - id: parametric-components-of-the-bank-at-10-days
+    source: "by hand after ParametricVar.component: the bank's P&L times sqrt(10) fitted (the lens rule), each position's P&L times sqrt(10) against it: z cov/sigma - mu_i (the three add up to the bank's PVaR), standalone z sigma_i - mu_i, incremental PVaR(v) - PVaR(v - p_i)"
+    request: { outputs: [ scope-pcomponents ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1, 2 ], node: "MGMT~BANK", parts: [ 0, -1, 1, -1, 2, -1 ], horizon: 10d, ten-day-method: sqrt10 }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-pcomponents:
+          columns: [ PART, RHO, COMPONENT_PVAR, COMPONENT_PES, STANDALONE_PVAR, INCREMENTAL_PVAR, SIGMA, MU, COV ]
+          rows:
+            - [ 0, 0.18620358179689464, 5.194913056598212, 5.230873453026293, 37.11285507354982, -20.36077006940836, 16.8594906282018, 2.10818510677892, 31.818181818181813 ]
+            - [ 1, 0.318099899054918, 11.58602349552296, 11.640477810114053, 35.29278261199288, -11.151942687492472, 14.944341180973264, -0.5270462766947303, 48.18181818181818 ]
+            - [ 2, 0.15643955335985565, 5.216498688126526, 5.242184685575154, 33.34513923168196, -14.128882276640404, 14.33368568981982, 2.220446049250313e-16, 22.727272727272734 ]
+
+  - id: a-what-if-in-euros
+    source: "by hand: EUR at 0.5 USD in every scenario, so the bank in EUR is twice its USD P&L ([-8.0, 0.0, -10.0, 10.0, 0.0, 0.0, 0.0, 4.0, 0.0, -2.0, 6.0, 12.0]; ScenarioFx.convert, PV 100, 300 and 200 cancel); T1 (-30 on scenario 3, in EUR) makes scenario 3 the worst, -20: VaR 10 before and 20 after, T1's incremental 10 in order and alone; its component over the after tail (scenarios 3, 2, 0) is 30/3 x 20/(38/3); its component ES 30; the stress length (250) covers the 12 days: the stressed VaR the VaR"
+    request: { outputs: [ what-if ], params: { scenario-set: "", window: 0, currency: EUR, node: "", trades: [ { LABEL: T1, FACTOR: 1.0, PNL: [ 0, 0, 0, -30, 0, 0, 0, 0, 0, 0, 0, 0 ] } ] }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        what-if:
+          columns: [ ROW, FACTOR, VAR, ES, INCREMENTAL_VAR, INCREMENTAL_ALONE, COMPONENT_VAR, COMPONENT_ES, STRESSED_VAR ]
+          rows:
+            - [ AFTER, null, 20, 20, 10, null, null, null, 20 ]
+            - [ BEFORE, null, 10, 10, null, null, null, null, 10 ]
+            - [ "TRADE:T1", 1, 30, 30, 10, 10, "0x402f9435e50d7944", 30, null ]
+
+  - id: the-stress-set-without-a-trade-keys-the-positions-of-the-normal-set
+    source: "by hand after Drishti's VarEngineParts (the host maps POSITION and PART_KEYS against the normal set's book): the stress set holds no row of P1, so its book's positions are P2 (0) and P3 (1); the normal set's are P1 (0), P2 (1), P3 (2). The bank on the stress set is S2 + S3 = [8, 1, -10, -1, 12, -3, 8, -5, 16, -7, 6, 0]: VaR and ES 10 (scenario 2); P2 alone S2, worst -12; P3 alone S3, worst -15; the part that lost most each scenario (the first on a tie) [P2, P2, P3, P2, P3, P2, P3, P2, P3, P2, P2, P3]; the keys are the normal set's positions 1 and 2, not the stress book's 0 and 1"
+    given:
+      inputs:
+        pnl-vector:
+          rows:
+            - { VECTOR_ID: V1, SCENARIO_SET_ID: HS-12, POSITION_ID: P1, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PV: 100, PNL: [ -10, 5, 3, -2, 7, -6, 1, 4, -3, 2, 8, -1 ] }
+            - { VECTOR_ID: V2, SCENARIO_SET_ID: HS-12, POSITION_ID: P2, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PV: 300, PNL: [ 4, -8, 1, 6, -5, 2, -7, 3, 0, -4, 1, 5 ] }
+            - { VECTOR_ID: V3, SCENARIO_SET_ID: HS-12, POSITION_ID: P3, TRADE_STATUS: NEW, CURRENCY: USD, DESK: B, TT_BOOK: B1, PV: 200, PNL: [ 2, 3, -9, 1, -2, 4, 6, -5, 3, 1, -6, 2 ] }
+            - { VECTOR_ID: S2, SCENARIO_SET_ID: HS-STRESS-12, POSITION_ID: P2, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PV: 300, PNL: [ 3, -4, 5, -6, 7, -8, 9, -10, 11, -12, 1, 2 ] }
+            - { VECTOR_ID: S3, SCENARIO_SET_ID: HS-STRESS-12, POSITION_ID: P3, TRADE_STATUS: NEW, CURRENCY: USD, DESK: B, TT_BOOK: B1, PV: 200, PNL: [ 5, 5, -15, 5, 5, 5, -1, 5, 5, 5, 5, -2 ] }
+    request: { outputs: [ scope-contributions, scope-path ], params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1, 2 ], node: "MGMT~BANK", part-by: position, bins: 2, stressed: true }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        scope-contributions:
+          subset: true
+          columns: [ PART, MEMBERS, STANDALONE_VAR, STANDALONE_ES, POSITION, TRADE ]
+          rows:
+            - [ 0, 1, 12, 12, 1, null ]
+            - [ 1, 1, 15, 15, 2, null ]
+        scope-path:
+          subset: true
+          columns: [ MEMBERS, VAR, ES, FROM, PART_KEYS ]
+          rows:
+            - [ 2, 10, 10, [ 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1 ], [ 1, 2 ] ]
