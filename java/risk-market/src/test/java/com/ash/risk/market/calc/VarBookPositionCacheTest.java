@@ -41,6 +41,7 @@ class VarBookPositionCacheTest {
     void keptWithinTheLimitAndEqualPastIt() {
         {
             VarBook free = VarIntradayTest.build(VarIntradayTest.MORNING, null);
+            free.positionCacheBytes(Long.MAX_VALUE);                    // the host's grant; a book keeps none until it is given one
             double[][] all = new double[free.positionCount()][];
             for (int p = 0; p < free.positionCount(); p++) {
                 all[p] = free.positionVector(p);

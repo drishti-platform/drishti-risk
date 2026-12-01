@@ -121,9 +121,9 @@ public final class VarBook {
      */
     private final Map<Integer, double[]> positionCache = new ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicLong positionCached = new java.util.concurrent.atomic.AtomicLong();
-    private volatile long positionCacheLimit = Runtime.getRuntime().maxMemory() / 16;
+    private volatile long positionCacheLimit;
 
-    /** The most bytes one date's heap-tier position vectors may keep (the server sets a quarter of the date's memory budget). */
+    /** The most bytes one date's heap-tier position vectors may keep (the host sets it from the budget it gave: none until it does, so a book never sizes itself from the heap; the engine sets none: the budget holds the skeleton, vectors are summed on each ask). */
     public void positionCacheBytes(long bytes) {
         positionCacheLimit = Math.max(0, bytes);
     }
