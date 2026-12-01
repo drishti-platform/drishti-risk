@@ -21,7 +21,7 @@ public final class BlasProbe {
     private BlasProbe() {}
 
     public static void main(String[] args) {
-        LinearAlgebra la = Blas.choose(true, null).la();
+        LinearAlgebra la = Blas.choose(true).la();
         double[] c = new double[1];
         la.dgemm(false, false, 1, 1, 3, 1.0, new double[] {1, 2, 3}, 0, 1, new double[] {1, 1, 1}, 0, 3, 0.0, c, 0, 1);
         System.out.println("probe: " + la.name() + " " + c[0]);

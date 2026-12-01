@@ -15,7 +15,6 @@
  */
 package com.ash.risk.kernel.linalg;
 
-import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -131,13 +130,10 @@ public final class Blas {
     /**
      * The settings of a binding.
      *
-     * @param mode {@code drishti.native.blas.mode}
-     * @param cacheDir where the bundled library is unpacked ({@code drishti.native.cache-dir}, under the data folder)
-     * @param maxCallBytes the most operand bytes one native call may take, larger calls run on Java ({@code drishti.native.blas.max-call-mb})
-     * @param maxNativeBytes JavaCPP's off-heap bound ({@code drishti.native.max-bytes-mb}; 0: its default)
+     * @param mode the engine's option: {@code java} forces the exact path
+     * @param maxCallBytes the most operand bytes one native call may take, larger calls run on Java
      */
-    public record Settings(Mode mode, Path cacheDir, long maxCallBytes, long maxNativeBytes) {
-    }
+    public record Settings(Mode mode, long maxCallBytes) {}
 
     /** What was bound: the implementation, the status at binding, and the guard (null on Java). */
     record Binding(LinearAlgebra la, Status status, GuardedBlas guard) {
@@ -159,7 +155,7 @@ public final class Blas {
 
     /** The choice for a set of settings (tests ask it for each mode). */
     static Binding select(Settings st) {
-        return select(st, () -> NativeBlas.load(st.cacheDir(), st.maxNativeBytes()));
+        return select(st, () -> NativeBlas.load());
     }
 
     /** {@link #select(Settings)} with the native implementation from {@code loader} (tests hand in one that fails or lies). */
@@ -167,11 +163,6 @@ public final class Blas {
         Mode mode = st.mode();
         if (mode == Mode.JAVA) {
             return new Binding(JavaBlas.INSTANCE, new Status(mode, "java", null, null, 0, "drishti.native.blas.mode is java"));
-        }
-        String platform = NativeBlas.unsupported(System.getProperty("os.name", ""), System.getProperty("os.arch", ""),
-                System.getProperty("sun.arch.data.model"));
-        if (platform != null) {                                           // 32-bit, ARM, macOS...: nothing bundled, nothing tried
-            return new Binding(JavaBlas.INSTANCE, new Status(mode, "java", null, null, 0, platform));
         }
         LinearAlgebra nb;
         try {
@@ -204,21 +195,17 @@ public final class Blas {
     public record Choice(LinearAlgebra la, Status status) {}
 
     /**
-     * The linear algebra of one engine instance (ENGINE_SPEC 8.4, 17.1: JavaCPP and OpenBLAS are the host's, one copy per JVM, behind a guard that
-     * falls back to Java, also where a host provides none; no static binding: the choice is the instance's): {@code java} true (the engine's option that forces the exact path)
-     * is Java; otherwise the host's OpenBLAS unpacked under {@code nativeDir} (the engine's work folder, when the host has not unpacked it already) behind {@link GuardedBlas} when it
-     * loads and passes its self-test, else Java with the reason. Never throws. What is process-wide, and why: a JNI library is loaded once
-     * per JVM, and JavaCPP 1.5 reads its unpack folder and its native-memory check only from JVM system properties at its first load (it
-     * has no other API): the first load sets {@code org.bytedeco.javacpp.cachedir} (the first instance's work folder, so nothing is
-     * written under the user's home) and {@code org.bytedeco.javacpp.maxPhysicalBytes} 0 (its resident-memory check would count the
-     * server's heap), each only when absent; nothing else (no {@code maxBytes}: the engine hands JavaCPP Java arrays, never its pointers).
+     * The linear algebra of one engine instance (ENGINE_SPEC 8.4, 17.1: JavaCPP and OpenBLAS are the host's, one copy per JVM, behind a
+     * guard that falls back to Java, also where a host provides none; no static binding: the choice is the instance's): {@code java} true
+     * (the engine's option that forces the exact path) is Java; otherwise the host's OpenBLAS behind {@link GuardedBlas} when it loads and
+     * passes its self-test, else Java with the reason. Never throws. The library's unpack folder and limits are the host's to set
+     * ({@code org.bytedeco.javacpp.cachedir}, {@code maxPhysicalBytes}); the engine reads no system property.
      */
-    public static Choice choose(boolean java, Path nativeDir) {
-        Settings st = new Settings(java ? Mode.JAVA : Mode.AUTO, java ? null : nativeDir, 256L << 20, 0L);
-        return choose(st, () -> NativeBlas.load(st.cacheDir(), st.maxNativeBytes()));
+    public static Choice choose(boolean java) {
+        return choose(new Settings(java ? Mode.JAVA : Mode.AUTO, 256L << 20), () -> NativeBlas.load());
     }
 
-    /** {@link #choose(boolean, Path)} with the native implementation from {@code loader} (a test hands in one that fails). */
+    /** {@link #choose(boolean)} with the native implementation from {@code loader} (a test hands in one that fails). */
     static Choice choose(Settings st, Supplier<LinearAlgebra> loader) {
         Binding b = select(st, loader);
         return new Choice(b.la(), b.status());

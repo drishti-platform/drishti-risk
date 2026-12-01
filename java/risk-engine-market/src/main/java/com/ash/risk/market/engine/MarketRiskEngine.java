@@ -94,7 +94,7 @@ public final class MarketRiskEngine implements Engine {
         // the summation runs on the host's executor (ENGINE_SPEC 8.5 rule 3): one per engine instance, never a static one
         // the linear algebra, bound once per engine instance (ENGINE_SPEC 8.4: OpenBLAS from this JAR behind the guard, else Java)
         MarketOptions.LinearAlgebraChoice want = options.linearAlgebra();
-        Blas.Choice la = Blas.choose(want.java(), context.workDir().resolve("native"));
+        Blas.Choice la = Blas.choose(want.java());
         linearAlgebra = la;
         if (!want.java() && !la.status().isNative()) {
             context.log().warn("linear algebra: Java (" + la.status().reason() + "); the figures are the same, the many-scope sums slower");

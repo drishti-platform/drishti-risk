@@ -17,9 +17,6 @@ package com.ash.risk.kernel.linalg;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Locale;
 import java.util.Properties;
 import org.bytedeco.javacpp.Loader;
 import org.bytedeco.openblas.global.openblas_nolapack;
@@ -29,9 +26,7 @@ import org.bytedeco.openblas.global.openblas_nolapack;
  * {@code linux-x86_64} and {@code windows-x86_64} builds; nothing to install on a server). The <b>only</b> class of Drishti that names
  * {@code org.bytedeco} (ArchitectureRulesTest); built only by {@link Blas}.
  *
- * <p>Loaded once per process. JavaCPP unpacks the library into its cache, which Drishti puts under the data folder
- * ({@code drishti.native.cache-dir}, default {@code <data>/native-cache}; the property {@code org.bytedeco.javacpp.cachedir}), never a
- * hidden folder in the user's home. Once loaded, OpenBLAS runs <b>one thread per call</b> ({@code openblas_set_num_threads(1)}): Drishti's
+ * <p>The library is the host's (JavaCPP unpacks it into the folder the host's {@code org.bytedeco.javacpp.cachedir} names). Once loaded, OpenBLAS runs <b>one thread per call</b> ({@code openblas_set_num_threads(1)}): Drishti's
  * own pools parallelise. Before it is used {@link GuardedBlas#selfTest()} must agree with {@link JavaBlas} to a relative 1e-12, and it is only
  * ever called through {@link GuardedBlas}. Other
  * platforms (macOS, ARM) have no bundled build here: {@code auto} serves Java there.
@@ -129,90 +124,20 @@ public final class NativeBlas implements LinearAlgebra {
 
     // ---- loading ---------------------------------------------------------------------------------------------------------------
 
-    private static NativeBlas loaded;
-    private static BlasUnavailableException failed;
-
-    /** The platforms with a bundled build (the jars Drishti ships): 64-bit Java on Linux or Windows, x86-64. */
-    static boolean bundledFor(String os, String arch) {
-        return unsupported(os, arch, null) == null;
-    }
-
     /**
-     * Null when the bundled build fits this platform; else why not, naming it ({@code no bundled OpenBLAS for linux-aarch64},
-     * {@code ...; 32-bit JVM}). Checked before anything is loaded.
+     * The host's OpenBLAS, loaded (JavaCPP loads a JNI library once per JVM and answers the same later) and set to one thread per call. No
+     * static state and no system property is read: the library, its unpack folder and its limits are the host's (ENGINE_SPEC 17.1 rule 2);
+     * the engine only tries it. Whatever fails is {@link BlasUnavailableException} with the reason; the caller serves Java.
      *
-     * @param dataModel {@code sun.arch.data.model} ({@code 64}, {@code 32}; null: from the architecture)
-     */
-    static String unsupported(String os, String arch, String dataModel) {
-        String o = os.toLowerCase(Locale.ROOT);
-        String a = arch.toLowerCase(Locale.ROOT);
-        String family = o.startsWith("linux") ? "linux" : o.startsWith("windows") ? "windows" : o.contains("mac") ? "macosx" : o.replace(' ', '_');
-        String platform = family + "-" + a;
-        boolean x64 = a.equals("amd64") || a.equals("x86_64");
-        if ("32".equals(dataModel)) {
-            return "no bundled OpenBLAS for " + platform + "; a 32-bit JVM (a 64-bit Java 21 is needed)";
-        }
-        if (!x64 || !(family.equals("linux") || family.equals("windows"))) {
-            return "no bundled OpenBLAS for " + platform + " (bundled: linux-x86_64 and windows-x86_64)";
-        }
-        return null;
-    }
-
-    /**
-     * The bundled OpenBLAS, loaded and checked; the same instance for the life of the process (a JNI library cannot be loaded twice).
-     *
-     * @param cacheDir where JavaCPP unpacks the library (under the data folder); null keeps a cache folder already set
      * @throws BlasUnavailableException with the reason, when it cannot be used
      */
-    static synchronized NativeBlas load(Path cacheDir) {
-        return load(cacheDir, 0);
-    }
-
-    /**
-     * {@link #load(Path)}, bounding JavaCPP's own off-heap allocations ({@code org.bytedeco.javacpp.maxBytes}) to {@code maxNativeBytes}
-     * (0: JavaCPP's default) and turning off its resident-memory check ({@code maxPhysicalBytes}: the server's heap and caches are counted
-     * there and would refuse allocations for the wrong reason). Drishti hands JavaCPP Java arrays, bounded per call by
-     * {@link GuardedBlas}.
-     */
-    static synchronized NativeBlas load(Path cacheDir, long maxNativeBytes) {
-        if (loaded == null && failed == null) {
-            if (maxNativeBytes > 0 && System.getProperty("org.bytedeco.javacpp.maxBytes") == null) {
-                System.setProperty("org.bytedeco.javacpp.maxBytes", Long.toString(maxNativeBytes));
-            }
-            if (System.getProperty("org.bytedeco.javacpp.maxPhysicalBytes") == null) {
-                System.setProperty("org.bytedeco.javacpp.maxPhysicalBytes", "0");
-            }
-        }
-        return loadOnce(cacheDir);
-    }
-
-    private static synchronized NativeBlas loadOnce(Path cacheDir) {   // pinning-ok: once per JVM, at the first use, never per request
-        if (loaded != null) {
-            return loaded;
-        }
-        if (failed != null) {
-            throw failed;                                                  // JavaCPP tries once per process: the first reason stays
-        }
-        String why = unsupported(System.getProperty("os.name", ""), System.getProperty("os.arch", ""), System.getProperty("sun.arch.data.model"));
-        if (why != null) {
-            throw new BlasUnavailableException(why, null);
-        }
+    static NativeBlas load() {
         try {
-            if (cacheDir != null && System.getProperty("org.bytedeco.javacpp.cachedir") == null) {
-                Files.createDirectories(cacheDir);
-                System.setProperty("org.bytedeco.javacpp.cachedir", cacheDir.toAbsolutePath().toString());
-            }
             String lib = Loader.load(openblas_nolapack.class);
-            openblas_nolapack.blas_set_num_threads(1);                    // openblas_set_num_threads(1): Drishti's pools own parallelism
-            NativeBlas nb = new NativeBlas(lib, bundledVersion());       // checked against Java by Blas (GuardedBlas.selfTest) before use
-            loaded = nb;
-            return nb;
-        } catch (BlasUnavailableException e) {
-            failed = e;
-            throw e;
-        } catch (IOException | RuntimeException | LinkageError e) {
-            failed = new BlasUnavailableException("the bundled OpenBLAS did not load: " + e, e);
-            throw failed;
+            openblas_nolapack.blas_set_num_threads(1);                    // openblas_set_num_threads(1): the engine's pools own parallelism
+            return new NativeBlas(lib, bundledVersion());                 // checked against Java by Blas (GuardedBlas.selfTest) before use
+        } catch (RuntimeException | LinkageError e) {
+            throw new BlasUnavailableException("the OpenBLAS did not load: " + e, e);
         }
     }
 

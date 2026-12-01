@@ -83,6 +83,8 @@
           <tempDir>tmp</tempDir>
           <argLine>-Djava.io.tmpdir=${project.build.directory}/tmp</argLine>
           <systemPropertyVariables>
+            <org.bytedeco.javacpp.cachedir>${project.build.directory}/native-cache</org.bytedeco.javacpp.cachedir>
+            <org.bytedeco.javacpp.maxPhysicalBytes>0</org.bytedeco.javacpp.maxPhysicalBytes>
             <engine.jar>${project.build.directory}/drishti-risk-ccr-${project.version}.jar</engine.jar>
             <engine.cases>${maven.multiModuleProjectDirectory}/../tck/cases</engine.cases>
             <engine.kit.out>${project.build.directory}/kit</engine.kit.out>

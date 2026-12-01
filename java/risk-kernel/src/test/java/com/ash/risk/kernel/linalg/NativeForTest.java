@@ -15,17 +15,15 @@
  */
 package com.ash.risk.kernel.linalg;
 
-import java.nio.file.Path;
-
 /** The bundled OpenBLAS for a test (shared with the lines of business through the kernel's test JAR), or null where it cannot load. */
 public final class NativeForTest {
 
     private NativeForTest() {}
 
-    /** The bundled OpenBLAS unpacked under the test JVM's temporary folder (surefire's {@code target/tmp}), or null: the test skips its native half. */
+    /** The bundled OpenBLAS (its unpack folder is the surefire's {@code org.bytedeco.javacpp.cachedir}), or null: the test skips its native half. */
     public static LinearAlgebra orNull() {
         try {
-            return NativeBlas.load(Path.of(System.getProperty("java.io.tmpdir"), "native-cache"));
+            return NativeBlas.load();
         } catch (BlasUnavailableException e) {
             return null;
         }

@@ -120,6 +120,9 @@
           <tempDir>tmp</tempDir>
           <argLine>@{argLine} -Djava.io.tmpdir=${project.build.directory}/tmp</argLine>
           <systemPropertyVariables>
+            <!-- the host's JavaCPP settings, as a host sets them: the unpack folder under the build, no resident-memory check -->
+            <org.bytedeco.javacpp.cachedir>${project.build.directory}/native-cache</org.bytedeco.javacpp.cachedir>
+            <org.bytedeco.javacpp.maxPhysicalBytes>0</org.bytedeco.javacpp.maxPhysicalBytes>
             <risk.repo.root>${maven.multiModuleProjectDirectory}/..</risk.repo.root>
             <!-- a Drishti checkout holding the reference data the moved equivalence tests read (data/testdata/market-risk and
                  counterparty-risk, the packs' capital files, docs/architecture/capital-parameters): -Drisk.reference.dir=/abs/drishti;

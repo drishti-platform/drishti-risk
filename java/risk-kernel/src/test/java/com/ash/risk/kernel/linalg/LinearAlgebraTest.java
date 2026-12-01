@@ -126,37 +126,8 @@ class LinearAlgebraTest {
     }
 
     @Test
-    void autoFallsBackToJavaLoudlyWhereNothingIsBundledAndNeverThrows() {
-        String os = System.getProperty("os.name");
-        String arch = System.getProperty("os.arch");
-        String model = System.getProperty("sun.arch.data.model");
-        try {
-            System.setProperty("os.name", "Mac OS X");
-            System.setProperty("os.arch", "aarch64");                      // Apple silicon: not tried, Java with the reason
-            Blas.Status s = Blas.select(new Blas.Settings(Blas.Mode.AUTO, null, 0, 0)).status();
-            assertThat(s.implementation()).isEqualTo("java");
-            assertThat(s.degraded()).isTrue();
-            assertThat(s.health()).isEqualTo("DEGRADED");
-            assertThat(s.summary()).isEqualTo("java (no bundled OpenBLAS for macosx-aarch64 (bundled: linux-x86_64 and windows-x86_64))");
-            assertThat(String.join("\n", s.banner())).contains("NATIVE BLAS NOT LOADED").contains("Reason: no bundled OpenBLAS for macosx-aarch64")
-                    .contains("pure-Java path: results identical").contains("drishti.native.blas.mode: java");
-            System.setProperty("os.name", "Linux");
-            System.setProperty("os.arch", "amd64");
-            System.setProperty("sun.arch.data.model", "32");                // a 32-bit JVM on x86-64
-            assertThat(Blas.select(new Blas.Settings(Blas.Mode.AUTO, null, 0, 0)).status().reason()).isEqualTo(
-                    "no bundled OpenBLAS for linux-amd64; a 32-bit JVM (a 64-bit Java 21 is needed)");
-            System.setProperty("sun.arch.data.model", "64");
-            System.setProperty("os.name", "Windows 11");
-            System.setProperty("os.arch", "aarch64");                      // Windows on ARM
-            assertThat(Blas.select(new Blas.Settings(Blas.Mode.AUTO, null, 0, 0)).status().reason()).contains("windows-aarch64");
-        } finally {
-            System.setProperty("os.name", os);
-            System.setProperty("os.arch", arch);
-            if (model != null) {
-                System.setProperty("sun.arch.data.model", model);
-            }
-        }
-        Blas.Status j = Blas.select(new Blas.Settings(Blas.Mode.JAVA, null, 0, 0)).status();       // chosen: no warning
+    void javaChosenIsNotDegradedAndSaysSo() {
+        Blas.Status j = Blas.select(new Blas.Settings(Blas.Mode.JAVA, 0)).status();       // chosen: no warning
         assertThat(j.degraded()).isFalse();
         assertThat(j.banner()).isEmpty();
         assertThat(j.health()).isEqualTo("OK");
@@ -164,13 +135,9 @@ class LinearAlgebraTest {
     }
 
     @Test
-    void theBundledLibraryUnpacksUnderTheConfiguredCacheAndRunsOneThread() {
-        assumeTrue(NativeBlas.bundledFor(System.getProperty("os.name"), System.getProperty("os.arch")), "no bundled build for this platform");
+    void theHostsLibraryRunsOneThread() {
         LinearAlgebra nb = NativeForTest.orNull();
         assumeTrue(nb != null, "the bundled OpenBLAS did not load here");
-        String cache = System.getProperty("org.bytedeco.javacpp.cachedir");
-        assertThat(cache).isNotNull().doesNotContain("/.javacpp");
-        assertThat(((NativeBlas) nb).library()).startsWith(cache);
         assertThat(NativeBlas.threads()).isEqualTo(1);
         assertThat(((NativeBlas) nb).version()).isEqualTo("0.3.26");
     }
@@ -181,14 +148,6 @@ class LinearAlgebraTest {
                 .containsExactly(Blas.Mode.AUTO, Blas.Mode.JAVA, Blas.Mode.AUTO, Blas.Mode.AUTO);
         assertThat(Blas.Mode.known("native")).isFalse();
         assertThat(Blas.Mode.known("java")).isTrue();
-    }
-
-    @Test
-    void bundledBuildsAreLinuxAndWindowsOnX86() {
-        assertThat(NativeBlas.bundledFor("Linux", "amd64")).isTrue();
-        assertThat(NativeBlas.bundledFor("Windows 11", "amd64")).isTrue();
-        assertThat(NativeBlas.bundledFor("Mac OS X", "aarch64")).isFalse();
-        assertThat(NativeBlas.bundledFor("Linux", "aarch64")).isFalse();
     }
 
     static double[] random(Random r, int n) {

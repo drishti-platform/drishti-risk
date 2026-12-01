@@ -147,7 +147,7 @@ class BlasResilienceTest {
 
     @Test
     void wrongNumbersFailTheSelfTestAtStartAndAutoServesJava() {
-        Blas.Binding b = Blas.select(new Blas.Settings(Blas.Mode.AUTO, null, 0, 0), () -> new Spoiled(Spoiled.How.WRONG, 0));
+        Blas.Binding b = Blas.select(new Blas.Settings(Blas.Mode.AUTO, 0), () -> new Spoiled(Spoiled.How.WRONG, 0));
         assertThat(b.la()).isSameAs(JavaBlas.INSTANCE);
         assertThat(b.now().degraded()).isTrue();
         assertThat(b.now().reason()).startsWith("self-test failed: dgemm");
@@ -157,7 +157,7 @@ class BlasResilienceTest {
     @Test
     void theScheduledSelfTestTripsTheBreakerWhenNativeGoesWrongLater() {
         Spoiled s = new Spoiled(Spoiled.How.WRONG, 10_000);            // right at start, wrong later
-        Blas.Binding b = Blas.select(new Blas.Settings(Blas.Mode.AUTO, null, 0, 0), () -> s);
+        Blas.Binding b = Blas.select(new Blas.Settings(Blas.Mode.AUTO, 0), () -> s);
         assertThat(b.now().isNative()).isTrue();
         assertThat(b.guard().selfTest()).isNull();
         s.calls.set(10_000);
@@ -170,7 +170,7 @@ class BlasResilienceTest {
 
     @Test
     void aLoaderThatDiesNeverStopsTheServer() {
-        Blas.Binding b = Blas.select(new Blas.Settings(Blas.Mode.AUTO, null, 0, 0), () -> {
+        Blas.Binding b = Blas.select(new Blas.Settings(Blas.Mode.AUTO, 0), () -> {
             throw new UnsatisfiedLinkError("no jniopenblas_nolapack in java.library.path");
         });
         assertThat(b.la()).isSameAs(JavaBlas.INSTANCE);
@@ -183,8 +183,7 @@ class BlasResilienceTest {
      */
     @Test
     void anEnginesAutoBindingFallsBackToJavaWithTheReasonWhenTheNativeLoadFails() {
-        java.nio.file.Path dir = java.nio.file.Path.of(System.getProperty("java.io.tmpdir"), "blas-choose-test");
-        Blas.Settings auto = new Blas.Settings(Blas.Mode.AUTO, dir, 256L << 20, 1024L << 20);
+        Blas.Settings auto = new Blas.Settings(Blas.Mode.AUTO, 256L << 20);
         Blas.Choice missing = Blas.choose(auto, () -> {
             throw new BlasUnavailableException("the bundled OpenBLAS is not in this JAR", null);
         });
@@ -197,7 +196,7 @@ class BlasResilienceTest {
         assertThat(broken.la()).isSameAs(JavaBlas.INSTANCE);
         assertThat(broken.status().reason()).contains("did not load").contains("libopenblas.so");
         java.util.concurrent.atomic.AtomicInteger tried = new java.util.concurrent.atomic.AtomicInteger();
-        Blas.Choice java = Blas.choose(new Blas.Settings(Blas.Mode.JAVA, null, 256L << 20, 1024L << 20), () -> {
+        Blas.Choice java = Blas.choose(new Blas.Settings(Blas.Mode.JAVA, 256L << 20), () -> {
             tried.incrementAndGet();
             return new Spoiled(Spoiled.How.THROW, 0);
         });
