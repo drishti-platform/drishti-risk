@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# The codes the ccr engine refuses with (engine SPEC 12.5 rule 1: the kit needs a case for each).
+codes:
+  - { code: RSK-3101, kind: REFUSED, meaning: "a scope names netting sets, counterparties or trades the date does not hold" }
+  - { code: RSK-3102, kind: REFUSED, meaning: "the PFE confidence is not above 0.5 and at most 0.9999, or the collateral model is not lagged, current or none" }
+  - { code: RSK-3103, kind: REFUSED, meaning: "the parts, the figure, the point or the number of bins of a contribution or a distribution is not one the engine reads" }
+  - { code: RSK-3104, kind: REFUSED, meaning: "the run asked by name is not one of the date" }
+  - { code: RSK-3105, kind: REFUSED, meaning: "the run is not consistent (strict), or its rows are not one run" }
+  - { code: RSK-3106, kind: REFUSED, meaning: "a row set (member-rows, simm-rows) names a row the index does not hold, or is not ended by -1 as many times as it has scopes" }
+  - { code: RSK-3150, kind: REFUSED, meaning: "a pre-deal check does not name its counterparty and its template trade" }
+  - { code: RSK-3151, kind: REFUSED, meaning: "the template of a pre-deal check is not a trade of the run the request sees" }
+  - { code: RSK-3152, kind: REFUSED, meaning: "the netting set of a pre-deal check is not one of the counterparty's" }
+  - { code: RSK-3160, kind: REFUSED, meaning: "a what-if has no candidates, or the SIMM version asked is not in simm-parameters" }
+  - { code: RSK-3161, kind: REFUSED, meaning: "a what-if candidate's paths are not of the run, or the SIMM file of the version is refused" }
+  - { code: RSK-3162, kind: REFUSED, meaning: "a what-if candidate copies a trade without paths, or the SIMM calculation currency has no FX mid" }
+  - { code: RSK-3163, kind: REFUSED, meaning: "a what-if candidate carries no paths, or a SIMM scope is neither a netting set nor a counterparty" }
+  - { code: RSK-3164, kind: REFUSED, meaning: "a what-if joins more netting sets than the engine reads whole, or a SIMM override is not key=value" }
+  - { code: RSK-3165, kind: REFUSED, meaning: "a SIMM add-on line, multiplier or factor is not what it says" }
+  - { code: RSK-3166, kind: REFUSED, meaning: "a what-if candidate joins a netting set the scope does not cover whole" }

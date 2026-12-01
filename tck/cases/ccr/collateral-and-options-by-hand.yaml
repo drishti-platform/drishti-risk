@@ -1,0 +1,112 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of the ccr engine's collateral and quantile options on the two-path day of exposure-outputs-by-hand (three primary dates 91, 182
+# and 730 days ahead; NS-1 with T1 and T2, NS-2 with T3; the bank 35|25, 60|25, 60|10, so EE 30, 42.5, 35, EPE (30 + 42.5) x 91/365 + 35 x 183/365,
+# peak PFE the larger path 60): here NS-1 names its CSA, whose thresholds (1,000,000 each way) no exposure reaches, and a collateral balance of
+# nothing held, so no collateral is ever called and the exposure is the uncollateralised one under every collateral model; with the model none
+# the CSA of any terms is not read into the exposure at all (the uncollateralised view).
+suite: ccr/collateral-and-options-by-hand
+engine: ccr
+since: "0.2"
+description: A netting set with a CSA, a balance and the terms none reaches; the collateral models current and none; the interpolated quantile rule; no initial margin.
+given:
+  snapshot: { date: "2026-01-13" }
+  inputs:
+    simulation-run:
+      rows:
+        - { RUN_ID: XR-2, BATCH_ID: B1, BUSINESS_DATE: "2026-01-13", PATHS: 2, GRID_DATES: "2026-04-14,2026-07-14,2028-01-13", GRID_ROLE: "PRIMARY,PRIMARY,PRIMARY", LOOKBACK_OF: "-1,-1,-1" }
+    exposure-path:
+      rows:
+        - { TRADE_ID: T1, GRID_INDEX: 0, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 40, -20 ] }
+        - { TRADE_ID: T1, GRID_INDEX: 1, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 60, 10 ] }
+        - { TRADE_ID: T1, GRID_INDEX: 2, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 30, -10 ] }
+        - { TRADE_ID: T2, GRID_INDEX: 0, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: FX, PRODUCT: FWD, MATURITY_DATE: "2028-06-30", NOTIONAL: 50, MTM: [ -10, 30 ] }
+        - { TRADE_ID: T2, GRID_INDEX: 1, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: FX, PRODUCT: FWD, MATURITY_DATE: "2028-06-30", NOTIONAL: 50, MTM: [ 0, -20 ] }
+        - { TRADE_ID: T2, GRID_INDEX: 2, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: FX, PRODUCT: FWD, MATURITY_DATE: "2028-06-30", NOTIONAL: 50, MTM: [ 20, 0 ] }
+        - { TRADE_ID: T3, GRID_INDEX: 0, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D2, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ 5, 15 ] }
+        - { TRADE_ID: T3, GRID_INDEX: 1, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D2, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ -5, 25 ] }
+        - { TRADE_ID: T3, GRID_INDEX: 2, NETTING_SET: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2, DESK: D2, TT_BOOK: B2, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 80, MTM: [ 10, 10 ] }
+    netting-set:
+      rows:
+        - { NETTING_SET_ID: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, CSA: CSA-1, COLLATERAL_BALANCE: CB-1 }
+        - { NETTING_SET_ID: NS-2, COUNTERPARTY: CP-2, LEGAL_ENTITY: LE-2 }
+    csa:
+      rows:
+        - { CSA_ID: CSA-1, THRESHOLD_THEM: 1000000, THRESHOLD_US: 1000000, MTA: 1000, MTA_THEM: 1000, MTA_US: 1000, INDEPENDENT_AMOUNT: 0, ROUNDING: 1, MPOR_DAYS: 10, MARGIN_FREQUENCY_DAYS: 1, MARGIN_TYPE: VM }
+    collateral-balance:
+      rows:
+        - { BALANCE_ID: CB-1, NET: 0, IM_HELD: 0 }
+    trade-valuation:
+      rows:
+        - { TRADE_ID: T1, MTM: 10 }
+        - { TRADE_ID: T2, MTM: 10 }
+        - { TRADE_ID: T3, MTM: 10 }
+    credit-limit: absent
+    credit-limit-bucket: absent
+    sensitivity-element: absent
+    risk-factor: absent
+    simm-parameters: absent
+    fx-spot: absent
+cases:
+  - id: a-csa-no-exposure-reaches
+    source: "by hand: the thresholds of 1,000,000 are never reached by an exposure of at most 60 and the balance holds nothing: no collateral is called (the lagged model), so the bank's figures are the uncollateralised ones of exposure-outputs-by-hand: 3 trades, CE 30, EEPE (30 + 42.5) x 91/365 + 42.5 x 183/365, peak EE 42.5, peak PFE 60 on 2026-07-14"
+    request: { outputs: [ exposure-summary ], params: { scope: BANK, confidence: 0.95, collateral: "" }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        exposure-summary:
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
+          rows:
+            - [ BANK, 3, 30, "0x4041cfc7e3f1f8fd", 39.38356164383562, 42.5, 60, "2026-07-14", 1 ]
+
+  - id: the-current-collateral-model
+    source: "by hand: with the current model the collateral of a date is that date's own call; nothing is called, so the figures are those of a-csa-no-exposure-reaches"
+    given: { options: { model: current } }
+    request: { outputs: [ exposure-summary ], params: { scope: BANK, confidence: 0.95, collateral: "" }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        exposure-summary:
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
+          rows:
+            - [ BANK, 3, 30, "0x4041cfc7e3f1f8fd", 39.38356164383562, 42.5, 60, "2026-07-14", 1 ]
+
+  - id: no-collateral-model-and-a-binding-csa
+    source: "by hand: the model none is the uncollateralised view: a CSA of no threshold and no minimum transfer (which would call every positive exposure) changes nothing, and the figures are those of a-csa-no-exposure-reaches"
+    given:
+      options: { model: none }
+      inputs:
+        csa:
+          rows:
+            - { CSA_ID: CSA-1, THRESHOLD_THEM: 0, THRESHOLD_US: 0, MTA: 0, MTA_THEM: 0, MTA_US: 0, INDEPENDENT_AMOUNT: 0, ROUNDING: 1, MPOR_DAYS: 10, MARGIN_FREQUENCY_DAYS: 1, MARGIN_TYPE: VM }
+    request: { outputs: [ exposure-summary ], params: { scope: BANK, confidence: 0.95, collateral: "" }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        exposure-summary:
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
+          rows:
+            - [ BANK, 3, 30, "0x4041cfc7e3f1f8fd", 39.38356164383562, 42.5, 60, "2026-07-14", 1 ]
+
+  - id: no-initial-margin-held
+    source: "by hand: with the initial margin model none the balance's IM_HELD is not credited; it holds nothing, and the figures are those of a-csa-no-exposure-reaches"
+    given: { options: { im-model: none } }
+    request: { outputs: [ exposure-summary ], params: { scope: BANK, confidence: 0.95, collateral: "" }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        exposure-summary:
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
+          rows:
+            - [ BANK, 3, 30, "0x4041cfc7e3f1f8fd", 39.38356164383562, 42.5, 60, "2026-07-14", 1 ]
+
+  - id: the-interpolated-quantile-rule
+    source: "by hand: the bank's two paths at the second point are 25 and 60; the interpolated rule reads the position N q = 2 x 0.95 = 1.9 of the ordered paths: 25 + (1.9 - 1) x (60 - 25) = 56.5 (56.49999999999999 in doubles, the weight 0.8999999999999999) where the k-th path rule takes the larger, 60; the other figures do not read a quantile"
+    given: { options: { rule: interpolated } }
+    request: { outputs: [ exposure-summary ], params: { scope: BANK, confidence: 0.95, collateral: "" }, visibility: { exposure-path: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        exposure-summary:
+          columns: [ SCOPE, TRADES, CE, EPE, EEPE, PEAK_EE, PEAK_PFE, PEAK_PFE_DATE, HORIZON_YEARS ]
+          rows:
+            - [ BANK, 3, 30, "0x4041cfc7e3f1f8fd", 39.38356164383562, 42.5, "0x404c3fffffffffff", "2026-07-14", 1 ]

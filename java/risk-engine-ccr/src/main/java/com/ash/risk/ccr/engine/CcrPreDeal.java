@@ -131,9 +131,6 @@ final class CcrPreDeal {
             }
         }
         double[] tp = scopes.paths(List.of(ti.id())).get(ti.id());
-        if (tp == null) {
-            throw new EngineException("RSK-3153", Kind.REFUSED, "the template " + template + " has no paths on the run");
-        }
         double[] mtm = new double[tp.length];
         for (int i = 0; i < tp.length; i++) {
             mtm[i] = factor * tp[i];
@@ -143,12 +140,7 @@ final class CcrPreDeal {
         ExposureWhatIfMath.Candidate cand = new ExposureWhatIfMath.Candidate("CANDIDATE-1", ti.product() + " like " + ti.id(), set, mtm,
                 factor * ti.mtm0(), Math.max(ti.lifeYears(), 0));
         ExposureWhatIfMath.Scope scope = new ExposureWhatIfMath.Scope(base.e, base.n, base.stats.ce, life);
-        ExposureWhatIfMath.Result r;
-        try {
-            r = ExposureWhatIfMath.of(scope, joinable, List.of(cand), g, b.paths(), times, q, b.model(), options.rule(), "CPTY:" + cp);
-        } catch (IllegalArgumentException e) {
-            throw new EngineException("RSK-3154", Kind.REFUSED, e.getMessage());
-        }
+        ExposureWhatIfMath.Result r = ExposureWhatIfMath.of(scope, joinable, List.of(cand), g, b.paths(), times, q, b.model(), options.rule(), "CPTY:" + cp);
         if (limit == null) {
             reasons.add("no credit limit on record for " + cp + " (credit-limit): credit decides");
         } else if (measure == null) {

@@ -1,0 +1,243 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of the ccr engine's SIMM outputs under the toy parameter file (tck/harvested/ccr/simm-toy.jsonl, round illustrative numbers, NOT
+# ISDA's): the FX delta of a regular currency weighs 8 (FX.delta-risk-weights regular-regular), and a factor below the concentration threshold
+# of its group (EUR: group 1, 100,000) has the factor CR = max(1, sqrt(|s| / threshold)); one FX delta s is a margin of 8 x CR x |s|. Netting
+# set NS-FX holds one record of one EUR spot delta: 20,000 (CR 1, WS = 160,000, SIMM 160,000) or 400,000 (CR = sqrt(4) = 2, WS = 6,400,000).
+# A single factor is its bucket's K and its risk class's margin; with one risk class the product class margin is that margin and the SIMM is
+# the product classes added. Every figure is exact in doubles.
+suite: ccr/simm-outputs-by-hand
+engine: ccr
+since: "0.2"
+description: Every SIMM output of one FX delta; the concentration, the direction, the volatility ratio and the default product class; the add-on; the sensitivity record's every column.
+given:
+  snapshot: { date: "2026-07-08" }
+  inputs:
+    simulation-run: absent
+    exposure-path: absent
+    netting-set: absent
+    csa: absent
+    collateral-balance: absent
+    trade-valuation: absent
+    credit-limit: absent
+    credit-limit-bucket: absent
+    fx-spot:
+      rows:
+        - { PAIR: EURUSD, MID: 1.25 }
+    simm-parameters: { file: ../../harvested/ccr/simm-toy.jsonl }
+    risk-factor:
+      rows:
+        - { RISK_FACTOR: FX/SPOT/EUR, SIMM_RISK_CLASS: FX, FACTOR_TYPE: SPOT, SIMM_BUCKET: "1", QUALIFIER: EUR, SIMM_LABEL1: spot, SIMM_LABEL2: EUR, SENIORITY: SENIOR }
+    sensitivity-element:
+      rows:
+        - { SENSITIVITY_ID: S3, ELEMENT: 1, TRADE_ID: TR-3, POSITION_ID: POS-3, NETTING_SET: NS-FX, COUNTERPARTY: CP-FX, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, PRODUCT_GROUP: FX, RISK_FACTOR: FX/SPOT/EUR, MEASURE: DELTA, VALUE: 20000, CURRENCY: USD, IMPLIED_VOL: 0.2 }
+cases:
+  - id: every-output-of-one-fx-delta
+    source: "by hand: one EUR spot delta of 20,000 in NS-FX, the toy parameters: CR = max(1, sqrt(20,000 / 100,000)) = 1, WS = 8 x 1 x 20,000 = 160,000; one factor is its bucket's K (the bucket FX, the net 20,000, S the net weighted sum 160,000) and the risk class's margin; the product class RatesFX (the group FX is a rates and FX group) is 160,000, the SIMM and, with no add-on, the total; the file's SHA-256 is that of its TEXT"
+    reference: true
+    request: { outputs: [ simm, simm-total, simm-product, simm-version, simm-charge, simm-bucket, simm-factor, simm-group, simm-addon, simm-versions ], params: { simm-scope: "NSET:NS-FX", direction: collect, calculation-currency: USD, simm-version: TOY-1, concentration: "on", hvr: "on" }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        simm:
+          columns: [ SCOPE, PRODUCT_CLASS, RISK_CLASS, DELTA, VEGA, CURVATURE, BASE_CORR, IM ]
+          rows:
+            - [ "NSET:NS-FX", RatesFX, FX, 160000, 0, 0, 0, 160000 ]
+        simm-total:
+          columns: [ SCOPE, VERSION, DIRECTION, TRADES, SIMM, ADD_ON, TOTAL, REGULATORY, REFUSED ]
+          rows:
+            - [ "NSET:NS-FX", TOY-1, collect, 1, 160000, 0, 160000, true, 0 ]
+        simm-product:
+          columns: [ SCOPE, PRODUCT_CLASS, SIMM ]
+          rows:
+            - [ "NSET:NS-FX", RatesFX, 160000 ]
+        simm-version:
+          columns: [ SCOPE, VERSION, EFFECTIVE_FROM, PARAMETER_SHA256, FILE_CURRENCY, REGIMES, DESCRIPTION ]
+          rows:
+            - [ "NSET:NS-FX", TOY-1, "2026-01-01", 2a619dbb912dac7e3191a1e649e47357695fcdca57a946c9f60fa326cbc086b6, USD, "CFTC,SEC,PRA,EMIR,FINMA,JFSA,OSFI,APRA,MAS,HKMA,KFSC,BACEN,NONE", "SIMM TOY-1 (effective 2026-01-01)" ]
+        simm-charge:
+          columns: [ SCOPE, CHARGE, PRODUCT_CLASS, RISK_CLASS, MEASURE, MARGIN, ROOT, RESIDUAL, THETA, LAMBDA, SUM_CVR, SCALE ]
+          rows:
+            - [ "NSET:NS-FX", 0, RatesFX, FX, DELTA, 160000, 160000, 0, null, null, null, null ]
+        simm-bucket:
+          columns: [ SCOPE, CHARGE, BUCKET_INDEX, BUCKET, RESIDUAL, K, NET, S, CR, MEMBERS ]
+          rows:
+            - [ "NSET:NS-FX", 0, 0, FX, false, 160000, 160000, 160000, 1, [ 0 ] ]
+        simm-factor:
+          columns: [ SCOPE, RISK, PRODUCT_CLASS, RISK_CLASS, MEASURE, FACTOR, S, RW, RW_KEY, HVR, CR, WS, TRADES ]
+          rows:
+            - [ "NSET:NS-FX", 0, RatesFX, FX, DELTA, EUR, 20000, 8, FX.delta-risk-weights.regular-regular, 1, 1, 160000, 1 ]
+        simm-group:
+          columns: [ SCOPE, GROUP_INDEX, PRODUCT_CLASS, RISK_CLASS, MEASURE, GROUP, SUM, THRESHOLD, CR ]
+          rows:
+            - [ "NSET:NS-FX", 0, RatesFX, FX, DELTA, EUR, 20000, 100000, 1 ]
+        simm-addon:
+          columns: [ SCOPE, LINE, FIXED, NOTIONAL, MULTIPLIERS, AMOUNT ]
+          rows:
+            - [ "NSET:NS-FX", "", 0, 0, 0, 0 ]
+        simm-versions:
+          columns: [ VERSION, INSTALLED, EFFECTIVE_FROM, PARAMETER_SHA256, PROBLEM ]
+          rows:
+            - [ TOY-1, true, "2026-01-01", 2a619dbb912dac7e3191a1e649e47357695fcdca57a946c9f60fa326cbc086b6, null ]
+
+  - id: a-delta-above-its-threshold
+    source: "by hand: one EUR delta of 400,000 above the group's threshold 100,000: CR = sqrt(400,000 / 100,000) = 2, WS = 8 x 2 x 400,000 = 6,400,000, the SIMM and the total"
+    request: { outputs: [ simm-total, simm-group ], params: { simm-scope: "NSET:NS-FX", direction: collect, calculation-currency: USD, simm-version: TOY-1, concentration: "on", hvr: "on" }, visibility: { sensitivity-element: all }, seed: 0 }
+    given:
+      inputs:
+        sensitivity-element:
+          rows:
+            - { SENSITIVITY_ID: S3, ELEMENT: 1, TRADE_ID: TR-3, POSITION_ID: POS-3, NETTING_SET: NS-FX, COUNTERPARTY: CP-FX, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, PRODUCT_GROUP: FX, RISK_FACTOR: FX/SPOT/EUR, MEASURE: DELTA, VALUE: 400000, CURRENCY: USD, IMPLIED_VOL: 0.2 }
+    expect:
+      status: complete
+      tables:
+        simm-total:
+          columns: [ SCOPE, VERSION, DIRECTION, TRADES, SIMM, ADD_ON, TOTAL, REGULATORY, REFUSED ]
+          rows:
+            - [ "NSET:NS-FX", TOY-1, collect, 1, 6400000, 0, 6400000, true, 0 ]
+        simm-group:
+          columns: [ SCOPE, GROUP_INDEX, PRODUCT_CLASS, RISK_CLASS, MEASURE, GROUP, SUM, THRESHOLD, CR ]
+          rows:
+            - [ "NSET:NS-FX", 0, RatesFX, FX, DELTA, EUR, 400000, 100000, 2 ]
+
+  - id: concentration-off
+    source: "by hand: the same delta of 400,000 with the concentration factor switched off: CR = 1, WS = 8 x 400,000 = 3,200,000, the SIMM and the total (the group still states the sum and the threshold, with the factor 1); a figure with a method switch off is not a regulatory one (REGULATORY false)"
+    request: { outputs: [ simm-total, simm-group ], params: { simm-scope: "NSET:NS-FX", direction: collect, calculation-currency: USD, simm-version: TOY-1, concentration: "off", hvr: "on" }, visibility: { sensitivity-element: all }, seed: 0 }
+    given:
+      inputs:
+        sensitivity-element:
+          rows:
+            - { SENSITIVITY_ID: S3, ELEMENT: 1, TRADE_ID: TR-3, POSITION_ID: POS-3, NETTING_SET: NS-FX, COUNTERPARTY: CP-FX, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, PRODUCT_GROUP: FX, RISK_FACTOR: FX/SPOT/EUR, MEASURE: DELTA, VALUE: 400000, CURRENCY: USD, IMPLIED_VOL: 0.2 }
+    expect:
+      status: complete
+      tables:
+        simm-total:
+          columns: [ SCOPE, VERSION, DIRECTION, TRADES, SIMM, ADD_ON, TOTAL, REGULATORY, REFUSED ]
+          rows:
+            - [ "NSET:NS-FX", TOY-1, collect, 1, 3200000, 0, 3200000, false, 0 ]
+        simm-group:
+          columns: [ SCOPE, GROUP_INDEX, PRODUCT_CLASS, RISK_CLASS, MEASURE, GROUP, SUM, THRESHOLD, CR ]
+          rows:
+            - [ "NSET:NS-FX", 0, RatesFX, FX, DELTA, EUR, 400000, 100000, 1 ]
+
+  - id: the-posted-side
+    source: "by hand: the counterparty's side (post) takes the sensitivities with their signs reversed; one factor's margin is its absolute weighted sensitivity, so the SIMM is 160,000 on either side"
+    request: { outputs: [ simm-total ], params: { simm-scope: "NSET:NS-FX", direction: post, calculation-currency: USD, simm-version: TOY-1, concentration: "on", hvr: "on" }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        simm-total:
+          columns: [ SCOPE, VERSION, DIRECTION, TRADES, SIMM, ADD_ON, TOTAL, REGULATORY, REFUSED ]
+          rows:
+            - [ "NSET:NS-FX", TOY-1, post, 1, 160000, 0, 160000, true, 0 ]
+
+  - id: the-volatility-ratio-off
+    source: "by hand: the historical volatility ratio scales the vega and the curvature margins only; the FX delta of 20,000 keeps its 160,000 with the ratio switched off, but a figure with a method switch off is not a regulatory one (REGULATORY false)"
+    request: { outputs: [ simm-total ], params: { simm-scope: "NSET:NS-FX", direction: collect, calculation-currency: USD, simm-version: TOY-1, concentration: "on", hvr: "off" }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        simm-total:
+          columns: [ SCOPE, VERSION, DIRECTION, TRADES, SIMM, ADD_ON, TOTAL, REGULATORY, REFUSED ]
+          rows:
+            - [ "NSET:NS-FX", TOY-1, collect, 1, 160000, 0, 160000, false, 0 ]
+
+  - id: a-group-not-listed-takes-the-default-class-credit
+    source: "by hand: the record's PRODUCT_GROUP Exotic is in no row of the product classes' list, so it takes the default class Credit: the FX delta of 20,000 (160,000) is Credit's only margin, and the product classes added make the SIMM 160,000"
+    request: { outputs: [ simm-product ], params: { simm-scope: "NSET:NS-FX", direction: collect, calculation-currency: USD, simm-version: TOY-1, concentration: "on", hvr: "on" }, visibility: { sensitivity-element: all }, seed: 0 }
+    given:
+      options: { simm-default-product-class: Credit }
+      inputs:
+        sensitivity-element:
+          rows:
+            - { SENSITIVITY_ID: S3, ELEMENT: 1, TRADE_ID: TR-3, POSITION_ID: POS-3, NETTING_SET: NS-FX, COUNTERPARTY: CP-FX, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, PRODUCT_GROUP: Exotic, RISK_FACTOR: FX/SPOT/EUR, MEASURE: DELTA, VALUE: 20000, CURRENCY: USD, IMPLIED_VOL: 0.2 }
+    expect:
+      status: complete
+      tables:
+        simm-product:
+          columns: [ SCOPE, PRODUCT_CLASS, SIMM ]
+          rows:
+            - [ "NSET:NS-FX", Credit, 160000 ]
+
+  - id: a-group-not-listed-takes-the-default-class-equity
+    source: "by hand: the record's PRODUCT_GROUP Exotic is in no row of the product classes' list, so it takes the default class Equity: the FX delta of 20,000 (160,000) is Equity's only margin, and the product classes added make the SIMM 160,000"
+    request: { outputs: [ simm-product ], params: { simm-scope: "NSET:NS-FX", direction: collect, calculation-currency: USD, simm-version: TOY-1, concentration: "on", hvr: "on" }, visibility: { sensitivity-element: all }, seed: 0 }
+    given:
+      options: { simm-default-product-class: Equity }
+      inputs:
+        sensitivity-element:
+          rows:
+            - { SENSITIVITY_ID: S3, ELEMENT: 1, TRADE_ID: TR-3, POSITION_ID: POS-3, NETTING_SET: NS-FX, COUNTERPARTY: CP-FX, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, PRODUCT_GROUP: Exotic, RISK_FACTOR: FX/SPOT/EUR, MEASURE: DELTA, VALUE: 20000, CURRENCY: USD, IMPLIED_VOL: 0.2 }
+    expect:
+      status: complete
+      tables:
+        simm-product:
+          columns: [ SCOPE, PRODUCT_CLASS, SIMM ]
+          rows:
+            - [ "NSET:NS-FX", Equity, 160000 ]
+
+  - id: a-group-not-listed-takes-the-default-class-commodity
+    source: "by hand: the record's PRODUCT_GROUP Exotic is in no row of the product classes' list, so it takes the default class Commodity: the FX delta of 20,000 (160,000) is Commodity's only margin, and the product classes added make the SIMM 160,000"
+    request: { outputs: [ simm-product ], params: { simm-scope: "NSET:NS-FX", direction: collect, calculation-currency: USD, simm-version: TOY-1, concentration: "on", hvr: "on" }, visibility: { sensitivity-element: all }, seed: 0 }
+    given:
+      options: { simm-default-product-class: Commodity }
+      inputs:
+        sensitivity-element:
+          rows:
+            - { SENSITIVITY_ID: S3, ELEMENT: 1, TRADE_ID: TR-3, POSITION_ID: POS-3, NETTING_SET: NS-FX, COUNTERPARTY: CP-FX, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, PRODUCT_GROUP: Exotic, RISK_FACTOR: FX/SPOT/EUR, MEASURE: DELTA, VALUE: 20000, CURRENCY: USD, IMPLIED_VOL: 0.2 }
+    expect:
+      status: complete
+      tables:
+        simm-product:
+          columns: [ SCOPE, PRODUCT_CLASS, SIMM ]
+          rows:
+            - [ "NSET:NS-FX", Commodity, 160000 ]
+
+  - id: a-fixed-add-on
+    source: "by hand: a fixed add-on of 1,000 in the calculation currency is added to the SIMM 160,000: the total is 161,000; the add-on table states the totals row (the fixed 1,000, no notional add-on, no multiplier) and the line of the fixed amount"
+    request: { outputs: [ simm-total, simm-addon ], params: { simm-scope: "NSET:NS-FX", direction: collect, calculation-currency: USD, simm-version: TOY-1, concentration: "on", hvr: "on", simm-addon-fixed: 1000 }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect:
+      status: complete
+      tables:
+        simm-total:
+          columns: [ SCOPE, VERSION, DIRECTION, TRADES, SIMM, ADD_ON, TOTAL, REGULATORY, REFUSED ]
+          rows:
+            - [ "NSET:NS-FX", TOY-1, collect, 1, 160000, 1000, 161000, true, 0 ]
+        simm-addon:
+          columns: [ SCOPE, LINE, FIXED, NOTIONAL, MULTIPLIERS, AMOUNT ]
+          rows:
+            - [ "NSET:NS-FX", "", 1000, 0, 0, 1000 ]
+            - [ "NSET:NS-FX", fixed amount, null, null, null, 1000 ]
+
+  - id: a-simm-version-the-file-does-not-hold
+    source: "by hand: simm-parameters holds TOY-1 only; NOPE-9 is not a version of it: refused, naming the versions"
+    request: { outputs: [ simm-total ], params: { simm-scope: "NSET:NS-FX", direction: collect, calculation-currency: USD, simm-version: NOPE-9, concentration: "on", hvr: "on" }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect: { refused: RSK-3160 }
+
+  - id: a-simm-file-that-is-refused
+    source: "by hand: the only version of simm-parameters, BAD-1 (tck/data/ccr/simm-refused.jsonl), is a file that states no parameter of a SIMM version but its name: the file is refused whole"
+    given:
+      inputs:
+        simm-parameters: { file: ../../data/ccr/simm-refused.jsonl }
+    request: { outputs: [ simm-total ], params: { simm-scope: "NSET:NS-FX", direction: collect, calculation-currency: USD, simm-version: BAD-1, concentration: "on", hvr: "on" }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect: { refused: RSK-3161 }
+
+  - id: a-calculation-currency-without-an-fx-mid
+    source: "by hand: the calculation currency EUR needs the day's EURUSD mid (fx-spot) to convert the USD thresholds; the day gives none: refused"
+    given: { inputs: { fx-spot: absent } }
+    request: { outputs: [ simm-total ], params: { simm-scope: "NSET:NS-FX", direction: collect, calculation-currency: EUR, simm-version: TOY-1, concentration: "on", hvr: "on" }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect: { refused: RSK-3162 }
+
+  - id: a-simm-scope-that-is-not-a-netting-set-or-a-counterparty
+    source: "by hand: a SIMM scope is NSET:<netting set> or CPTY:<counterparty>; DESK:D1 is neither"
+    request: { outputs: [ simm-total ], params: { simm-scope: "DESK:D1", direction: collect, calculation-currency: USD, simm-version: TOY-1, concentration: "on", hvr: "on" }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect: { refused: RSK-3163 }
+
+  - id: a-simm-override-without-a-value
+    source: "by hand: an override is key=value; the text concentration-thresholds has no ="
+    request: { outputs: [ simm-total ], params: { simm-scope: "NSET:NS-FX", direction: collect, calculation-currency: USD, simm-version: TOY-1, concentration: "on", hvr: "on", simm-overrides: [ concentration-thresholds ] }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect: { refused: RSK-3164 }
+
+  - id: an-add-on-line-that-is-not-a-line
+    source: "by hand: an add-on line is TRADE_ID|PRODUCT|NOTIONAL|CURRENCY; the text a line is not"
+    request: { outputs: [ simm-total ], params: { simm-scope: "NSET:NS-FX", direction: collect, calculation-currency: USD, simm-version: TOY-1, concentration: "on", hvr: "on", simm-addon-lines: [ a line ] }, visibility: { sensitivity-element: all }, seed: 0 }
+    expect: { refused: RSK-3165 }

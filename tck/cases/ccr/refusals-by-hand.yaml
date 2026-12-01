@@ -1,0 +1,102 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of the ccr engine's refusals on the one-trade day of missing-inputs-by-hand (run XR-1, one path, three primary dates 91, 182 and 730
+# days ahead; T1 in NS-1 of CP-1, MtM 40, 60, 30): a scope, a confidence, a parts word, a pre-deal check and a what-if that the engine cannot
+# answer is refused with its own code and says why; nothing is answered in its place.
+suite: ccr/refusals-by-hand
+engine: ccr
+since: "0.2"
+description: The refusals of the exposure outputs, the pre-deal check and the what-if, each by its code.
+given:
+  snapshot: { date: "2026-01-13" }
+  inputs:
+    simulation-run:
+      rows:
+        - { RUN_ID: XR-1, BATCH_ID: B1, BUSINESS_DATE: "2026-01-13", PATHS: 1, GRID_DATES: "2026-04-14,2026-07-14,2028-01-13", GRID_ROLE: "PRIMARY,PRIMARY,PRIMARY", LOOKBACK_OF: "-1,-1,-1" }
+    exposure-path:
+      rows:
+        - { TRADE_ID: T1, GRID_INDEX: 0, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 40 ] }
+        - { TRADE_ID: T1, GRID_INDEX: 1, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 60 ] }
+        - { TRADE_ID: T1, GRID_INDEX: 2, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 30 ] }
+    netting-set: absent
+    netting-set-trade: absent
+    csa: absent
+    collateral-balance: absent
+    trade-valuation: absent
+    credit-limit: absent
+    credit-limit-bucket: absent
+    sensitivity-element: absent
+    risk-factor: absent
+    simm-parameters: absent
+    fx-spot: absent
+cases:
+  - id: a-scope-the-date-does-not-hold
+    source: "by hand: the netting set NS-9 is not one of the date's (it holds NS-1): the scope names what the date does not hold and covers no trade: refused"
+    request: { outputs: [ exposure-summary ], params: { scope: "NSET:NS-9", confidence: 0.95, collateral: "" }, visibility: { exposure-path: all }, seed: 0 }
+    expect: { refused: RSK-3101 }
+
+  - id: a-confidence-at-or-below-one-half
+    source: "by hand: a PFE confidence is above 0.5 and at most 0.9999; 0.3 is not"
+    request: { outputs: [ exposure-summary ], params: { scope: BANK, confidence: 0.3, collateral: "" }, visibility: { exposure-path: all }, seed: 0 }
+    expect: { refused: RSK-3102 }
+
+  - id: a-collateral-model-the-engine-does-not-know
+    source: "by hand: the collateral model of a request is lagged, current or none (or empty: the engine's); sometimes is none of them"
+    request: { outputs: [ exposure-summary ], params: { scope: BANK, confidence: 0.95, collateral: sometimes }, visibility: { exposure-path: all }, seed: 0 }
+    expect: { refused: RSK-3102 }
+
+  - id: parts-the-engine-does-not-split-by
+    source: "by hand: the parts of exposure-contributions are netting-set, counterparty, legal-entity, trade or asset; desk is none of them"
+    request: { outputs: [ exposure-contributions ], params: { scope: BANK, confidence: 0.95, collateral: "", by: desk, figure: PFE, at: -1 }, visibility: { exposure-path: all }, seed: 0 }
+    expect: { refused: RSK-3103 }
+
+  - id: a-pre-deal-check-without-its-trade
+    source: "by hand: a pre-deal check names the counterparty and a template trade; with neither it is refused"
+    given:
+      inputs:
+        credit-limit:
+          rows:
+            - { LIMIT_ID: L1, COUNTERPARTY: CP-1, MEASURE: "PFE 95 peak", LIMIT: 1000 }
+        credit-limit-bucket:
+          rows:
+            - { LIMIT_ID: L1, BUCKET: 0-1Y, LIMIT: 100 }
+    request: { outputs: [ pre-deal ], params: { counterparty: "", template: "", notional: 50, reverse: false, netting-set: "" }, visibility: { exposure-path: all }, seed: 0 }
+    expect: { refused: RSK-3150 }
+
+  - id: a-pre-deal-netting-set-of-another-counterparty
+    source: "by hand: CP-1 has the netting set NS-1 only; the trade cannot go into NS-9"
+    given:
+      inputs:
+        credit-limit:
+          rows:
+            - { LIMIT_ID: L1, COUNTERPARTY: CP-1, MEASURE: "PFE 95 peak", LIMIT: 1000 }
+        credit-limit-bucket:
+          rows:
+            - { LIMIT_ID: L1, BUCKET: 0-1Y, LIMIT: 100 }
+    request: { outputs: [ pre-deal ], params: { counterparty: CP-1, template: T1, notional: 50, reverse: false, netting-set: NS-9 }, visibility: { exposure-path: all }, seed: 0 }
+    expect: { refused: RSK-3152 }
+
+  - id: a-what-if-without-candidates
+    source: "by hand: a what-if has at least one candidate; none is refused"
+    request: { outputs: [ exposure-what-if ], params: { scope: BANK, confidence: 0.95, collateral: "", method: paths, candidates: [] }, visibility: { exposure-path: all }, seed: 0 }
+    expect: { refused: RSK-3160 }
+
+  - id: a-candidate-of-another-run
+    source: "by hand: the date's run is XR-1; a candidate whose paths are of XR-9 is refused"
+    request: { outputs: [ exposure-what-if ], params: { scope: BANK, confidence: 0.95, collateral: "", method: paths, candidates: [ { ID: C1, COPY_OF: T1, FACTOR: 1, RUN_ID: XR-9 } ] }, visibility: { exposure-path: all }, seed: 0 }
+    expect: { refused: RSK-3161 }
+
+  - id: a-candidate-copying-a-trade-the-run-does-not-hold
+    source: "by hand: the run holds T1 only; a candidate that copies T9 has no paths to copy"
+    request: { outputs: [ exposure-what-if ], params: { scope: BANK, confidence: 0.95, collateral: "", method: paths, candidates: [ { ID: C1, COPY_OF: T9, FACTOR: 1 } ] }, visibility: { exposure-path: all }, seed: 0 }
+    expect: { refused: RSK-3162 }
+
+  - id: a-candidate-without-paths
+    source: "by hand: the method paths needs each candidate's paths (a trade to copy, or its MtM on every path); a candidate with neither is refused"
+    request: { outputs: [ exposure-what-if ], params: { scope: BANK, confidence: 0.95, collateral: "", method: paths, candidates: [ { ID: C1, NETTING_SET: NS-1 } ] }, visibility: { exposure-path: all }, seed: 0 }
+    expect: { refused: RSK-3163 }
+
+  - id: a-candidate-in-a-netting-set-the-scope-does-not-cover
+    source: "by hand: the scope BANK covers NS-1 whole; a candidate joining NS-9 joins none of the scope's netting sets: refused"
+    request: { outputs: [ exposure-what-if ], params: { scope: BANK, confidence: 0.95, collateral: "", method: paths, candidates: [ { ID: C1, COPY_OF: T1, FACTOR: 1, NETTING_SET: NS-9 } ] }, visibility: { exposure-path: all }, seed: 0 }
+    expect: { refused: RSK-3166 }
+

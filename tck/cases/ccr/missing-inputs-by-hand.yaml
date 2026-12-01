@@ -1,0 +1,41 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of the ccr engine's required inputs: a day with one run (XR-1, one path, three primary dates) and one trade T1 in the netting set
+# NS-1 (CP-1), MtM 40, 60, 30; without the run, or without the exposure paths, the answer names the missing input and gives no figure.
+suite: ccr/missing-inputs-by-hand
+engine: ccr
+since: "0.2"
+description: A request without the simulation run, and without the exposure paths, is answered not found, naming the input.
+given:
+  snapshot: { date: "2026-01-13" }
+  inputs:
+    simulation-run:
+      rows:
+        - { RUN_ID: XR-1, BATCH_ID: B1, BUSINESS_DATE: "2026-01-13", PATHS: 1, GRID_DATES: "2026-04-14,2026-07-14,2028-01-13", GRID_ROLE: "PRIMARY,PRIMARY,PRIMARY", LOOKBACK_OF: "-1,-1,-1" }
+    exposure-path:
+      rows:
+        - { TRADE_ID: T1, GRID_INDEX: 0, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 40 ] }
+        - { TRADE_ID: T1, GRID_INDEX: 1, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 60 ] }
+        - { TRADE_ID: T1, GRID_INDEX: 2, NETTING_SET: NS-1, COUNTERPARTY: CP-1, LEGAL_ENTITY: LE-1, DESK: D1, TT_BOOK: B1, ASSET_CLASS: IR, PRODUCT: SWAP, MATURITY_DATE: "2028-06-30", NOTIONAL: 100, MTM: [ 30 ] }
+    netting-set: absent
+    netting-set-trade: absent
+    csa: absent
+    collateral-balance: absent
+    trade-valuation: absent
+    credit-limit: absent
+    credit-limit-bucket: absent
+    sensitivity-element: absent
+    risk-factor: absent
+    simm-parameters: absent
+    fx-spot: absent
+cases:
+  - id: no-simulation-run
+    source: "ENGINE_SPEC 8.2: a missing required input is an answer that names it; the run is where the grid and the paths' number are"
+    given: { inputs: { simulation-run: absent } }
+    request: { outputs: [ exposure-summary ], params: { scope: BANK, confidence: 0.95, collateral: "" }, visibility: { exposure-path: all }, seed: 0 }
+    expect: { status: not-found, missing: [ { input: simulation-run, outputs: [ exposure-summary ] } ] }
+
+  - id: no-exposure-paths
+    source: "ENGINE_SPEC 8.2: a missing required input is an answer that names it; without the paths there is no exposure to state"
+    given: { inputs: { exposure-path: absent } }
+    request: { outputs: [ exposure-summary ], params: { scope: BANK, confidence: 0.95, collateral: "" }, visibility: { exposure-path: all }, seed: 0 }
+    expect: { status: not-found, missing: [ { input: exposure-path, outputs: [ exposure-summary ] } ] }
