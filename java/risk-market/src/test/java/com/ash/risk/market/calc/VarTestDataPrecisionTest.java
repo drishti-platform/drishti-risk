@@ -209,10 +209,7 @@ class VarTestDataPrecisionTest {
         VarBook.Builder h = new VarBook.Builder(LocalDate.of(2026, 9, 30), "HS-509", scen, 65_536, Long.MAX_VALUE);
         fill(h, data, rules, 1);
         heap = h.build(sums);
-        VarBook.Builder m = new VarBook.Builder(LocalDate.of(2026, 9, 30), "HS-509", scen, Long.MAX_VALUE,
-                SyntheticBank.target(dir, "2026-09-30-HS-509.vhot", "test-data"));
-        fill(m, data, rules, 1);
-        mapped = m.build(sums);
+        mapped = SyntheticBank.image(heap, "{}");
         DATA = data;
         RULES = rules;
         SCEN = scen;
@@ -355,15 +352,12 @@ class VarTestDataPrecisionTest {
     }
 
     @Test
-    void scaledToABankOfBillionsTheRoundingStaysWithinTheBound(@TempDir Path own) throws IOException {
+    void scaledToABankOfBillionsTheRoundingStaysWithinTheBound() throws IOException {
         double scale = 1000.37;
         VarBook.Builder h = new VarBook.Builder(LocalDate.of(2026, 9, 30), "HS-509", SCEN, 65_536, Long.MAX_VALUE);
         fill(h, DATA, RULES, scale);
         VarBook big = h.build(sums);
-        VarBook.Builder m = new VarBook.Builder(LocalDate.of(2026, 9, 30), "HS-509", SCEN, Long.MAX_VALUE,
-                SyntheticBank.target(own, "2026-09-30-HS-509.vhot", "scaled"));
-        fill(m, DATA, RULES, scale);
-        VarBook bigMapped = m.build(sums);
+        VarBook bigMapped = SyntheticBank.image(big, "{}");
         try {
             VarCalc calc = VarCalc.defaults();
             double bound = VarHotFileTest.bound(big);

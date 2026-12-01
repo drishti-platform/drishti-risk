@@ -35,13 +35,11 @@ the host's), `Work`, `BusyRefusal`, `JvmTempDir` and `ModuleLoaders` (nothing na
 | Parked type | Drishti's type | Removed at |
 |---|---|---|
 | `com.ash.risk.hostcompat.api.AsOf` | `com.ash.drishti.api.AsOf` | K5 |
-| `com.ash.risk.hostcompat.api.ChannelIo` | `com.ash.drishti.api.ChannelIo` | K5 |
 | `com.ash.risk.hostcompat.api.ColumnSet` | `com.ash.drishti.api.ColumnSet` | K5 |
 | `com.ash.risk.hostcompat.api.DataNode` | `com.ash.drishti.api.DataNode` | K5 |
 | `com.ash.risk.hostcompat.api.DatesInUse` | `com.ash.drishti.api.DatesInUse` | K5 |
 | `com.ash.risk.hostcompat.api.EntityDocument` | `com.ash.drishti.api.EntityDocument` | K5 |
 | `com.ash.risk.hostcompat.api.EntityRef` | `com.ash.drishti.api.EntityRef` | K5 |
-| `com.ash.risk.hostcompat.api.FileMaps` | `com.ash.drishti.api.FileMaps` | K5 |
 | `com.ash.risk.hostcompat.api.KeyRange` | `com.ash.drishti.api.KeyRange` | K8 |
 | `com.ash.risk.hostcompat.api.NodeType` | `com.ash.drishti.api.NodeType` | K5 |
 | `com.ash.risk.hostcompat.api.PathWalker` | `com.ash.drishti.api.PathWalker` | K5 |
@@ -114,5 +112,5 @@ The moved code that names them does not compile until the step named cuts it ont
 | "Names no host": the moved code still names `drishti.` settings and pack words in text and keys | risk-kernel, risk-market, risk-ccr (the guard reads this list: the three moved modules are reported, not failed, until K4) | K4 |
 | Kernel candidates still in risk-market: `Cells`, `Columns`, `ScopeResolver`, `Hierarchies`, `MembershipLines` (they name `VarBook`, `VarHotFile`, `CurrencyTotals`) | risk-market | K6 |
 | Tests that read Drishti's committed test data (`data/testdata/market-risk`, `counterparty-risk`) through `TestRoots` | `TestDataBook`, `VarTestDataPrecisionTest`, `ExposureParityTest`, `FrtbTestData`, `SimmTestData`, the hand-built FRTB and SIMM cases | K10 (the sample day in `tools/samples`) |
-| Static mutable state: `VarBook.positionCacheBytes`, the native-library holder | risk-market, risk-kernel | K6 |
+| Static mutable state: the native-library holder | risk-market, risk-kernel | K6 |
 | `hostcompat.testkit.FeedFiles` is test support parked in main | risk-kernel | K9 |

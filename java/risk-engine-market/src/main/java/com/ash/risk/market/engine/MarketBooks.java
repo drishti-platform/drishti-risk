@@ -57,8 +57,8 @@ final class MarketBooks {
      * scratch row the builder copies): nothing delivered is kept after the build.
      */
     static Built build(MarketDay day, MarketDay.ScenarioSet set, int window, String currency, Filter pvSee, Filter pnlSee, MarketOptions o,
-            ParallelSums sums, Images images, String visibility, Control control) throws EngineException {
-        return build(day, set, window, currency, pvSee, pnlSee, o, sums, images, visibility, false, control);
+            ParallelSums sums, java.time.Clock clock, Images images, String visibility, Control control) throws EngineException {
+        return build(day, set, window, currency, pvSee, pnlSee, o, sums, clock, images, visibility, false, control);
     }
 
     /**
@@ -68,7 +68,7 @@ final class MarketBooks {
      * date's hierarchies and no limits). A matured record with a short vector or a currency without FX is not kept, as in-tree.
      */
     static Built build(MarketDay day, MarketDay.ScenarioSet set, int window, String currency, Filter pvSee, Filter pnlSee, MarketOptions o,
-            ParallelSums sums, Images images, String visibility, boolean matured, Control control) throws EngineException {
+            ParallelSums sums, java.time.Clock clock, Images images, String visibility, boolean matured, Control control) throws EngineException {
         List<LocalDate> scen = set.dates();
         int w = window <= 0 || window > scen.size() ? scen.size() : window;
         List<ScenarioFx.Rates> rates = new ArrayList<>();
@@ -87,7 +87,7 @@ final class MarketBooks {
         ScenarioFx wfx = new ScenarioFx(w, cutRates);
         String label = set.id() + (w == scen.size() ? "" : "/" + w);
         HeapBook heap = () -> {
-            VarBook.Builder b = new VarBook.Builder(day.date, label, cut, MarketOptions.ROWS_PER_CHUNK, Long.MAX_VALUE);
+            VarBook.Builder b = new VarBook.Builder(day.date, label, cut, MarketOptions.ROWS_PER_CHUNK, Long.MAX_VALUE).clock(clock);
             b.columnHierarchies(o.hierarchies(), matured ? java.util.Map.of() : day.nodeLimits);
             b.currencyRates(c -> wfx.rates(c).orElse(null));
             PositionRules rules = o.positions();
@@ -138,7 +138,7 @@ final class MarketBooks {
         }
         // converted from the USD book's float32 rows (as the host's mapped tier converts), kept as its own image
         HeapBook convert = () -> CurrencyBook.convert(usd, rep, new VarBook.Builder(day.date, label, cut, MarketOptions.ROWS_PER_CHUNK,
-                Long.MAX_VALUE), sums).book();
+                Long.MAX_VALUE).clock(clock), sums).book();
         VarBook converted = o.float32Rows() ? images.book("book|" + currency.toUpperCase(java.util.Locale.ROOT) + tag, convert) : convert.build();
         usd.close();
         return new Built(converted, cut, wfx, o.calc());

@@ -449,7 +449,7 @@ final class MarketSession implements Session, Explaining {
                 if (!engine.options().float32Rows() || matured) {
                     building.take();                                    // the heap tier and the matured book: built on the heap here
                 }
-                MarketBooks.Built b = MarketBooks.build(day, set, window, currency, see[0], see[1], engine.options(), engine.sums(),
+                MarketBooks.Built b = MarketBooks.build(day, set, window, currency, see[0], see[1], engine.options(), engine.sums(), engine.context().clock(),
                         this::kept, ALL.equals(signature) ? "all" : signature, matured, control);
                 if (b == null) {
                     return null;
@@ -524,7 +524,7 @@ final class MarketSession implements Session, Explaining {
             building.take();
             com.ash.risk.market.calc.VarBook h = heap.build();
             try {
-                com.ash.risk.market.calc.VarHotFile.write(MarketImage.sink(w), h, null);
+                com.ash.risk.market.calc.VarHotFile.write(MarketImage.sink(w), h, null, engine.context().clock());
             } catch (IOException e) {
                 throw MarketImage.failed(name, e);
             } finally {

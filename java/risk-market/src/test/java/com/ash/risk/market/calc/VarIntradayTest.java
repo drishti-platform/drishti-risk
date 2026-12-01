@@ -105,11 +105,9 @@ class VarIntradayTest {
         return new double[] {1, t.pv()};
     }
 
-    /** A book of these trades: on the heap, or (with a folder) mapped. */
+    /** A book of these trades: on the heap, or (with a folder) through the hot layout's float32 rows. */
     static VarBook build(Map<String, T> trades, Path mapped) {
-        VarBook.Builder b = mapped == null ? new VarBook.Builder(LocalDate.of(2026, 9, 30), "HS-509", SyntheticBank.dates(), 65_536, Long.MAX_VALUE)
-                : new VarBook.Builder(LocalDate.of(2026, 9, 30), "HS-509", SyntheticBank.dates(), Long.MAX_VALUE,
-                        SyntheticBank.target(mapped, "i-" + System.nanoTime() + ".vhot", "d-" + System.nanoTime()));
+        VarBook.Builder b = new VarBook.Builder(LocalDate.of(2026, 9, 30), "HS-509", SyntheticBank.dates(), 65_536, Long.MAX_VALUE);
         b.currencyRates(c -> fx.rates(c).orElse(null));
         for (T t : trades.values()) {
             if (t.live()) {
@@ -129,7 +127,8 @@ class VarIntradayTest {
         b.node("LEGAL~BANK", "LEGAL", "bank", "Bank", null, all, Double.NaN);
         b.node("LEGAL~LE-1", "LEGAL", "legal-entity", "LE 1", "LEGAL~BANK", all.subList(0, 5), Double.NaN);
         b.node("LEGAL~LE-2", "LEGAL", "legal-entity", "LE 2", "LEGAL~BANK", all.subList(5, 6), Double.NaN);
-        return b.build(sums);
+        VarBook built = b.build(sums);
+        return mapped == null ? built : SyntheticBank.image(built, "{}");           // a folder asks for the hot layout's float32 rows
     }
 
     static VarIntraday.Update update(T t) {
@@ -192,6 +191,11 @@ class VarIntradayTest {
         return b;
     }
 
+    /** True for a book on the heap (float64 rows); false for the hot layout's float32 rows (a looser bound). */
+    static boolean exact(VarBook b) {
+        return !(b.store() instanceof com.ash.risk.kernel.vector.GroupedVectors);
+    }
+
     static void sameToTheCent(VarBook got, VarBook want, String what) {
         VarCalc calc = VarCalc.defaults();
         for (String node : want.nodes().keySet()) {
@@ -202,7 +206,7 @@ class VarIntradayTest {
             }
             double[] planned = got.vector(got.node(node).members(), sums);
             for (int j = 0; j < W; j++) {
-                assertThat(planned[j]).as(what + " planned " + node + " " + j).isCloseTo(e[j], within(want.tier().equals("heap") ? 0.005 : 0.6));
+                assertThat(planned[j]).as(what + " planned " + node + " " + j).isCloseTo(e[j], within(exact(want) ? 0.005 : 0.6));
             }
             assertThat(calc.measures(a).var()).isCloseTo(calc.measures(e).var(), within(0.005));
             assertThat(calc.measures(a).es()).isCloseTo(calc.measures(e).es(), within(0.005));
@@ -222,7 +226,7 @@ class VarIntradayTest {
             double[] a = got.tradeVector(g);
             double[] e = want.tradeVector(o);
             for (int j = 0; j < W; j += 50) {
-                assertThat(a[j]).isCloseTo(e[j], within(want.tier().equals("heap") ? 0.005 : 0.05));
+                assertThat(a[j]).isCloseTo(e[j], within(exact(want) ? 0.005 : 0.05));
             }
         }
         assertThat(got.all().size()).isEqualTo(want.tradeCount());
@@ -233,7 +237,7 @@ class VarIntradayTest {
             assertThat(got.positions().number("QUANTITY", gp)).isEqualTo(want.positions().number("QUANTITY", p));
             double[] a = got.positionVector(gp);
             double[] e = want.positionVector(p);
-            assertThat(a[7]).isCloseTo(e[7], within(want.tier().equals("heap") ? 0.005 : 0.6));
+            assertThat(a[7]).isCloseTo(e[7], within(exact(want) ? 0.005 : 0.6));
         }
         // an ad-hoc scope: two books' trades and a few others, with an added one
         OrdinalSet set = got.node("MGMT~BOOK-2").members().or(got.node("MGMT~BOOK-4").members());
@@ -241,7 +245,7 @@ class VarIntradayTest {
         double[] a = got.vector(set, sums);
         double[] e = want.vector(wset, sums);
         for (int j = 0; j < W; j++) {
-            assertThat(a[j]).isCloseTo(e[j], within(want.tier().equals("heap") ? 0.005 : 0.6));
+            assertThat(a[j]).isCloseTo(e[j], within(exact(want) ? 0.005 : 0.6));
         }
     }
 

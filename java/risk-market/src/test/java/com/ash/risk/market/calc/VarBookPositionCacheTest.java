@@ -39,16 +39,15 @@ class VarBookPositionCacheTest {
 
     @Test
     void keptWithinTheLimitAndEqualPastIt() {
-        long was = VarBook.positionCacheBytes();
-        try {
+        {
             VarBook free = VarIntradayTest.build(VarIntradayTest.MORNING, null);
             double[][] all = new double[free.positionCount()][];
             for (int p = 0; p < free.positionCount(); p++) {
                 all[p] = free.positionVector(p);
             }
             long one = 16L + 8L * all[0].length;
-            VarBook.positionCacheBytes(5 * one);
             VarBook capped = VarIntradayTest.build(VarIntradayTest.MORNING, null);
+            capped.positionCacheBytes(5 * one);
             for (int round = 0; round < 2; round++) {
                 for (int p = 0; p < capped.positionCount(); p++) {
                     assertThat(capped.positionVector(p)).containsExactly(all[p]);
@@ -56,8 +55,6 @@ class VarBookPositionCacheTest {
             }
             assertThat(capped.positionCached()).isEqualTo(5 * one);
             assertThat(free.positionCached()).isEqualTo(free.positionCount() * one);
-        } finally {
-            VarBook.positionCacheBytes(was);
         }
     }
 }

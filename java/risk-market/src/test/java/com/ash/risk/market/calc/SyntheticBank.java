@@ -168,20 +168,52 @@ final class SyntheticBank {
         return fill(b, seed).build(sums);
     }
 
-    /** The same bank written to a hot file in {@code dir} and mapped (VAR_GUIDE.md section 26). */
-    VarBook buildMapped(long seed, ParallelSums sums, long budget, java.nio.file.Path dir) {
-        VarBook.HotTarget t = target(dir, "2026-09-30-HS-509.vhot", "digest-" + seed);
-        VarBook.Builder b = new VarBook.Builder(LocalDate.of(2026, 9, 30), "HS-509", dates(), budget, t).batchId("B-1")
-                .meta("{\"seed\":" + seed + "}");
-        return fill(b, seed).build(sums);
+    /** The same bank through the hot layout written part by part and read back (a host's kept image): float32 rows, float64 aggregates. */
+    VarBook buildImaged(long seed, ParallelSums sums, long budget) {
+        return image(build(seed, sums, budget), "{\"seed\":" + seed + "}");
     }
 
-    /** A hot target in {@code dir}: its spill and part files made, as the server's temporary-file service makes them. */
-    static VarBook.HotTarget target(java.nio.file.Path dir, String name, String digest) {
+    /**
+     * A book written in the hot layout part by part ({@link VarHotFile#write}) and read back from the parts ({@link VarHotFile#open}), the
+     * matrices held in memory as a host's image serves them.
+     */
+    static VarBook image(VarBook book, String meta) {
+        java.util.Map<String, byte[]> sections = new java.util.HashMap<>();
+        java.util.Map<String, com.ash.risk.kernel.vector.MappedMatrix> matrices = new java.util.HashMap<>();
         try {
-            java.nio.file.Path spill = java.nio.file.Files.createTempFile(dir, "spill-", ".f64");
-            java.nio.file.Path part = java.nio.file.Files.createTempFile(dir, "hot-", ".part");
-            return new VarBook.HotTarget(spill, part, dir.resolve(name), digest);
+            VarHotFile.write(new VarHotFile.Sink() {
+                @Override
+                public void section(String name, byte[] bytes) {
+                    sections.put(name, bytes.clone());
+                }
+
+                @Override
+                public void matrix(String name, int rows, int width, com.ash.risk.kernel.vector.MappedMatrix.Type type, VarHotFile.RowSource source) {
+                    double[] row = new double[width];
+                    matrices.put(name, com.ash.risk.kernel.vector.MappedMatrix.held(java.nio.file.Path.of(name), rows, width, type, (b, i) -> {
+                        source.row(i, row);
+                        for (double v : row) {
+                            if (type == com.ash.risk.kernel.vector.MappedMatrix.Type.FLOAT32) {
+                                b.putFloat((float) v);
+                            } else {
+                                b.putDouble(v);
+                            }
+                        }
+                    }));
+                }
+            }, book, meta, java.time.Clock.fixed(java.time.Instant.EPOCH, java.time.ZoneOffset.UTC));
+            return VarHotFile.open(new VarHotFile.Parts() {
+                @Override
+                public java.nio.ByteBuffer section(String name) {
+                    byte[] b = sections.get(name);
+                    return b == null ? null : java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                }
+
+                @Override
+                public com.ash.risk.kernel.vector.Vectors matrix(String name, int rows, int width, com.ash.risk.kernel.vector.MappedMatrix.Type type) {
+                    return matrices.get(name);
+                }
+            }, 0);
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }

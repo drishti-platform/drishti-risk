@@ -31,7 +31,6 @@ import java.util.SplittableRandom;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The per-trade-currency totals of every node (VAR_GUIDE.md section 15.11): a node's P&amp;L in any reporting currency from its PVs summed
@@ -50,8 +49,6 @@ class CurrencyTotalsTest {
     static VarBook mapped;
     /** Per trade id: its currency (null: a P&amp;L vector in USD), its base PV, its scenario PVs (native), or its USD vector and PV. */
     static final Map<String, Object[]> TRADE = new HashMap<>();
-    @TempDir
-    static Path dir;
 
     @BeforeAll
     static void build() {
@@ -79,8 +76,7 @@ class CurrencyTotalsTest {
             TRADE.put("T-" + t, new Object[] {ccy, ccy == null ? pvUsd : base, v});
         }
         heap = fill(new VarBook.Builder(LocalDate.of(2026, 9, 30), "HS-509", SyntheticBank.dates(), 65_536, Long.MAX_VALUE)).build(sums);
-        VarBook.HotTarget target = SyntheticBank.target(dir, "ctot.vhot", "digest-ctot");
-        mapped = fill(new VarBook.Builder(LocalDate.of(2026, 9, 30), "HS-509", SyntheticBank.dates(), Long.MAX_VALUE, target)).build(sums);
+        mapped = SyntheticBank.image(heap, "{}");
     }
 
     @AfterAll
@@ -211,8 +207,8 @@ class CurrencyTotalsTest {
             assertThat(bank.base()[i]).as(c).isCloseTo(expected.get(c), within(1e-4));
             assertThat(bank.trades()[i]).as(c).isEqualTo(count.get(c));
         }
-        // the hot file keeps them (CTOT): reopened, every node's sums are the same to the bit
-        VarBook again = VarHotFile.open(mapped.hot().file(), 0);
+        // the hot layout keeps them (CTOT): read back, every node's sums are the same to the bit
+        VarBook again = SyntheticBank.image(mapped, "{}");
         try {
             for (String node : mapped.nodes().keySet()) {
                 CurrencyTotals.Sums a = mapped.currencyTotals().get(node);

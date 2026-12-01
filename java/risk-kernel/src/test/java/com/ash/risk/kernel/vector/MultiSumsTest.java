@@ -20,16 +20,10 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.ash.risk.kernel.linalg.JavaBlas;
 import com.ash.risk.kernel.linalg.LinearAlgebra;
-import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /**
  * {@link MultiSums}: on Java every set's vector equals {@link ParallelSums#sum} to the bit (heap rows, mapped float32 rows, grouped rows,
@@ -102,10 +96,10 @@ class MultiSumsTest {
     }
 
     @Test
-    void mappedFloat32RowsEqualSummingEachSetAlone(@TempDir Path dir) throws IOException {
+    void mappedFloat32RowsEqualSummingEachSetAlone() {
         Random r = new Random(2);
         double[][] rows = rows(r, N);
-        try (MappedMatrix m = MappedMatrix.open(write(dir.resolve("m"), rows), 0, N, W, MappedMatrix.Type.FLOAT32, 3_000)) {
+        try (MappedMatrix m = MappedVectorsTest.held(rows, MappedMatrix.Type.FLOAT32)) {
             sameBits(m, sets(r, N));
         }
     }
@@ -247,16 +241,5 @@ class MultiSumsTest {
         };
         assertThat(MultiSums.kind(odd)).isZero();
         sameBits(odd, List.of(OrdinalSet.range(0, 3_000), OrdinalSet.range(100, 2_500)));
-    }
-
-    static Path write(Path f, double[][] rows) throws IOException {
-        ByteBuffer b = ByteBuffer.allocate(rows.length * W * 4).order(ByteOrder.LITTLE_ENDIAN);
-        for (double[] row : rows) {
-            for (double v : row) {
-                b.putFloat((float) v);
-            }
-        }
-        Files.write(f, b.array());
-        return f;
     }
 }

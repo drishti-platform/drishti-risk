@@ -22,15 +22,9 @@ import com.ash.risk.kernel.vector.MappedMatrix;
 import com.ash.risk.kernel.vector.OrdinalSet;
 import com.ash.risk.kernel.vector.MultiSums;
 import com.ash.risk.kernel.vector.ParallelSums;
-import com.ash.risk.kernel.vector.PermutedVectors;
-import com.ash.risk.kernel.vector.RowSpill;
 import com.ash.risk.kernel.vector.VectorStore;
 import com.ash.risk.kernel.vector.Vectors;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -50,11 +44,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * and any basket of trades or positions are all exact, and a long and a short in one position net in the sum. Immutable once built,
  * except the cache of position vectors; any number of requests read it at once.
  *
- * <p><b>Two tiers</b> (VAR_GUIDE.md section 26). <em>Heap</em>: every trade's vector in float64 {@code double[]} chunks. <em>Mapped</em>
- * (the default in the server): the load streams the rows to a local spill file, sums the aggregates from it in float64, writes the date's
- * hot file ({@link VarHotFile}: float32 position rows in hierarchy order, the trades of positions of several trades, the aggregates in
- * float64) and maps it; the heap keeps the aggregates, columns and links. Sums read float32 rows into float64 accumulators; a node's
- * figures come from its float64 aggregate, so they are the lake's.
+ * <p>The vectors are float64 {@code double[]} chunks on the heap, or the rows of a host's kept image (the hot layout of
+ * {@link VarHotFile}: float32 position rows in hierarchy order, the trades of positions of several trades, the aggregates in float64),
+ * read in place; a node's figures come from its float64 aggregate, so they are the lake's. An engine maps no file itself.
  */
 public final class VarBook {
 
@@ -102,53 +94,10 @@ public final class VarBook {
         }
     }
 
-    /**
-     * A mapped date's hot file: the file, its matrices (float32 positions; the trades of positions of several trades, or null), the
-     * digest of the inputs it was built from, the server's own record (JSON) and when it was written.
-     */
-    public record Hot(Path file, MappedMatrix positions, MappedMatrix trades, String digest, String meta, long writtenAt, String range,
-            MappedMatrix aggregates) {
-
-        /** A date's whole hot file (no {@code RANG} section). */
-        public Hot(Path file, MappedMatrix positions, MappedMatrix trades, String digest, String meta, long writtenAt) {
-            this(file, positions, trades, digest, meta, writtenAt, null, null);
-        }
-
-        /** A hot file whose aggregates are on the heap. */
-        public Hot(Path file, MappedMatrix positions, MappedMatrix trades, String digest, String meta, long writtenAt, String range) {
-            this(file, positions, trades, digest, meta, writtenAt, range, null);
-        }
-
-        /** Every matrix mapped from the file (the positions', the trades', the aggregates'). */
-        List<MappedMatrix> matrices() {
-            List<MappedMatrix> m = new ArrayList<>();
-            m.add(positions);
-            if (trades != null) {
-                m.add(trades);
-            }
-            if (aggregates != null) {
-                m.add(aggregates);
-            }
-            return m;
-        }
-    }
-
-    /**
-     * Where a mapped load writes: the spill of the lake's rows (a temporary file, deleted after the build), the hot file being written
-     * (in the folder of its final name, moved there when complete) and its final name, and the digest of the inputs.
-     */
-    public record HotTarget(Path spill, Path part, Path file, String digest, java.util.function.LongConsumer room) {
-
-        public HotTarget(Path spill, Path part, Path file, String digest) {
-            this(spill, part, file, digest, null);
-        }
-    }
-
     private final LocalDate businessDate;
     private final String scenarioSet;
     private final List<LocalDate> scenarioDates;
     private final Vectors store;
-    private final Hot hot;
     private final String[] tradeIds;
     /** Trade id to ordinal (2.9.7, D2: a sorted index, 4 bytes an id, instead of a hash map of boxed ordinals). */
     private final IdIndex tradeOrdinal;
@@ -172,15 +121,14 @@ public final class VarBook {
      */
     private final Map<Integer, double[]> positionCache = new ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicLong positionCached = new java.util.concurrent.atomic.AtomicLong();
-    // engine-wide static state on purpose: one memory limit for the heap-tier position vectors on this server, set by the server (one of the two static fields K6 removes, SPLIT_EXEMPTIONS.md)
-    private static volatile long positionCacheLimit = Runtime.getRuntime().maxMemory() / 16;
+    private volatile long positionCacheLimit = Runtime.getRuntime().maxMemory() / 16;
 
     /** The most bytes one date's heap-tier position vectors may keep (the server sets a quarter of the date's memory budget). */
-    public static void positionCacheBytes(long bytes) {
+    public void positionCacheBytes(long bytes) {
         positionCacheLimit = Math.max(0, bytes);
     }
 
-    public static long positionCacheBytes() {
+    public long positionCacheBytes() {
         return positionCacheLimit;
     }
 
@@ -200,16 +148,16 @@ public final class VarBook {
 
     VarBook(LocalDate businessDate, String scenarioSet, List<LocalDate> scenarioDates, Vectors store, String[] tradeIds, Columns trades,
             int[] positionOf, String[] positionIds, int[] posFrom, int[] posTo, Columns positions, Map<String, Node> nodes,
-            Map<String, int[]> bookRange, Map<String, double[]> aggregates, int failed, long loadMillis, Hot hot, CurrencyTotals totals,
+            Map<String, int[]> bookRange, Map<String, double[]> aggregates, int failed, long loadMillis, CurrencyTotals totals,
             List<String> cellColumns, int splitPositions) {
         this(businessDate, scenarioSet, scenarioDates, store, tradeIds, trades, positionOf, positionIds, posFrom, posTo, positions, nodes, bookRange,
-                aggregates, failed, loadMillis, hot, totals, null, null, cellColumns, splitPositions);
+                aggregates, failed, loadMillis, totals, null, null, cellColumns, splitPositions);
     }
 
     /** A book with an intraday layer over {@code morning} ({@link VarIntraday}): its cancelled trades are in no index. */
     VarBook(LocalDate businessDate, String scenarioSet, List<LocalDate> scenarioDates, Vectors store, String[] tradeIds, Columns trades,
             int[] positionOf, String[] positionIds, int[] posFrom, int[] posTo, Columns positions, Map<String, Node> nodes,
-            Map<String, int[]> bookRange, Map<String, double[]> aggregates, int failed, long loadMillis, Hot hot, CurrencyTotals totals,
+            Map<String, int[]> bookRange, Map<String, double[]> aggregates, int failed, long loadMillis, CurrencyTotals totals,
             VarBook morning, VarIntraday layer, List<String> cellColumns, int splitPositions) {
         this.cellColumns = cellColumns == null ? List.of() : List.copyOf(cellColumns);
         this.splitPositions = splitPositions;
@@ -220,7 +168,6 @@ public final class VarBook {
         this.scenarioSet = scenarioSet;
         this.scenarioDates = List.copyOf(scenarioDates);
         this.store = store;
-        this.hot = hot;
         this.tradeIds = tradeIds;
         this.tradeOrdinal = IdIndex.exact(tradeIds, layer == null ? null : layer.cancelledSet());
         this.trades = trades;
@@ -373,7 +320,7 @@ public final class VarBook {
      * A book already mapped, put together from shards or with an intraday layer is returned as it is.
      */
     public VarBook withFloat32Rows() {
-        if (hot != null || layer != null || sharded() || store instanceof com.ash.risk.kernel.vector.GroupedVectors) {
+        if (layer != null || sharded() || store instanceof com.ash.risk.kernel.vector.GroupedVectors) {
             return this;
         }
         int n = store.width();
@@ -410,17 +357,12 @@ public final class VarBook {
         });
         Vectors rows = new com.ash.risk.kernel.vector.GroupedVectors(pm, tm, positionOf, posFrom, posTo, memberRow);
         return new VarBook(businessDate, scenarioSet, scenarioDates, rows, tradeIds, trades, positionOf, positionIds, posFrom, posTo,
-                positions, nodes, bookRange, aggregates, failed, loadMillis, null, totals, cellColumns, splitPositions);
+                positions, nodes, bookRange, aggregates, failed, loadMillis, totals, cellColumns, splitPositions);
     }
 
-    /** {@code mapped} (the hot file), {@code heap}, or {@code sharded} (a date put together from its shards, DATA_ARCHITECTURE.md#13-var-sharding-how-it-is-built). */
+    /** {@code heap} or {@code sharded} (a date put together from its shards, DATA_ARCHITECTURE.md#13-var-sharding-how-it-is-built). */
     public String tier() {
-        return hot != null ? "mapped" : sharded() ? "sharded" : "heap";
-    }
-
-    /** The hot file of a mapped date, or null. */
-    public Hot hot() {
-        return hot;
+        return sharded() ? "sharded" : "heap";
     }
 
     /** Bytes of vectors the date holds: float64 rows on the heap, or the hot file's float32 matrices (mapped, resident when used). */
@@ -469,7 +411,7 @@ public final class VarBook {
         b += strings(tradeIds) + strings(positionIds);
         b += 4L * positionOf.length + 4L * posFrom.length + 4L * posTo.length;
         b += 8L * (tradeIds.length + positionIds.length);                 // the exact and any-case indexes, 4 bytes an id each
-        b += hot == null ? store.bytes() : 0;
+        b += store.bytes();
         heapBytes = b;
         return b + positionCached.get();
     }
@@ -482,30 +424,9 @@ public final class VarBook {
         return b;
     }
 
-    /** Unmaps a mapped date once no request reads it (its evicition); a heap date has nothing to release. */
+    /** Releases what the date holds outside the heap: nothing, an engine's rows are the host's image (its lease), or on the heap. */
     public void close() {
-        if (hot != null) {
-            hot.matrices().forEach(MappedMatrix::close);
-        }
-    }
-
-    /** As {@link #close}, then deletes the hot file once both matrices are unmapped (a stale date, or the disk tier's eviction). */
-    public void closeAndDelete() {
-        if (hot == null) {
-            return;
-        }
-        List<MappedMatrix> ms = hot.matrices();
-        java.util.concurrent.atomic.AtomicInteger open = new java.util.concurrent.atomic.AtomicInteger(ms.size());
-        Runnable delete = () -> {
-            if (open.decrementAndGet() == 0) {
-                try {
-                    Files.deleteIfExists(hot.file());
-                } catch (IOException e) {
-                    // removed at the next start or shutdown
-                }
-            }
-        };
-        ms.forEach(m -> m.closeThen(delete));                          // deleted once every mapping is released (Windows: never before)
+        // nothing to release
     }
 
     public int width() {
@@ -714,11 +635,6 @@ public final class VarBook {
             forEachPositionRun(index, (f, t) -> store.addRangeInto(acc, f, t));
             return acc;
         }
-        if (hot != null) {
-            double[] v = new double[store.width()];
-            hot.positions().copy(index, v);
-            return v;
-        }
         double[] held = positionCache.get(index);
         if (held != null) {
             return held;
@@ -745,7 +661,7 @@ public final class VarBook {
     public void forEachPositionRead(int index, OrdinalSet.RunConsumer f) {
         if (layer != null) {
             forEachPositionRun(index, f);
-        } else if (hot == null && !positionCache.containsKey(index) && posTo[index] > posFrom[index]) {
+        } else if (!positionCache.containsKey(index) && posTo[index] > posFrom[index]) {
             f.run(posFrom[index], posTo[index]);
         }
     }
@@ -1087,16 +1003,13 @@ public final class VarBook {
     // ---------------------------------------------------------------------------------------------------------------------- building
 
     /**
-     * Gathers one business date's rows in any order, then sorts them into hierarchy order and sums the aggregates: on the heap, or
-     * (with a {@link HotTarget}) through a spill file into the date's hot file, which is then mapped.
+     * Gathers one business date's rows in any order, then sorts them into hierarchy order and sums the aggregates, on the heap.
      */
     public static final class Builder {
         private final LocalDate businessDate;
         private final String scenarioSet;
         private final List<LocalDate> scenarioDates;
         private final VectorStore.Builder vectors;
-        private final RowSpill spill;
-        private final HotTarget target;
         private final java.util.concurrent.locks.ReentrantLock lock = new java.util.concurrent.locks.ReentrantLock();
         private final List<String> ids = new ArrayList<>();
         private Columns.Builder tradeCols = new Columns.Builder(TRADE_TEXTS, TRADE_NUMBERS);
@@ -1109,9 +1022,7 @@ public final class VarBook {
         private final Map<String, List<String>> nodeBooks = new HashMap<>();
         private final Map<String, Double> nodeLimits = new HashMap<>();
         private int failed;
-        private String batchId = "";
-        private String meta = "";
-        private String range;
+        private java.time.Clock clock;
         private java.util.function.Function<String, ScenarioFx.Rates> currencyRates;
 
         /** A date held on the heap, in float64 chunks of {@code rowsPerChunk} rows, within {@code budgetBytes} (8 bytes a value). */
@@ -1120,22 +1031,6 @@ public final class VarBook {
             this.scenarioSet = scenarioSet;
             this.scenarioDates = scenarioDates;
             this.vectors = new VectorStore.Builder(scenarioDates.size(), rowsPerChunk, budgetBytes);
-            this.spill = null;
-            this.target = null;
-        }
-
-        /**
-         * A date written to its hot file and mapped: the rows go to {@code target.spill()} as they arrive, within {@code budgetBytes}
-         * measured as the float32 hot copy (4 bytes a value).
-         */
-        public Builder(LocalDate businessDate, String scenarioSet, List<LocalDate> scenarioDates, long budgetBytes, HotTarget target) {
-            this.businessDate = businessDate;
-            this.scenarioSet = scenarioSet;
-            this.scenarioDates = scenarioDates;
-            this.vectors = null;
-            this.target = target;
-            this.spill = new RowSpill(target.spill(), scenarioDates.size(), budgetBytes, (long) scenarioDates.size() * Float.BYTES);
-            this.spill.room(target.room());                             // the disk checked while the rows stream in (a hard limit)
         }
 
         public int width() {
@@ -1173,33 +1068,12 @@ public final class VarBook {
             return tradeCols.textColumns();
         }
 
-        /** The run the vectors come from (written in the hot file's header). */
-        public Builder batchId(String id) {
-            this.batchId = id == null ? "" : id;
-            return this;
-        }
-
         /**
          * The date's FX by currency (null: none), so the build also sums every node's PVs per trade currency ({@link CurrencyTotals});
          * a book built without has no totals.
          */
         public Builder currencyRates(java.util.function.Function<String, ScenarioFx.Rates> rates) {
             this.currencyRates = rates;
-            return this;
-        }
-
-        /**
-         * A shard's book (DATA_ARCHITECTURE.md#13-var-sharding-how-it-is-built): the shard's range in the date's shard map (JSON), written as the hot file's {@code RANG} section;
-         * null for a whole date.
-         */
-        public Builder range(String json) {
-            this.range = json;
-            return this;
-        }
-
-        /** The server's own record of the date (JSON: what the load counted, the inputs' versions), kept in the hot file. */
-        public Builder meta(String json) {
-            this.meta = json == null ? "" : json;
             return this;
         }
 
@@ -1218,11 +1092,7 @@ public final class VarBook {
                     failed++;
                     return;
                 }
-                if (spill != null) {
-                    spill.add(values, length);
-                } else {
-                    vectors.add(values, length);
-                }
+                vectors.add(values, length);
                 ids.add(id);
                 tradeCols.add(texts, numbers);
             } finally {
@@ -1252,23 +1122,15 @@ public final class VarBook {
             return ids.size();
         }
 
-        /** Gives up a load that failed: the spill file is deleted. */
-        public void discard() {
-            if (spill != null) {
-                spill.close();
-            }
-            if (target != null) {
-                try {
-                    java.nio.file.Files.deleteIfExists(target.part());      // a refused or failed load leaves nothing in the date's folder
-                } catch (java.io.IOException e) {
-                    // removed with the folder's temporary files at the next start
-                }
-            }
+        /** The clock the load's duration is read from (the engine's context clock); without one the duration is 0. */
+        public Builder clock(java.time.Clock c) {
+            this.clock = c;
+            return this;
         }
 
-        /** Sorts, permutes, indexes and sums; a mapped date also writes its hot file and maps it. */
+        /** Sorts, permutes, indexes and sums. */
         public VarBook build(ParallelSums sums) {
-            long t0 = System.nanoTime();
+            long t0 = clock == null ? 0 : clock.millis();
             Columns cols = tradeCols.build();
             int n = ids.size();
             int[] order = sortOrder(cols, n);
@@ -1309,37 +1171,12 @@ public final class VarBook {
             Map<String, Node> nodes = nodes(rows, units, limits, books);
             String[] positionIds = pids.toArray(new String[0]);
             Columns pcols = pc.build();
-            if (spill == null) {
-                VectorStore store = sorted ? vectors.build() : vectors.permuted(order);
-                Map<String, double[]> agg = aggregates(store, books, nodes, sums);
-                CurrencyTotals ct = currencyRates == null ? null : CurrencyTotals.build(store, tcols, books, nodes, currencyRates);
-                long ms = (System.nanoTime() - t0) / 1_000_000;
-                return new VarBook(businessDate, scenarioSet, scenarioDates, store, tids, tcols, posOf, positionIds, from, to, pcols, nodes, books,
-                        agg, failed, ms, null, ct, cellColumns, lay.split());
-            }
-            try {
-                MappedMatrix lake = spill.finish();
-                Vectors vrows = sorted ? lake : new PermutedVectors(lake, order);
-                Map<String, double[]> agg = aggregates(vrows, books, nodes, sums);
-                CurrencyTotals ct = currencyRates == null ? null : CurrencyTotals.build(vrows, tcols, books, nodes, currencyRates);
-                VarHotFile.write(target.part(), new VarHotFile.Content(businessDate, scenarioSet, scenarioDates, tids, tcols, positionIds, from,
-                        to, pcols, books, nodes, agg, failed, batchId, target.digest(), meta, ct, cellColumns, lay.split(), range), vrows, sums);
-                Files.move(target.part(), target.file(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (IOException e) {
-                throw new UncheckedIOException("the hot file of " + businessDate + " could not be written: " + e.getMessage(), e);
-            } finally {
-                spill.close();
-                try {
-                    Files.deleteIfExists(target.part());
-                } catch (IOException e) {
-                    // the part file is in the date's folder, removed with it
-                }
-            }
-            try {
-                return VarHotFile.open(target.file(), (System.nanoTime() - t0) / 1_000_000);
-            } catch (IOException e) {
-                throw new UncheckedIOException("the hot file of " + businessDate + " could not be opened: " + e.getMessage(), e);
-            }
+            VectorStore store = sorted ? vectors.build() : vectors.permuted(order);
+            Map<String, double[]> agg = aggregates(store, books, nodes, sums);
+            CurrencyTotals ct = currencyRates == null ? null : CurrencyTotals.build(store, tcols, books, nodes, currencyRates);
+            long ms = clock == null ? 0 : clock.millis() - t0;
+            return new VarBook(businessDate, scenarioSet, scenarioDates, store, tids, tcols, posOf, positionIds, from, to, pcols, nodes, books,
+                    agg, failed, ms, ct, cellColumns, lay.split());
         }
 
         /** Every book's vector (one pass per book run, on the pool), then every node's bottom-up from the roots; all in float64. */

@@ -102,9 +102,7 @@ class ColumnHierarchyTest {
     }
 
     static VarBook build(Map<String, T> trades, Path mapped, List<HierarchySpec> specs) {
-        VarBook.Builder b = mapped == null ? new VarBook.Builder(LocalDate.of(2026, 9, 30), "HS-509", SyntheticBank.dates(), 65_536, Long.MAX_VALUE)
-                : new VarBook.Builder(LocalDate.of(2026, 9, 30), "HS-509", SyntheticBank.dates(), Long.MAX_VALUE,
-                        SyntheticBank.target(mapped, "c-" + System.nanoTime() + ".vhot", "d-" + System.nanoTime()));
+        VarBook.Builder b = new VarBook.Builder(LocalDate.of(2026, 9, 30), "HS-509", SyntheticBank.dates(), 65_536, Long.MAX_VALUE);
         b.columnHierarchies(specs, Map.of("LL~LL-1", 9.0e6, "LL~LL-3/DESK-B", 4.0e6));
         for (T t : trades.values()) {
             b.trade(t.id(), t.pnl(), W, texts(b, t), new double[] {1, 100});
@@ -116,7 +114,8 @@ class ColumnHierarchyTest {
         for (String bk : books) {
             b.node("MGMT~" + bk, "MGMT", "book", bk, "MGMT~DESK-" + (bk.endsWith("0") || bk.endsWith("1") ? "A" : "B"), List.of(bk), Double.NaN);
         }
-        return b.build(sums);
+        VarBook built = b.build(sums);
+        return mapped == null ? built : SyntheticBank.image(built, "{}");           // a folder asks for the hot layout's float32 rows
     }
 
     static double[] naive(VarBook b, OrdinalSet set) {
@@ -238,11 +237,10 @@ class ColumnHierarchyTest {
     }
 
     @Test
-    void theHotFileKeepsTheCellsAndAnswersTheSame() throws Exception {
+    void theHotLayoutKeepsTheCellsAndAnswersTheSame() throws Exception {
         VarBook heap = build(TRADES, null, List.of(LL));
         VarBook mapped = build(TRADES, dir, List.of(LL));
-        assertThat(VarHotFile.header(mapped.hot().file()).version()).isEqualTo(VarHotFile.VERSION_CELLS);
-        VarBook reopened = VarHotFile.open(mapped.hot().file(), 1);
+        VarBook reopened = SyntheticBank.image(heap, "{}");
         try {
             assertThat(reopened.cellColumns()).containsExactly("LIMIT_LETTER", "DESK");
             assertThat(reopened.splitPositions()).isEqualTo(1);
@@ -260,9 +258,6 @@ class ColumnHierarchyTest {
             reopened.close();
             mapped.close();
         }
-        VarBook plain = build(TRADES, dir, List.of());
-        assertThat(VarHotFile.header(plain.hot().file()).version()).isEqualTo(VarHotFile.VERSION);
-        plain.close();
     }
 
     @Test

@@ -574,7 +574,7 @@ public final class VarIntraday {
         Map<String, double[]> agg = MappedAggregates.overlay(m.morningAggregates(), planner);   // the morning's stay mapped
         CurrencyTotals ct = m.currencyTotals() == null ? null : m.currencyTotals().withChanges(totals);
         return new VarBook(m.businessDate(), m.scenarioSet(), m.scenarioDates(), new OverlayVectors(m.store(), delta, addedRows), tids, tcols, posOf,
-                pids, from, to, pcols, nodes, m.bookRanges(), agg, m.failed(), m.loadMillis(), m.hot(), ct, m, this, m.cellColumns(),
+                pids, from, to, pcols, nodes, m.bookRanges(), agg, m.failed(), m.loadMillis(), ct, m, this, m.cellColumns(),
                 m.splitPositions());
     }
 }

@@ -17,22 +17,16 @@ package com.ash.risk.market.calc;
 
 import com.ash.risk.kernel.vector.GroupedVectors;
 import com.ash.risk.kernel.vector.MappedMatrix;
-import com.ash.risk.kernel.vector.ParallelSums;
 import com.ash.risk.kernel.vector.Vectors;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Callable;
-import java.util.zip.CRC32C;
 
 /**
  * The hot file of one business date (VAR_GUIDE.md section 26, format 2: 2.8.0's format 1 with the optional {@code CTOT} section, 2.9.4): a local, write-once, little-endian file under the
@@ -78,15 +72,12 @@ public final class VarHotFile {
      * split at a cell's edge); its {@code BOOK} section holds the cells' runs beside the books'. A date without cells is still written as 2.
      */
     public static final int VERSION_CELLS = 3;
-    public static final String SUFFIX = ".vhot";
     static final byte[] MAGIC = "DRSHVAR1".getBytes(StandardCharsets.US_ASCII);
     static final int HEADER = 256;
     /** Header flag: the file holds one shard's rows of a sharded date (its {@code RANG} section says which, DATA_ARCHITECTURE.md#13-var-sharding-how-it-is-built). */
     public static final int RANGE = 4;
     /** Header flag: a shard's skeleton, without its matrices (sent to the members that do not own the shard). */
     public static final int SKELETON = 8;
-    static final int ENTRY = 32;
-    private static final int BATCH = 1024;
 
     /** What the header says, read without opening the date (to check a file is the one for the inputs now). */
     public record Header(int version, LocalDate businessDate, int width, int positions, int trades, int aggregates, int tradeRows,
@@ -100,147 +91,7 @@ public final class VarHotFile {
 
     private VarHotFile() {}
 
-    // ------------------------------------------------------------------------------------------------------------------- writing
-
-    /**
-     * Writes a date's hot file to {@code file} (a new, empty file): the small sections, then the float32 rows of every position (each the
-     * float64 sum of its trades' rows of {@code sorted}, converted once), a batch at a time on the pool, then the trade rows of positions
-     * of more than one trade. Returns each trade's row in TMAT (-1: its row is its position's).
-     */
-    static int[] write(Path file, Content c, Vectors sorted, ParallelSums sums) throws IOException {
-        int n = sorted.width();
-        int p = c.positionIds().length;
-        int t = c.tradeIds().length;
-        int[] memberRow = new int[t];
-        int q = 0;
-        for (int k = 0; k < p; k++) {
-            boolean several = c.posTo()[k] - c.posFrom()[k] > 1;
-            for (int o = c.posFrom()[k]; o < c.posTo()[k]; o++) {
-                memberRow[o] = several ? q++ : -1;
-            }
-        }
-        List<String> keys = new ArrayList<>(c.aggregates().keySet());
-        Map<String, byte[]> small = new LinkedHashMap<>();
-        small.put("META", c.meta() == null ? new byte[0] : c.meta().getBytes(StandardCharsets.UTF_8));
-        small.put("SCEN", scen(c.scenarioDates()));
-        small.put("TIDS", strings(c.tradeIds()));
-        small.put("TCOL", columns(c.trades()));
-        small.put("PIDS", strings(c.positionIds()));
-        small.put("PRUN", runs(c.posFrom(), c.posTo()));
-        small.put("PCOL", columns(c.positions()));
-        small.put("BOOK", books(c.bookRange()));
-        small.put("NODE", nodes(c.nodes()));
-        small.put("AKEY", strings(keys.toArray(new String[0])));
-        small.put("AGGS", STREAMED);                                   // written row by row below: never one byte[] of every aggregate
-        small.put("TMAP", ints(memberRow));
-        if (c.totals() != null) {
-            small.put("CTOT", c.totals().write());
-        }
-        if (c.range() != null) {
-            small.put("RANG", c.range().getBytes(StandardCharsets.UTF_8));     // a shard's book: its range of the date's shard map
-        }
-        if (!c.cellColumns().isEmpty()) {
-            Out cell = new Out();
-            cell.putInt(c.splitPositions()).putInt(c.cellColumns().size());
-            c.cellColumns().forEach(cell::putString);
-            small.put("CELL", cell.bytes());
-        }
-        int sections = small.size() + 1 + (q > 0 ? 1 : 0);
-        long at = HEADER + (long) sections * ENTRY;
-        List<long[]> table = new ArrayList<>();                         // {id, offset, length, crc}
-        try (FileChannel ch = FileChannel.open(file, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
-            for (Map.Entry<String, byte[]> e : small.entrySet()) {
-                at = align(at, 8);
-                if (e.getValue() == STREAMED) {
-                    long len = writeAggregates(ch, at, keys, c.aggregates(), n, table);
-                    at += len;
-                    continue;
-                }
-                byte[] b = e.getValue();
-                writeAt(ch, ByteBuffer.wrap(b), at);
-                table.add(new long[] {id(e.getKey()), at, b.length, crc(b)});
-                at += b.length;
-            }
-            long pmat = align(at, 64);
-            long rowBytes = (long) n * Float.BYTES;
-            CRC32C pc = new CRC32C();
-            for (int from = 0; from < p; from += BATCH) {
-                int f0 = from;
-                int to = Math.min(p, from + BATCH);
-                ByteBuffer out = positionRows(c, sorted, sums, f0, to, n);
-                pc.update(out.duplicate());
-                writeAt(ch, out, pmat + f0 * rowBytes);
-            }
-            table.add(new long[] {id("PMAT"), pmat, p * rowBytes, pc.getValue()});
-            long end = pmat + p * rowBytes;
-            if (q > 0) {
-                long tmat = align(end, 64);
-                CRC32C tc = new CRC32C();
-                ByteBuffer out = ByteBuffer.allocate((int) Math.min(Integer.MAX_VALUE - 8, BATCH * rowBytes)).order(ByteOrder.LITTLE_ENDIAN);
-                double[] row = new double[n];
-                long pos = tmat;
-                for (int o = 0; o < t; o++) {
-                    if (memberRow[o] < 0) {
-                        continue;
-                    }
-                    if (out.remaining() < rowBytes) {
-                        out.flip();
-                        tc.update(out.duplicate());
-                        pos += writeAt(ch, out, pos);
-                        out.clear();
-                    }
-                    sorted.copy(o, row);
-                    for (int j = 0; j < n; j++) {
-                        out.putFloat((float) row[j]);
-                    }
-                }
-                out.flip();
-                tc.update(out.duplicate());
-                writeAt(ch, out, pos);
-                table.add(new long[] {id("TMAT"), tmat, q * rowBytes, tc.getValue()});
-            }
-            writeAt(ch, header(c, n, p, t, keys.size(), q, sections), 0);
-            ByteBuffer tb = ByteBuffer.allocate(sections * ENTRY).order(ByteOrder.LITTLE_ENDIAN);
-            for (long[] e : table) {
-                tb.putInt((int) e[0]).putInt(0).putLong(e[1]).putLong(e[2]).putInt((int) e[3]).putInt(0);
-            }
-            tb.flip();
-            writeAt(ch, tb, HEADER);
-            ch.force(true);
-        }
-        return memberRow;
-    }
-
-    /** Positions {@code from..to}: each the float64 sum of its trades' rows, converted to float32, summed on the pool in slices. */
-    private static ByteBuffer positionRows(Content c, Vectors sorted, ParallelSums sums, int from, int to, int n) {
-        int count = to - from;
-        float[] rows = new float[count * n];
-        int slices = Math.max(1, Math.min(sums.threads(), count / 64));
-        int step = (count + slices - 1) / slices;
-        List<Callable<Boolean>> tasks = new ArrayList<>();
-        for (int s = 0; s < count; s += step) {
-            int a = s;
-            int b = Math.min(count, s + step);
-            tasks.add(() -> {
-                double[] acc = new double[n];
-                for (int k = a; k < b; k++) {
-                    java.util.Arrays.fill(acc, 0.0);
-                    sorted.addRangeInto(acc, c.posFrom()[from + k], c.posTo()[from + k]);
-                    int off = k * n;
-                    for (int j = 0; j < n; j++) {
-                        rows[off + j] = (float) acc[j];
-                    }
-                }
-                return true;
-            });
-        }
-        sums.all(tasks);
-        ByteBuffer out = ByteBuffer.allocate(rows.length * Float.BYTES).order(ByteOrder.LITTLE_ENDIAN);
-        out.asFloatBuffer().put(rows);
-        return out;
-    }
-
-    private static ByteBuffer header(Content c, int n, int p, int t, int m, int q, int sections) {
+    private static ByteBuffer header(Content c, int n, int p, int t, int m, int q, int sections, long writtenAt) {
         ByteBuffer h = ByteBuffer.allocate(HEADER).order(ByteOrder.LITTLE_ENDIAN);
         h.put(MAGIC).putInt(c.cellColumns().isEmpty() ? VERSION : VERSION_CELLS).putInt(1 | (q > 0 ? 2 : 0) | (c.range() != null ? RANGE : 0));
         LocalDate d = c.businessDate();
@@ -249,7 +100,7 @@ public final class VarHotFile {
         fixed(h, c.scenarioSet(), 32);
         fixed(h, c.digest(), 64);
         fixed(h, c.batchId(), 32);
-        h.putLong(System.currentTimeMillis()).putLong(c.failed()).putInt(q);
+        h.putLong(writtenAt).putLong(c.failed()).putInt(q);
         h.position(HEADER);
         h.flip();
         return h;
@@ -262,56 +113,6 @@ public final class VarHotFile {
         for (int i = len; i < width; i++) {
             h.put((byte) 0);
         }
-    }
-
-    private static long writeAt(FileChannel ch, ByteBuffer b, long pos) throws IOException {
-        return com.ash.risk.hostcompat.api.ChannelIo.write(ch, b, pos);          // chunked: no direct buffer as large as the section
-    }
-
-    static long align(long at, int to) {
-        return (at + to - 1) / to * to;
-    }
-
-    static int id(String name) {
-        byte[] b = name.getBytes(StandardCharsets.US_ASCII);
-        return (b[0] & 0xff) | (b[1] & 0xff) << 8 | (b[2] & 0xff) << 16 | (b[3] & 0xff) << 24;
-    }
-
-    static String name(int id) {
-        return new String(new byte[] {(byte) id, (byte) (id >> 8), (byte) (id >> 16), (byte) (id >> 24)}, StandardCharsets.US_ASCII);
-    }
-
-    /** The marker of a section written by its own loop (AGGS). */
-    private static final byte[] STREAMED = new byte[0];
-
-    /**
-     * The AGGS section, float64 rows in the order of {@code keys}, written a batch of rows at a time (the bytes and the checksum are those
-     * of one {@code byte[]} of them, without holding it: 642 MB at 1,000,000 positions); returns its length.
-     */
-    private static long writeAggregates(FileChannel ch, long at, List<String> keys, Map<String, double[]> agg, int n, List<long[]> table)
-            throws IOException {
-        long rowBytes = (long) n * Double.BYTES;
-        int perBatch = (int) Math.max(1, (4L << 20) / rowBytes);
-        ByteBuffer out = ByteBuffer.allocate((int) (perBatch * rowBytes)).order(ByteOrder.LITTLE_ENDIAN);
-        CRC32C crc = new CRC32C();
-        long pos = at;
-        for (String k : keys) {
-            if (out.remaining() < rowBytes) {
-                out.flip();
-                crc.update(out.duplicate());
-                pos += writeAt(ch, out, pos);
-                out.clear();
-            }
-            double[] v = agg.get(k);
-            for (int j = 0; j < n; j++) {
-                out.putDouble(v[j]);
-            }
-        }
-        out.flip();
-        crc.update(out.duplicate());
-        pos += writeAt(ch, out, pos);
-        table.add(new long[] {id("AGGS"), at, pos - at, crc.getValue()});
-        return pos - at;
     }
 
     // ------------------------------------------------------------------------------------------------- the same layout, elsewhere
@@ -346,7 +147,7 @@ public final class VarHotFile {
      * float32 once), {@code TMAT} (the trades of positions of several trades, float32) and {@code AGGS} (float64). The rows a book opened
      * from them ({@link #open(Parts, long)}) reads are those {@link VarBook#withFloat32Rows()} builds: the same bits.
      */
-    public static void write(Sink sink, VarBook b, String meta) throws IOException {
+    public static void write(Sink sink, VarBook b, String meta, java.time.Clock clock) throws IOException {
         Content c = new Content(b.businessDate(), b.scenarioSet(), b.scenarioDates(), b.tradeIdsArray(), b.trades(), b.positionIdsArray(),
                 b.posFromArray(), b.posToArray(), b.positions(), b.bookRanges(), b.nodes(), b.morningAggregates(), b.failed(), null, "", meta,
                 b.currencyTotals(), b.cellColumns(), b.splitPositions(), null);
@@ -369,7 +170,7 @@ public final class VarHotFile {
             }
         }
         List<String> keys = new ArrayList<>(c.aggregates().keySet());
-        ByteBuffer head = header(c, n, p, t, keys.size(), q, 0);
+        ByteBuffer head = header(c, n, p, t, keys.size(), q, 0, clock.millis());
         byte[] hb = new byte[head.remaining()];
         head.get(hb);
         sink.section("HEAD", hb);
@@ -407,7 +208,7 @@ public final class VarHotFile {
     }
 
     /**
-     * A book read from a hot layout's {@code parts} ({@link #write(Sink, VarBook, String)}): the small sections onto the heap (the book's
+     * A book read from a hot layout's {@code parts} ({@link #write(Sink, VarBook, String, java.time.Clock)}): the small sections onto the heap (the book's
      * skeleton), the matrices read in place where the host keeps them (its rows and aggregates never on the heap).
      */
     public static VarBook open(Parts parts, long loadMillis) throws IOException {
@@ -464,7 +265,7 @@ public final class VarHotFile {
                 java.util.Arrays.asList(aggKeys));
         Vectors store = new GroupedVectors(positions, trades, posOf, from, to, memberRow);
         return new VarBook(h.businessDate(), h.scenarioSet(), scen, store, tids, tcols, posOf, pids, from, to, pcols, nodes, bookRange, agg,
-                (int) h.failed(), loadMillis, null, totals, cellColumns, split);
+                (int) h.failed(), loadMillis, totals, cellColumns, split);
     }
 
     private static ByteBuffer need(Parts parts, String name) throws IOException {
@@ -474,14 +275,6 @@ public final class VarHotFile {
         }
         return b.duplicate().order(ByteOrder.LITTLE_ENDIAN);
     }
-
-    private static long crc(byte[] b) {
-        CRC32C c = new CRC32C();
-        c.update(b);
-        return c.getValue();
-    }
-
-    // --------------------------------------------------------------------------------------------------------------- the sections
 
     private static byte[] scen(List<LocalDate> dates) {
         Out o = new Out();
@@ -564,15 +357,6 @@ public final class VarHotFile {
 
     // ------------------------------------------------------------------------------------------------------------------- reading
 
-    /** The header of a hot file, or null when the file is not one this version can read. */
-    public static Header header(Path file) {
-        try (FileChannel ch = FileChannel.open(file, StandardOpenOption.READ)) {
-            return header(read(ch, 0, HEADER));
-        } catch (IOException | RuntimeException e) {
-            return null;
-        }
-    }
-
     static Header header(ByteBuffer h) {
         byte[] magic = new byte[8];
         h.get(magic);
@@ -609,157 +393,6 @@ public final class VarHotFile {
         return new String(b, 0, len, StandardCharsets.UTF_8);
     }
 
-    static ByteBuffer read(FileChannel ch, long pos, long length) throws IOException {
-        if (length > Integer.MAX_VALUE - 8) {
-            throw new IOException("a section of " + length + " bytes is too large to read whole");
-        }
-        ByteBuffer b = ByteBuffer.allocate((int) length).order(ByteOrder.LITTLE_ENDIAN);
-        try {
-            com.ash.risk.hostcompat.api.ChannelIo.readFully(ch, b, pos);      // chunked: no direct buffer as large as the section
-        } catch (java.io.EOFException e) {
-            throw new IOException("the hot file ends early", e);
-        }
-        b.flip();
-        return b;
-    }
-
-    static Map<String, long[]> table(FileChannel ch) throws IOException {
-        ByteBuffer h = read(ch, 0, HEADER);
-        h.position(36);
-        int sections = h.getInt();
-        ByteBuffer tb = read(ch, HEADER, (long) sections * ENTRY);
-        Map<String, long[]> out = new LinkedHashMap<>();
-        for (int i = 0; i < sections; i++) {
-            int id = tb.getInt();
-            tb.getInt();
-            long off = tb.getLong();
-            long len = tb.getLong();
-            long crc = tb.getInt() & 0xffffffffL;
-            tb.getInt();
-            out.put(name(id), new long[] {off, len, crc});
-        }
-        return out;
-    }
-
-    static In section(FileChannel ch, Map<String, long[]> table, String name) throws IOException {
-        long[] e = table.get(name);
-        if (e == null) {
-            throw new IOException("the hot file has no " + name + " section");
-        }
-        ByteBuffer b = read(ch, e[0], e[1]);
-        CRC32C c = new CRC32C();
-        c.update(b.duplicate());
-        if (c.getValue() != e[2]) {
-            throw new IOException("the hot file's " + name + " section is damaged (checksum)");
-        }
-        return new In(b);
-    }
-
-    /**
-     * Opens a hot file: the small sections onto the heap (checked), the matrices mapped. The book answers like one loaded from the lake,
-     * from the float32 position rows and the float64 aggregates.
-     *
-     * @param loadMillis what the load took (the file's opening, or the build that wrote it)
-     */
-    public static VarBook open(Path file, long loadMillis) throws IOException {
-        Header h;
-        Map<String, long[]> table;
-        String meta;
-        String range = null;
-        List<LocalDate> scen = new ArrayList<>();
-        String[] tids;
-        Columns tcols;
-        String[] pids;
-        int[] from;
-        int[] to;
-        Columns pcols;
-        Map<String, int[]> bookRange = new LinkedHashMap<>();
-        Map<String, VarBook.Node> nodes;
-        String[] aggKeys;
-        int[] memberRow;
-        CurrencyTotals totals;
-        List<String> cellColumns = new ArrayList<>();
-        int split = 0;
-        try (FileChannel ch = FileChannel.open(file, StandardOpenOption.READ)) {
-            h = header(read(ch, 0, HEADER));
-            table = table(ch);
-            meta = new String(section(ch, table, "META").bytes(), StandardCharsets.UTF_8);
-            In s = section(ch, table, "SCEN");
-            for (int i = s.getInt(); i > 0; i--) {
-                scen.add(LocalDate.ofEpochDay(s.getInt()));
-            }
-            tids = section(ch, table, "TIDS").strings();
-            tcols = section(ch, table, "TCOL").columns();
-            pids = section(ch, table, "PIDS").strings();
-            In r = section(ch, table, "PRUN");
-            int p = r.getInt();
-            from = new int[p];
-            to = new int[p];
-            for (int i = 0; i < p; i++) {
-                from[i] = r.getInt();
-                to[i] = r.getInt();
-            }
-            pcols = section(ch, table, "PCOL").columns();
-            In b = section(ch, table, "BOOK");
-            for (int i = b.getInt(); i > 0; i--) {
-                bookRange.put(b.getString(), new int[] {b.getInt(), b.getInt()});
-            }
-            nodes = readNodes(section(ch, table, "NODE"), bookRange);
-            aggKeys = section(ch, table, "AKEY").strings();     // AGGS is mapped below, not read onto the heap (VAR_GUIDE.md 26.3)
-            In tm = section(ch, table, "TMAP");
-            memberRow = new int[tm.getInt()];
-            for (int i = 0; i < memberRow.length; i++) {
-                memberRow[i] = tm.getInt();
-            }
-            totals = table.containsKey("CTOT") ? CurrencyTotals.read(section(ch, table, "CTOT"), h.width()) : null;
-            if (table.containsKey("RANG")) {
-                range = new String(section(ch, table, "RANG").bytes(), StandardCharsets.UTF_8);
-            }
-            if (table.containsKey("CELL")) {
-                In cs = section(ch, table, "CELL");
-                split = cs.getInt();
-                for (int i = cs.getInt(); i > 0; i--) {
-                    cellColumns.add(cs.getString());
-                }
-            }
-        }
-        int[] posOf = new int[tids.length];
-        for (int k = 0; k < pids.length; k++) {
-            java.util.Arrays.fill(posOf, from[k], to[k], k);
-        }
-        long[] pm = table.get("PMAT");
-        MappedMatrix positions = MappedMatrix.open(file, pm[0], h.positions(), h.width(), MappedMatrix.Type.FLOAT32, 0);
-        MappedMatrix trades = null;
-        if (h.tradeRows() > 0) {
-            long[] tm = table.get("TMAT");
-            try {
-                trades = MappedMatrix.open(file, tm[0], h.tradeRows(), h.width(), MappedMatrix.Type.FLOAT32, 0);
-            } catch (IOException | RuntimeException e) {
-                positions.close();
-                throw e;
-            }
-        }
-        long[] ag = table.get("AGGS");
-        MappedMatrix aggs;
-        try {
-            if (ag[1] != (long) aggKeys.length * h.width() * Double.BYTES) {
-                throw new IOException("the hot file's AGGS section is not " + aggKeys.length + " rows of " + h.width() + " values");
-            }
-            aggs = MappedMatrix.open(file, ag[0], aggKeys.length, h.width(), MappedMatrix.Type.FLOAT64, 0);
-        } catch (IOException | RuntimeException e) {
-            positions.close();
-            if (trades != null) {
-                trades.close();
-            }
-            throw e;
-        }
-        Map<String, double[]> agg = new MappedAggregates(aggs, java.util.Arrays.asList(aggKeys));
-        Vectors store = new GroupedVectors(positions, trades, posOf, from, to, memberRow);
-        VarBook.Hot hot = new VarBook.Hot(file, positions, trades, h.digest(), meta, h.writtenAt(), range, aggs);
-        return new VarBook(h.businessDate(), h.scenarioSet(), scen, store, tids, tcols, posOf, pids, from, to, pcols, nodes, bookRange, agg,
-                (int) h.failed(), loadMillis, hot, totals, cellColumns, split);
-    }
-
     private static Map<String, VarBook.Node> readNodes(In in, Map<String, int[]> bookRange) {
         List<String[]> rows = new ArrayList<>();
         Map<String, List<String>> books = new LinkedHashMap<>();
@@ -775,33 +408,6 @@ public final class VarHotFile {
             books.put(r[0], bs);
         }
         return VarBook.nodes(rows, books, limits, bookRange);
-    }
-
-    /** Checks every section's checksum, the matrices included (a test, or an administrator's check of a file kept on disk). */
-    public static void verify(Path file) throws IOException {
-        try (FileChannel ch = FileChannel.open(file, StandardOpenOption.READ)) {
-            Map<String, long[]> table = table(ch);
-            for (Map.Entry<String, long[]> e : table.entrySet()) {
-                CRC32C c = new CRC32C();
-                ByteBuffer b = ByteBuffer.allocate(1 << 20);
-                long pos = e.getValue()[0];
-                long end = pos + e.getValue()[1];
-                while (pos < end) {
-                    b.clear();
-                    b.limit((int) Math.min(b.capacity(), end - pos));
-                    int got = com.ash.risk.hostcompat.api.ChannelIo.read(ch, b, pos);
-                    if (got < 0) {
-                        throw new IOException("the hot file ends early in " + e.getKey());
-                    }
-                    b.flip();
-                    c.update(b);
-                    pos += got;
-                }
-                if (c.getValue() != e.getValue()[2]) {
-                    throw new IOException("the hot file's " + e.getKey() + " section is damaged (checksum)");
-                }
-            }
-        }
     }
 
     // ------------------------------------------------------------------------------------------------------- little-endian buffers

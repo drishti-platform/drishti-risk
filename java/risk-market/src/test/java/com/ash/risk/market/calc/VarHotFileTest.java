@@ -19,30 +19,20 @@ import com.ash.risk.kernel.vector.SumPool;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.ash.risk.kernel.vector.MappedMatrix;
 import com.ash.risk.kernel.vector.OrdinalSet;
 import com.ash.risk.kernel.vector.ParallelSums;
 import com.ash.risk.kernel.vector.VectorStore;
-import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The tiered store (VAR_GUIDE.md section 26): a date built through the spill into its hot file and mapped answers like the same date on the
- * heap. Node figures are the same to the bit (the aggregates are float64 in both); any other scope is within the float32 bound
- * {@link #bound}: each stored value is rounded once to float32 (relative error at most 2^-24), sums are float64, and VaR and ES are
- * order statistics (moving every scenario by at most E moves them by at most E). The file reopens to the same answers, its checksums
- * hold, a damaged section is refused, and closing it unmaps and deletes it.
+ * The hot layout (VAR_GUIDE.md section 26): a date written part by part and read back from the parts (a host's kept image) answers like
+ * the same date on the heap. Node figures are the same to the bit (the aggregates are float64 in both); any other scope is within the
+ * float32 bound {@link #bound}: each stored value is rounded once to float32 (relative error at most 2^-24), sums are float64, and VaR and
+ * ES are order statistics (moving every scenario by at most E moves them by at most E).
  */
 class VarHotFileTest {
 
@@ -51,14 +41,12 @@ class VarHotFileTest {
     static VarBook heap;
     static VarBook mapped;
     static double bound;
-    @TempDir
-    static Path dir;
 
     @BeforeAll
     static void load() {
         sums = SumPool.of(4, 64);
         heap = BANK.build(42, sums, Long.MAX_VALUE);
-        mapped = BANK.buildMapped(42, sums, Long.MAX_VALUE, dir);
+        mapped = BANK.buildImaged(42, sums, Long.MAX_VALUE);
         bound = bound(heap);
     }
 
@@ -87,7 +75,6 @@ class VarHotFileTest {
 
     @Test
     void theMappedDateHasTheSameTradesPositionsNodesAndAggregates() {
-        assertThat(mapped.tier()).isEqualTo("mapped");
         assertThat(heap.tier()).isEqualTo("heap");
         assertThat(mapped.tradeCount()).isEqualTo(heap.tradeCount());
         assertThat(mapped.positionCount()).isEqualTo(heap.positionCount());
@@ -108,7 +95,6 @@ class VarHotFileTest {
             assertThat(mapped.aggregate(n.id())).as(n.id()).containsExactly(heap.aggregate(n.id()));   // float64, to the bit
         }
         assertThat(mapped.scenarioDates()).isEqualTo(heap.scenarioDates());
-        assertThat(mapped.hot().meta()).isEqualTo("{\"seed\":42}");
         assertThat(mapped.vectorBytes()).isLessThan(heap.vectorBytes());          // float32 positions (+ the trades of fungible ones)
     }
 
@@ -192,42 +178,8 @@ class VarHotFileTest {
      * them) is the float32 book the engine would build itself, to the bit: every position, trade and node, every aggregate, 30 random sets.
      */
     @Test
-    void theHotLayoutWrittenToPartsAndReadBackIsTheFloat32BookToTheBit() throws IOException {
-        Map<String, byte[]> sections = new java.util.HashMap<>();
-        Map<String, com.ash.risk.kernel.vector.MappedMatrix> matrices = new java.util.HashMap<>();
-        VarHotFile.write(new VarHotFile.Sink() {
-            @Override
-            public void section(String name, byte[] bytes) {
-                sections.put(name, bytes.clone());
-            }
-
-            @Override
-            public void matrix(String name, int rows, int width, com.ash.risk.kernel.vector.MappedMatrix.Type type, VarHotFile.RowSource source) {
-                double[] row = new double[width];
-                matrices.put(name, com.ash.risk.kernel.vector.MappedMatrix.held(Path.of(name), rows, width, type, (b, i) -> {
-                    source.row(i, row);
-                    for (double v : row) {
-                        if (type == com.ash.risk.kernel.vector.MappedMatrix.Type.FLOAT32) {
-                            b.putFloat((float) v);
-                        } else {
-                            b.putDouble(v);
-                        }
-                    }
-                }));
-            }
-        }, heap, "{}");
-        VarBook image = VarHotFile.open(new VarHotFile.Parts() {
-            @Override
-            public java.nio.ByteBuffer section(String name) {
-                byte[] b = sections.get(name);
-                return b == null ? null : java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-            }
-
-            @Override
-            public com.ash.risk.kernel.vector.Vectors matrix(String name, int rows, int width, com.ash.risk.kernel.vector.MappedMatrix.Type type) {
-                return matrices.get(name);
-            }
-        }, 0);
+    void theHotLayoutWrittenToPartsAndReadBackIsTheFloat32BookToTheBit() {
+        VarBook image = SyntheticBank.image(heap, "{}");
         VarBook built = heap.withFloat32Rows();
         assertThat(image.tradeCount()).isEqualTo(built.tradeCount());
         assertThat(image.nodes().keySet()).containsExactlyElementsOf(built.nodes().keySet());
@@ -274,51 +226,9 @@ class VarHotFileTest {
     }
 
     @Test
-    void theFileReopensToTheSameAnswersAndItsChecksumsHold() throws IOException {
-        Path file = mapped.hot().file();
-        VarHotFile.verify(file);
-        VarHotFile.Header h = VarHotFile.header(file);
-        assertThat(h.digest()).isEqualTo("digest-42");
-        assertThat(h.batchId()).isEqualTo("B-1");
-        assertThat(h.trades()).isEqualTo(1800);
-        assertThat(h.positions()).isEqualTo(600);
-        assertThat(h.width()).isEqualTo(509);
-        VarBook again = VarHotFile.open(file, 0);
-        try {
-            OrdinalSet set = new ScopeResolver(again, VarBookTest.defs()).resolve("DESK:DESK-0-1 - TRD:T-3,T-4").set();
-            assertThat(again.vector(set, sums)).containsExactly(mapped.vector(set, sums));
-            assertThat(again.positionVector(5)).containsExactly(mapped.positionVector(5));
-        } finally {
-            again.close();
-        }
-        assertThat(Files.list(dir).filter(p -> p.getFileName().toString().endsWith(".part") || p.getFileName().toString().endsWith(".f64")))
-                .as("the spill and the part file are gone").isEmpty();
-    }
-
-    @Test
-    void aDamagedSectionIsRefusedAndClosingUnmapsAndDeletes(@TempDir Path own) throws IOException {
-        VarBook b = BANK.buildMapped(7, sums, Long.MAX_VALUE, own);
-        Path file = b.hot().file();
-        Path copy = own.resolve("copy.vhot");
-        Files.copy(file, copy);
-        try (FileChannel ch = FileChannel.open(copy, StandardOpenOption.WRITE)) {
-            ch.write(ByteBuffer.wrap(new byte[] {(byte) 0xff}), 706);      // inside META, the first section (after 256 + 14 x 32)
-        }
-        assertThatThrownBy(() -> VarHotFile.open(copy, 0)).hasMessageContaining("checksum");
-        assertThat(VarHotFile.header(own.resolve("missing.vhot"))).isNull();
-        OrdinalSet all = b.all();
-        b.closeAndDelete();
-        assertThat(b.hot().positions().unmapped()).isTrue();
-        assertThat(Files.exists(file)).isFalse();
-        assertThat(b.hot().aggregates().unmapped()).as("the aggregates are mapped from the file too, and released with it").isTrue();
-        assertThatThrownBy(() -> b.vector(all, sums)).isInstanceOf(MappedMatrix.Closed.class);     // ask again: the date is reopened
-        assertThatThrownBy(() -> b.positionVector(0)).isInstanceOf(MappedMatrix.Closed.class);
-    }
-
-    @Test
-    void theBudgetCountsTheFloat32Copy(@TempDir Path own) {
+    void theBudgetIsRefusedWhenTheRowsDoNotFit() {
         long rowBytes = 509L * Float.BYTES;
-        assertThatThrownBy(() -> BANK.buildMapped(1, sums, rowBytes * 100, own)).isInstanceOf(VectorStore.BudgetExceeded.class)
+        assertThatThrownBy(() -> BANK.build(1, sums, rowBytes * 100)).isInstanceOf(VectorStore.BudgetExceeded.class)
                 .hasMessageContaining("drishti.var.memory-budget-mb");
     }
 }
