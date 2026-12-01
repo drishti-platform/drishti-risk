@@ -77,7 +77,24 @@ final class MarketSession implements Session, Explaining {
     private final Snapshot snapshot;
     private final MarketDay day;
     private final Map<MarketBooks.Key, MarketBooks.Built> books = new ConcurrentHashMap<>();
-    private final List<MemoryBudget.Reservation> holds = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** Each built book's reservation (its held bytes), by its key: a trimmed book gives its own back. */
+    private final Map<MarketBooks.Key, MemoryBudget.Reservation> holds = new ConcurrentHashMap<>();
+    /** When each book was last asked (nanoseconds): a trim closes only books not asked within the grace. */
+    private final Map<MarketBooks.Key, Long> asked = new ConcurrentHashMap<>();
+    /** The book the session was opened for (its first): never trimmed. */
+    private volatile MarketBooks.Key opened;
+    /** A book asked within this is kept by a trim (the host's snapshot grace, two minutes). */
+    private volatile long bookGraceNanos = java.util.concurrent.TimeUnit.SECONDS.toNanos(120);
+
+    /** The grace a book asked within is kept by a trim (a test shortens it). */
+    void bookGrace(java.time.Duration d) {
+        bookGraceNanos = d.toNanos();
+    }
+    /** The position caches' room, granted by the engine's budget in steps (heap review item 2): one reservation, sized to the grants. */
+    private final java.util.Deque<long[]> cacheSteps = new java.util.ArrayDeque<>();
+    private final java.util.Deque<MemoryBudget.Reservation> cacheHolds = new java.util.ArrayDeque<>();
+    /** Asks, explanations and workbooks hold it shared; a trim drops the extras only when it gets it alone (none is reading them). */
+    private final java.util.concurrent.locks.ReentrantReadWriteLock reading = new java.util.concurrent.locks.ReentrantReadWriteLock();
     /** The book being built now (guarded by {@code books}); null between builds. */
     private Building building;
     /** The session's books whose rows are the host's mapped pages (identity). */
@@ -119,7 +136,119 @@ final class MarketSession implements Session, Explaining {
     @Override
     public Answer ask(Request request, Control control) throws EngineException {
         engine.running();
-        return engine.meter().measure(() -> answer(request, control), Math.max(0, day.vectorRows()), 0);
+        reading.readLock().lock();
+        try {
+            return engine.meter().measure(() -> answer(request, control), Math.max(0, day.vectorRows()), 0);
+        } finally {
+            reading.readLock().unlock();
+        }
+    }
+
+    /**
+     * Gives back warm heap state (design S2, heap review item 3), in order, until about {@code bytes} are released: the derived node and
+     * position measures, the position caches (their budget room with them), the extra inputs read (only while no ask reads them), then the
+     * books not asked within the grace, never the book the session was opened for. All of it is made again, or mapped from the kept
+     * image, at the next ask that needs it. Beside asks: an ask keeps what it already holds.
+     */
+    @Override
+    public long trim(long bytes) {
+        if (closed) {
+            return 0;
+        }
+        long before = memoryBytes();
+        long freed = 0;
+        for (MarketBooks.Built b : books.values()) {                    // (1) the derived measures
+            freed += b.derived().dropMeasures();
+        }
+        if (freed < bytes) {                                            // (2) the position caches and their granted room
+            long room = 0;
+            for (MarketBooks.Built b : books.values()) {
+                room += b.book().dropPositionCache();
+            }
+            giveBackCache(room);
+            freed = Math.max(0, before - memoryBytes());
+        }
+        if (freed < bytes && reading.writeLock().tryLock()) {           // (3) the extras: only when no ask is reading them
+            try {
+                day.extras().drop();
+            } finally {
+                reading.writeLock().unlock();
+            }
+            freed = Math.max(0, before - memoryBytes());
+        }
+        if (freed < bytes) {                                            // (4) books not asked within the grace, least recently asked first
+            long now = System.nanoTime();
+            List<MarketBooks.Key> old = asked.entrySet().stream().filter(e -> !e.getKey().equals(opened) && now - e.getValue() > bookGraceNanos)
+                    .sorted(Map.Entry.comparingByValue()).map(Map.Entry::getKey).toList();
+            for (MarketBooks.Key k : old) {
+                if (Math.max(0, before - memoryBytes()) >= bytes) {
+                    break;
+                }
+                dropBook(k);
+            }
+            freed = Math.max(0, before - memoryBytes());
+        }
+        return Math.max(0, before - memoryBytes());
+    }
+
+    /** One book out of the session: its reservation back; its rows stay in the kept image (the next ask maps them again). */
+    private void dropBook(MarketBooks.Key k) {
+        MarketBooks.Built b = books.remove(k);                          // no lock: a build holds the books' lock and may be asking for room
+        asked.remove(k);
+        if (b == null) {
+            return;
+        }
+        giveBackCache(b.book().dropPositionCache());
+        mapped.remove(b.book());
+        MemoryBudget.Reservation h = holds.remove(k);
+        if (h != null) {
+            h.close();
+        }
+    }
+
+    /** Grants a book's position cache {@code bytes} more room from the engine's budget: false when it cannot give them now. */
+    private boolean grantCache(long bytes) {
+        if (closed) {
+            return false;
+        }
+        MemoryBudget.Reservation r;
+        try {                                                           // no lock held: the budget may ask other sessions for room
+            r = engine.context().memory().reserve(bytes, "market-risk position vectors of " + snapshot.text());
+        } catch (EngineException e) {
+            return false;                                               // summed on each ask instead
+        }
+        synchronized (cacheHolds) {
+            if (closed) {
+                r.close();
+                return false;
+            }
+            cacheHolds.push(r);
+            cacheSteps.push(new long[] {bytes});
+        }
+        return true;
+    }
+
+    /** Takes {@code bytes} of the position caches' room back into the engine's budget (a shrink never waits nor asks for room). */
+    private void giveBackCache(long bytes) {
+        synchronized (cacheHolds) {
+            while (bytes > 0 && !cacheHolds.isEmpty()) {
+                long[] size = cacheSteps.peek();
+                MemoryBudget.Reservation r = cacheHolds.peek();
+                if (size[0] <= bytes) {
+                    bytes -= size[0];
+                    cacheSteps.pop();
+                    cacheHolds.pop().close();
+                } else {
+                    try {
+                        r.resize(size[0] - bytes);
+                        size[0] -= bytes;
+                    } catch (EngineException e) {
+                        // not reached: a smaller size is released at once
+                    }
+                    bytes = 0;
+                }
+            }
+        }
     }
 
     /** What one request computed, kept for the explanation and the workbook of the same request. */
@@ -448,6 +577,7 @@ final class MarketSession implements Session, Explaining {
         MarketBooks.Key key = new MarketBooks.Key(set.id(), window, currency, signature, matured);
         MarketBooks.Built have = books.get(key);
         if (have != null) {
+            asked.put(key, System.nanoTime());
             engine.meter().cacheHit();
             return have;
         }
@@ -474,8 +604,13 @@ final class MarketSession implements Session, Explaining {
                 if (building.mapped.contains(b.book())) {
                     mapped.add(b.book());
                 }
-                holds.add(building.keep(held(b)));
+                holds.put(key, building.keep(held(b)));
+                b.book().positionCacheGrant(this::grantCache);          // its position vectors kept only in room the budget grants
                 books.put(key, b);
+                asked.put(key, System.nanoTime());
+                if (opened == null) {
+                    opened = key;
+                }
                 return b;
             } finally {
                 building.close();                                       // a failed or empty build gives its reservation back
@@ -563,6 +698,15 @@ final class MarketSession implements Session, Explaining {
     @Override
     public Explanation explain(Request request, Cell cell, Control control) throws EngineException {
         engine.running();
+        reading.readLock().lock();
+        try {
+            return explainRead(request, cell, control);
+        } finally {
+            reading.readLock().unlock();
+        }
+    }
+
+    private Explanation explainRead(Request request, Cell cell, Control control) throws EngineException {
         Computed c = new Computed(request, control);
         if (!missing(request, control).values().stream().filter(m -> m.outputs().contains(cell.output())).toList().isEmpty()) {
             throw new EngineException("ENG-3005", Kind.REFUSED, "the cell is not in this request's answer: an input it needs is missing");
@@ -651,6 +795,15 @@ final class MarketSession implements Session, Explaining {
     @Override
     public void workbook(Request request, OutputStream out, Control control) throws EngineException, IOException {
         engine.running();
+        reading.readLock().lock();
+        try {
+            workbookRead(request, out, control);
+        } finally {
+            reading.readLock().unlock();
+        }
+    }
+
+    private void workbookRead(Request request, OutputStream out, Control control) throws EngineException, IOException {
         Answer a = ask(request, control);
         Computed c = new Computed(request, control);
         MarketOptions o = engine.options();
@@ -733,8 +886,14 @@ final class MarketSession implements Session, Explaining {
         closed = true;
         books.values().forEach(b -> b.book().close());
         books.clear();
-        holds.forEach(MemoryBudget.Reservation::close);
+        asked.clear();
+        holds.values().forEach(MemoryBudget.Reservation::close);
         holds.clear();
+        synchronized (cacheHolds) {
+            cacheHolds.forEach(MemoryBudget.Reservation::close);
+            cacheHolds.clear();
+            cacheSteps.clear();
+        }
         mapped.clear();
         engine.meter().sessionClosed();
     }

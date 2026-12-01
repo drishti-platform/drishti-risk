@@ -202,6 +202,21 @@ final class CcrDay {
         return p;
     }
 
+    /**
+     * Lets go of the path rows (heap review item 3): a book in the host's kept image reads none, and a cut-set ask reads them again at its
+     * first need. Answers the bytes they held. A reader already holding them keeps its copy.
+     */
+    long dropPaths() {
+        synchronized (this) {
+            PathRows p = paths;
+            if (p == null || p == PathRows.EMPTY) {
+                return 0;
+            }
+            paths = null;
+            return p.bytes();
+        }
+    }
+
     /** The path rows read so far (0 before the first output that needs them). */
     int pathRowsRead() {
         PathRows p = paths;

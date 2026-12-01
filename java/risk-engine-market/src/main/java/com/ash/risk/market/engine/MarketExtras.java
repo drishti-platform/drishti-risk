@@ -151,6 +151,35 @@ final class MarketExtras {
         return value;
     }
 
+    /**
+     * Drops what was read (warm: read again at the next need, heap review item 3) and answers the bytes it held. The caller holds the
+     * session's reading lock alone: no ask is between its {@link #ensure} and its use. The FX spot rates stay (a few bytes, every ask's).
+     */
+    synchronized long drop() {
+        long b = 0;
+        for (String input : List.copyOf(loaded)) {
+            if (input.equals(FX_SPOT)) {
+                continue;
+            }
+            loaded.remove(input);
+            missing.remove(input);
+            Long h = held.remove(input);
+            b += h == null ? 0 : h;
+            switch (input) {
+                case HISTORY -> officials = List.of();
+                case DESK_PNL -> deskPnl = List.of();
+                case PNL_HISTORY -> histories = List.of();
+                case SENSITIVITY -> sensitivities = List.of();
+                case FACTOR -> factors = List.of();
+                case DEFAULT_RISK -> defaultRisk = List.of();
+                case RESIDUAL_RISK -> residualRisk = List.of();
+                case REPORT_ROW -> reportRows = List.of();
+                default -> { }
+            }
+        }
+        return b;
+    }
+
     /** Reads one input at its first need; a later call finds it kept. What is missing of it is recorded. */
     synchronized void ensure(String input, Control control) throws EngineException {
         if (loaded.contains(input)) {

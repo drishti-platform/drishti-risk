@@ -128,6 +128,39 @@ public final class VarBook {
         positionCacheLimit = Math.max(0, bytes);
     }
 
+    /** The room the position cache grows by when its granter gives it (one budget reservation per step, never per vector). */
+    public static final long POSITION_CACHE_STEP = 1L << 20;
+    /** Guards the cache's limit and contents together (never held while the granter runs: it may ask other books to give room back). */
+    private final Object positionLock = new Object();
+    /** Who grants the position cache its room (the engine's memory budget, design S2); null: only {@link #positionCacheBytes(long)}. */
+    private volatile java.util.function.LongPredicate positionGrant;
+    /** The granter refused once: no more asking until the cache is dropped (a trim), so a full budget is not asked at every vector. */
+    private volatile boolean positionRefused;
+
+    /**
+     * The position cache's room comes from {@code grant} (heap review item 2): when a vector would pass the limit, the book asks it for
+     * {@link #POSITION_CACHE_STEP} (or the vector's bytes, when more) and grows its limit by what it gave; a refusal leaves the vector
+     * summed on each ask. The cache's bytes are in {@link #heapBytes()}.
+     */
+    public void positionCacheGrant(java.util.function.LongPredicate grant) {
+        positionGrant = grant;
+    }
+
+    /**
+     * Drops the position cache (warm state: summed again when asked) and answers the room it had been granted, for the granter to take
+     * back; the limit is 0 again and the granter may be asked anew. Safe beside asks: a vector already handed out stays its caller's.
+     */
+    public long dropPositionCache() {
+        synchronized (positionLock) {
+            long granted = positionCacheLimit;
+            positionCache.clear();
+            positionCached.set(0);
+            positionCacheLimit = 0;
+            positionRefused = false;
+            return granted;
+        }
+    }
+
     public long positionCacheBytes() {
         return positionCacheLimit;
     }
@@ -642,16 +675,28 @@ public final class VarBook {
         double[] acc = new double[store.width()];
         store.addRangeInto(acc, posFrom[index], posTo[index]);
         long bytes = 16L + 8L * acc.length;
-        if (positionCached.addAndGet(bytes) > positionCacheLimit) {
-            positionCached.addAndGet(-bytes);                          // over the limit: summed on each ask, not kept
+        java.util.function.LongPredicate grant = positionGrant;
+        if (positionCached.get() + bytes > positionCacheLimit && grant != null && !positionRefused) {
+            long step = Math.max(bytes, POSITION_CACHE_STEP);
+            if (grant.test(step)) {                                     // outside the lock: the granter may ask other books for room
+                synchronized (positionLock) {
+                    positionCacheLimit += step;
+                }
+            } else {
+                positionRefused = true;
+            }
+        }
+        synchronized (positionLock) {
+            if (positionCached.get() + bytes > positionCacheLimit) {
+                return acc;                                             // over the limit: summed on each ask, not kept
+            }
+            double[] raced = positionCache.putIfAbsent(index, acc);
+            if (raced != null) {
+                return raced;
+            }
+            positionCached.addAndGet(bytes);
             return acc;
         }
-        double[] raced = positionCache.putIfAbsent(index, acc);
-        if (raced != null) {
-            positionCached.addAndGet(-bytes);
-            return raced;
-        }
-        return acc;
     }
 
     /**

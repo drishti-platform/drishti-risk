@@ -63,6 +63,11 @@ final class CcrSession implements Session, Explaining {
     private final CcrDay day;
     /** The books built or found, by run and visibility signature, each with its memory hold and the heap it takes. */
     private final Map<String, Held> books = new ConcurrentHashMap<>();
+    /** When each book was last asked (nanoseconds): a trim closes only books not asked within the grace. */
+    private final Map<String, Long> asked = new ConcurrentHashMap<>();
+    /** The book the session was opened for (its first): never trimmed. */
+    private volatile String opened;
+    private volatile long bookGraceNanos = java.util.concurrent.TimeUnit.SECONDS.toNanos(120);
     private volatile boolean closed;
 
     /** A book held by the session: its run (the date's own, or one asked by name) and its memory. */
@@ -423,6 +428,7 @@ final class CcrSession implements Session, Explaining {
         String key = runId + "\u0000" + signature;
         Held have = books.get(key);
         if (have != null) {
+            asked.put(key, System.nanoTime());
             engine.meter().cacheHit();
             return have.book();
         }
@@ -437,6 +443,7 @@ final class CcrSession implements Session, Explaining {
                 books.entrySet().removeIf(e -> {
                     Held h = e.getValue();
                     if (!h.dateRun() && !h.run().equals(runId)) {
+                        asked.remove(e.getKey());
                         h.hold().close();
                         tradeIndexes.remove(h.book());
                         collateralViews.remove(h.book());
@@ -462,6 +469,13 @@ final class CcrSession implements Session, Explaining {
                 hold = engine.context().memory().reserve(bytes, "ccr book skeleton");
             }
             books.put(key, new Held(b, hold, runId, dateRun, bytes));
+            asked.put(key, System.nanoTime());
+            if (opened == null) {
+                opened = key;
+            }
+            if (engine.options().float32()) {
+                day.dropPaths();                                        // the book is the kept image's: a cut-set ask reads the rows again
+            }
             return b;
         }
     }
@@ -1218,6 +1232,43 @@ final class CcrSession implements Session, Explaining {
         };
     }
 
+    /**
+     * Gives back warm heap state (design S2, heap review item 3): first the date's path rows (read again at a cut-set ask's first need),
+     * then the books not asked within the grace, least recently asked first, never the book the session was opened for. Beside asks: an
+     * ask keeps the book it holds.
+     */
+    @Override
+    public long trim(long bytes) {
+        if (closed) {
+            return 0;
+        }
+        long before = memoryBytes();
+        day.dropPaths();
+        if (before - memoryBytes() < bytes) {
+            long now = System.nanoTime();
+            List<String> old = asked.entrySet().stream().filter(e -> !e.getKey().equals(opened) && now - e.getValue() > bookGraceNanos)
+                    .sorted(Map.Entry.comparingByValue()).map(Map.Entry::getKey).toList();
+            for (String k : old) {
+                if (before - memoryBytes() >= bytes) {
+                    break;
+                }
+                Held h = books.remove(k);
+                asked.remove(k);
+                if (h != null) {
+                    h.hold().close();
+                    tradeIndexes.remove(h.book());
+                    collateralViews.remove(h.book());
+                }
+            }
+        }
+        return Math.max(0, before - memoryBytes());
+    }
+
+    /** The grace a book asked within is kept by a trim (a test shortens it). */
+    void bookGrace(java.time.Duration d) {
+        bookGraceNanos = d.toNanos();
+    }
+
     @Override
     public void close() {
         if (closed) {
@@ -1226,6 +1277,7 @@ final class CcrSession implements Session, Explaining {
         closed = true;
         books.values().forEach(h -> h.hold().close());
         books.clear();
+        asked.clear();
         tradeIndexes.clear();
         collateralViews.clear();
         engine.meter().sessionClosed();

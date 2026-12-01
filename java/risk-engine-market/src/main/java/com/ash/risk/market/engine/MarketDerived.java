@@ -51,6 +51,18 @@ final class MarketDerived {
         return positions.computeIfAbsent(pi, k -> calc.measures(book.positionVector(k)));
     }
 
+    /** Drops the node and position measures (warm: made again when asked) and answers the bytes they held. */
+    long dropMeasures() {
+        long b = 0;
+        for (Map<?, VarCalc.Measures> m : java.util.List.<Map<?, VarCalc.Measures>>of(nodes, positions)) {
+            for (VarCalc.Measures x : m.values()) {
+                b += 96 + 4L * x.order().length + 4L * x.tail().length;
+            }
+            m.clear();
+        }
+        return b;
+    }
+
     /** The rows a visibility signature may read, when made already; else null. */
     OrdinalSet visible(String signature) {
         return visible.get(signature);
