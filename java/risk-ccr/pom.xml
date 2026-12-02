@@ -19,7 +19,7 @@
   <parent>
     <groupId>com.ash.risk</groupId>
     <artifactId>risk-parent</artifactId>
-    <version>0.2.1-SNAPSHOT</version>
+    <version>0.2.1</version>
   </parent>
   <artifactId>risk-ccr</artifactId>
   <name>Drishti Risk: risk-ccr</name>

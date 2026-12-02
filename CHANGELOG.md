@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
-## 0.2.1 (unreleased)
+## 0.2.1 (2026-12-02)
 
 - `market-risk` and `ccr` (2026-12-01, i9b kit laws, engine kit 0.1.1): the engines meet the 0.1.1 laws, descriptors and manifests say api 0.1.1.
   (1) Names by key: every workbook part names the answer row its figures belong to by key, `KEY_<OUTPUT>_<KEYCOLUMN>` beside
@@ -45,7 +45,20 @@
   kept file counts its skeleton, not its mapped rows (the session's `memoryBytes` too). A build that fails (a cancel, a refusal, an
   error) gives its reservation back; it leaked on a checked failure. Figures unchanged. At 10,000 positions a book held 93.7 MB of the
   budget for the session; now its skeleton (5.5 MB; ten currency and window books 55 MB, where the old reservations refused the ninth).
-- Version 0.2.1-SNAPSHOT (2026-11-30): the fix release after 0.2.0.
+- `market-risk` and `ccr` (2026-12-01, i9b B3 S2r, heap review items 2, 3 and 9): `Session.trim` gives back the warm position caches when the
+  engine's budget asks (trim order: the least recently used first); the position cache is granted by the engine's budget (none is kept
+  until the host grants a limit; `VarBook` no longer sizes it from the heap); a session's position caches keep at most 16 MB together
+  (the lane server held 232 MB of `double[]` with caches growing into the engine's loan; measured 231 ms summed on each ask, 171 ms with
+  the 16 MB cap, 20 contributions asks of 1,000 positions). With the S1 reservation above, a session's memory is what it holds. Answers
+  unchanged.
+- `market-risk` and `ccr` (2026-11-30, i9b item 19 steps 1 to 5, the engines are contained): no Jackson in the `ccr` JAR (`SimmParams` on
+  `StrictYaml`, the exposure hot file removed); server-tier code out of the engines (the process-wide BLAS binding, sharding, `SumPool` and
+  `FeedFiles` moved to the kernel's test JAR); no file tier in the engines (hot-file path, spill, mapped open, `FileMaps`, `ChannelIo`
+  removed; clocks come from the context; the position cache is per instance); no static state or system property in the native guard
+  (the library is the host's); no static arrays and no static branding in the engines. Answers unchanged.
+- `market-risk` and `ccr` (2026-12-02, engine kit 0.1.1 deterministic scan): the trim's "asked within the grace" times come from the context's clock, not `System.nanoTime`; a grace of zero trims every book but the opened one. Answers unchanged.
+- Pins: engine 0.1.1 (the release; it brings the kit laws above) and Drishti Lake 0.9.3; engine and Lake poms say the released versions.
+- Version 0.2.1 (2026-12-02): the fix release after 0.2.0.
 
 ## 0.2.0 (2026-11-30)
 

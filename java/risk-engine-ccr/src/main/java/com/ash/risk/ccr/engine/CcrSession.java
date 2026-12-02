@@ -65,6 +65,11 @@ final class CcrSession implements Session, Explaining {
     private final Map<String, Held> books = new ConcurrentHashMap<>();
     /** When each book was last asked (nanoseconds): a trim closes only books not asked within the grace. */
     private final Map<String, Long> asked = new ConcurrentHashMap<>();
+
+    /** The context's clock in nanoseconds (the kit refuses any other clock). */
+    private long tick() {
+        return engine.context().clock().millis() * 1_000_000L;
+    }
     /** The book the session was opened for (its first): never trimmed. */
     private volatile String opened;
     private volatile long bookGraceNanos = java.util.concurrent.TimeUnit.SECONDS.toNanos(120);
@@ -428,7 +433,7 @@ final class CcrSession implements Session, Explaining {
         String key = runId + "\u0000" + signature;
         Held have = books.get(key);
         if (have != null) {
-            asked.put(key, System.nanoTime());
+            asked.put(key, tick());
             engine.meter().cacheHit();
             return have.book();
         }
@@ -469,7 +474,7 @@ final class CcrSession implements Session, Explaining {
                 hold = engine.context().memory().reserve(bytes, "ccr book skeleton");
             }
             books.put(key, new Held(b, hold, runId, dateRun, bytes));
-            asked.put(key, System.nanoTime());
+            asked.put(key, tick());
             if (opened == null) {
                 opened = key;
             }
@@ -1245,8 +1250,8 @@ final class CcrSession implements Session, Explaining {
         long before = memoryBytes();
         day.dropPaths();
         if (before - memoryBytes() < bytes) {
-            long now = System.nanoTime();
-            List<String> old = asked.entrySet().stream().filter(e -> !e.getKey().equals(opened) && now - e.getValue() > bookGraceNanos)
+            long now = tick();
+            List<String> old = asked.entrySet().stream().filter(e -> !e.getKey().equals(opened) && now - e.getValue() >= bookGraceNanos)
                     .sorted(Map.Entry.comparingByValue()).map(Map.Entry::getKey).toList();
             for (String k : old) {
                 if (before - memoryBytes() >= bytes) {

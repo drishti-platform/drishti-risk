@@ -81,6 +81,11 @@ final class MarketSession implements Session, Explaining {
     private final Map<MarketBooks.Key, MemoryBudget.Reservation> holds = new ConcurrentHashMap<>();
     /** When each book was last asked (nanoseconds): a trim closes only books not asked within the grace. */
     private final Map<MarketBooks.Key, Long> asked = new ConcurrentHashMap<>();
+
+    /** The context's clock in nanoseconds (the kit refuses any other clock). */
+    private long tick() {
+        return engine.context().clock().millis() * 1_000_000L;
+    }
     /** The book the session was opened for (its first): never trimmed. */
     private volatile MarketBooks.Key opened;
     /** A book asked within this is kept by a trim (the host's snapshot grace, two minutes). */
@@ -179,8 +184,8 @@ final class MarketSession implements Session, Explaining {
             freed = Math.max(0, before - memoryBytes());
         }
         if (freed < bytes) {                                            // (4) books not asked within the grace, least recently asked first
-            long now = System.nanoTime();
-            List<MarketBooks.Key> old = asked.entrySet().stream().filter(e -> !e.getKey().equals(opened) && now - e.getValue() > bookGraceNanos)
+            long now = tick();
+            List<MarketBooks.Key> old = asked.entrySet().stream().filter(e -> !e.getKey().equals(opened) && now - e.getValue() >= bookGraceNanos)
                     .sorted(Map.Entry.comparingByValue()).map(Map.Entry::getKey).toList();
             for (MarketBooks.Key k : old) {
                 if (Math.max(0, before - memoryBytes()) >= bytes) {
@@ -588,7 +593,7 @@ final class MarketSession implements Session, Explaining {
         MarketBooks.Key key = new MarketBooks.Key(set.id(), window, currency, signature, matured);
         MarketBooks.Built have = books.get(key);
         if (have != null) {
-            asked.put(key, System.nanoTime());
+            asked.put(key, tick());
             engine.meter().cacheHit();
             return have;
         }
@@ -618,7 +623,7 @@ final class MarketSession implements Session, Explaining {
                 holds.put(key, building.keep(held(b)));
                 b.book().positionCacheGrant(this::grantCache);          // its position vectors kept only in room the budget grants
                 books.put(key, b);
-                asked.put(key, System.nanoTime());
+                asked.put(key, tick());
                 if (opened == null) {
                     opened = key;
                 }
