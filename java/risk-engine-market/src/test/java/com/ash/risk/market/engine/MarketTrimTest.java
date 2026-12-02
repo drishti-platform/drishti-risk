@@ -89,6 +89,7 @@ class MarketTrimTest {
                     + "summed on each ask, %d ms with the granted position cache (%,d bytes kept, %,d reserved)%n", ASKED, POSITIONS, before, after,
                     book.positionCached(), budget.used() - bookOnly);
             assertThat(book.positionCached()).as("vectors kept").isPositive();
+            assertThat(budget.used() - bookOnly).as("at most the session's cap").isLessThanOrEqualTo(MarketSession.POSITION_CACHE_MAX);
             assertThat(budget.used() - bookOnly).as("the cache's room is reserved from the engine's budget")
                     .isGreaterThanOrEqualTo(book.positionCached());
             assertThat(s.memoryBytes()).as("and inside the session's weight").isGreaterThanOrEqualTo(bookOnly + book.positionCached());
