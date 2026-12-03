@@ -115,8 +115,18 @@ final class CcrSession implements Session, Explaining {
     @Override
     public Answer ask(Request request, Control control) throws EngineException {
         engine.running();
-        return engine.meter().measure(() -> answer(request, control), day.pathRowsRead(), 0);
+        reading.incrementAndGet();
+        try {
+            return engine.meter().measure(() -> answer(request, control), day.pathRowsRead(), 0);
+        } finally {
+            if (reading.decrementAndGet() == 0 && engine.options().float32()) {
+                day.dropPaths();                                        // idle: the path rows (heap gate i9c: 11.6 MB of double[]) are read again by the next cut-set ask
+            }
+        }
     }
+
+    /** Asks running now: the path rows are let go only when the last one ends (a reader holding them keeps its copy). */
+    private final java.util.concurrent.atomic.AtomicInteger reading = new java.util.concurrent.atomic.AtomicInteger();
 
     /** The outputs answered from the exposure book (they need the run and the paths). */
     static final Set<String> PATHS = Set.of("exposure-summary", "exposure-profile", "exposure-contributions", "scope-resolution", "netting-set-summary", "counterparty-summary",

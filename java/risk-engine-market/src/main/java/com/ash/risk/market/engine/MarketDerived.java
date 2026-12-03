@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * What a session derives from one built book and keeps with it (ENGINE_SPEC 8.6 rule 5: session state, counted in the session's
- * {@code memoryBytes}, released with the book at close; no eviction of its own): each node's and each whole position's measures under
+ * {@code memoryBytes}, released with the book at close; position measures bounded, the rest evicted by the session's trim): each node's and each whole position's measures under
  * the engine's calculator (the order and tail every figure of a node starts from: {@code calc.measures} of the same vector, so the same
  * bits), and the rows each visibility signature may read (the visibility a selection over the book of every row, computed once per
  * signature, not per sum).
@@ -34,6 +34,9 @@ final class MarketDerived {
     private final VarCalc calc;
     private final Map<String, VarCalc.Measures> nodes = new ConcurrentHashMap<>();
     private final Map<Integer, VarCalc.Measures> positions = new ConcurrentHashMap<>();
+    /** The most bytes of whole-position measures one book keeps (heap gate i9c: they were 65 MB of int[]; a position's measures are made in microseconds). */
+    static final long POSITION_MEASURES_MAX = 4L << 20;
+    private final java.util.concurrent.atomic.AtomicLong positionBytes = new java.util.concurrent.atomic.AtomicLong();
     private final Map<String, OrdinalSet> visible = new ConcurrentHashMap<>();
 
     MarketDerived(VarBook book, VarCalc calc) {
@@ -48,7 +51,21 @@ final class MarketDerived {
 
     /** The measures of whole position {@code pi}'s vector ({@link VarBook#positionVector}) under the engine's calculator. */
     VarCalc.Measures position(int pi) {
-        return positions.computeIfAbsent(pi, k -> calc.measures(book.positionVector(k)));
+        VarCalc.Measures held = positions.get(pi);
+        if (held != null) {
+            return held;
+        }
+        VarCalc.Measures m = calc.measures(book.positionVector(pi));    // the same bits whether kept or made again
+        long cost = 96 + 4L * m.order().length + 4L * m.tail().length;
+        if (positionBytes.get() + cost > POSITION_MEASURES_MAX) {
+            return m;                                                   // past the bound: made again at the next ask, not kept (heap gate: 65 MB of int[])
+        }
+        VarCalc.Measures raced = positions.putIfAbsent(pi, m);
+        if (raced != null) {
+            return raced;
+        }
+        positionBytes.addAndGet(cost);
+        return m;
     }
 
     /** Drops the node and position measures (warm: made again when asked) and answers the bytes they held. */
@@ -60,6 +77,7 @@ final class MarketDerived {
             }
             m.clear();
         }
+        positionBytes.set(0);
         return b;
     }
 

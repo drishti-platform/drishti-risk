@@ -98,7 +98,7 @@ final class MarketSession implements Session, Explaining {
     /** The position caches' room, granted by the engine's budget in steps (heap review item 2): one reservation, sized to the grants. */
     private final java.util.Deque<long[]> cacheSteps = new java.util.ArrayDeque<>();
     /** The most a session's position caches keep together (heap review item 9: the engine's double[] stays small; a vector is summed in ms). */
-    static final long POSITION_CACHE_MAX = 16L << 20;
+    static final long POSITION_CACHE_MAX = 4L << 20;
     private final java.util.Deque<MemoryBudget.Reservation> cacheHolds = new java.util.ArrayDeque<>();
     /** Asks, explanations and workbooks hold it shared; a trim drops the extras only when it gets it alone (none is reading them). */
     private final java.util.concurrent.locks.ReentrantReadWriteLock reading = new java.util.concurrent.locks.ReentrantReadWriteLock();

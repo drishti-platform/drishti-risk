@@ -1,6 +1,13 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
+## Unreleased
+
+- `market-risk` and `ccr` (2026-12-03, i9c heap gate): three named heap holders bounded, no figure changes. A market-risk session's position
+  vectors keep at most 4 MB (was 16 MB; a vector is summed in milliseconds); a book keeps at most 4 MB of whole-position measures
+  (`MarketDerived`, was unbounded: 65 MB of `int[]`; past it a position's measures are made again, the same bits); the `ccr` session lets go of
+  its date's path rows when its last running ask ends (`CcrDay$PathRows.mtm`, 11.6 MB), read again by the next cut-set ask.
+
 ## 0.2.1 (2026-12-02)
 
 - `market-risk` and `ccr` (2026-12-01, i9b kit laws, engine kit 0.1.1): the engines meet the 0.1.1 laws, descriptors and manifests say api 0.1.1.
