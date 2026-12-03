@@ -64,7 +64,7 @@ class CcrPathRowsReleaseTest {
                         Map.of("NETTING_SET_ID", "NS-2", "COUNTERPARTY", "CP-2", "LEGAL_ENTITY", "LE-2")));
     }
 
-    private static final Map<String, Object> PARAMS = Map.of("confidence", 0.95, "collateral", "");
+    private static final Map<String, Object> PARAMS = Map.of();
 
     /** Every cell of the table, as text (lists as their elements). */
     private static List<String> cells(com.ash.engine.Table t) {
