@@ -101,6 +101,39 @@ class MarketTrimTest {
         }
     }
 
+    @Test
+    void wholePositionMeasuresAreBoundedPerBookAndMadeAgainWithTheSameBitsPastTheBound() throws Exception {
+        KitHost host = new KitHost(KitHost.of(MarketRiskEngine.class), work, new RachanaEl());
+        Cases.Case c = MarketBookReservationTest.given(host, "bound", POSITIONS, null);
+        try (KitHost.Opened o = host.open(c, MarketBookReservationTest.variation(768 * MB))) {
+            MarketBookReservationTest.ask(host, o, c, "USD", 0, o.control());
+            MarketSession s = (MarketSession) o.session();
+            MarketBooks.Built built = s.built().iterator().next();
+            MarketDerived d = built.derived();
+            d.dropMeasures();
+            long base = d.bytes();
+            java.util.List<com.ash.risk.market.calc.VarCalc.Measures> first = new java.util.ArrayList<>();
+            for (int pi = 0; pi < POSITIONS; pi++) {
+                first.add(d.position(pi));
+            }
+            long kept = d.bytes() - base;
+            assertThat(kept).as("kept measures stay inside the bound").isPositive().isLessThanOrEqualTo(MarketDerived.POSITION_MEASURES_MAX);
+            int last = POSITIONS - 1;
+            var again = d.position(last);
+            assertThat(again).as("past the bound: made again, not kept").isNotSameAs(first.get(last));
+            assertThat(again.var()).isEqualTo(first.get(last).var());
+            assertThat(again.es()).isEqualTo(first.get(last).es());
+            assertThat(again.order()).containsExactly(first.get(last).order());
+            assertThat(again.tail()).containsExactly(first.get(last).tail());
+            assertThat(d.position(0)).as("inside the bound: kept").isSameAs(first.get(0));
+            assertThat(d.bytes() - base).as("asking again keeps nothing more").isEqualTo(kept);
+            d.dropMeasures();
+            assertThat(d.bytes()).as("a trim gives the room back").isEqualTo(base);
+            assertThat(d.position(last).var()).as("and the bound counts from zero again").isEqualTo(first.get(last).var());
+            assertThat(d.position(last)).isSameAs(d.position(last));
+        }
+    }
+
     /** The session's granter as a book sees it (the one the session wires at build). */
     static java.util.function.LongPredicate sGrant(MarketSession s) throws Exception {
         java.lang.reflect.Method m = MarketSession.class.getDeclaredMethod("grantCache", long.class);
