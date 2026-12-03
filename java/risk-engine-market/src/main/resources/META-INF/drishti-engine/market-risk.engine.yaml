@@ -2,7 +2,7 @@
 # The market-risk engine of Drishti Risk: historical VaR and ES over supplied scenario P&L, by hierarchy node and by system basket.
 engine: 1
 id: market-risk
-version: 0.2.1
+version: 0.2.2
 title: Market risk
 about: >-
   Historical VaR and expected shortfall over supplied valuations (scenario PVs or P&L vectors), for every node of any number of

@@ -104,7 +104,7 @@ class MarketTrimTest {
     @Test
     void wholePositionMeasuresAreBoundedPerBookAndMadeAgainWithTheSameBitsPastTheBound() throws Exception {
         KitHost host = new KitHost(KitHost.of(MarketRiskEngine.class), work, new RachanaEl());
-        Cases.Case c = MarketBookReservationTest.given(host, "bound", POSITIONS, null);
+        Cases.Case c = MarketBookReservationTest.given(host, "heap", POSITIONS, null);
         try (KitHost.Opened o = host.open(c, MarketBookReservationTest.variation(768 * MB))) {
             MarketBookReservationTest.ask(host, o, c, "USD", 0, o.control());
             MarketSession s = (MarketSession) o.session();

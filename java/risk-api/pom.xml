@@ -19,7 +19,7 @@
   <parent>
     <groupId>com.ash.risk</groupId>
     <artifactId>risk-parent</artifactId>
-    <version>0.2.1</version>
+    <version>0.2.2</version>
   </parent>
   <artifactId>risk-api</artifactId>
   <name>Drishti Risk: risk-api</name>

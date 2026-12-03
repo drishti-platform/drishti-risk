@@ -2,7 +2,7 @@
 # The counterparty-credit engine of Drishti Risk: exposure from supplied simulator paths (EE, EPE, EEPE, PFE), netting and collateral.
 engine: 1
 id: ccr
-version: 0.2.1
+version: 0.2.2
 title: Counterparty credit exposure
 about: >-
   Exposure profiles and figures (current exposure, EE, ENE, effective EE, EPE, effective EPE, PFE at each confidence and its peak) for

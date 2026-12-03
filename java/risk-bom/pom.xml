@@ -18,7 +18,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.ash.risk</groupId>
   <artifactId>risk-bom</artifactId>
-  <version>0.2.1</version>
+  <version>0.2.2</version>
   <packaging>pom</packaging>
   <name>Drishti Risk: the bill of materials</name>
   <description>One version for every module, for an embedder (a host receives the engine JAR, not these).</description>

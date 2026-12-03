@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
-## Unreleased
+## 0.2.2 (2026-12-03)
 
 - `market-risk` and `ccr` (2026-12-03, i9c heap gate): three named heap holders bounded, no figure changes. A market-risk session's position
   vectors keep at most 4 MB (was 16 MB; a vector is summed in milliseconds); a book keeps at most 4 MB of whole-position measures
