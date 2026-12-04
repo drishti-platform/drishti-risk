@@ -17,6 +17,7 @@ package com.ash.risk.market.engine;
 
 import com.ash.engine.Control;
 import com.ash.engine.EngineException;
+import com.ash.engine.EngineException.Kind;
 import com.ash.engine.Filter;
 import com.ash.engine.InputTable;
 import com.ash.risk.kernel.scope.PositionRules;
@@ -29,6 +30,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Builds one book: the date's rows of one scenario set, cut to the newest N scenarios, in USD or converted to the reporting currency,
@@ -97,6 +99,7 @@ final class MarketBooks {
                 MarketRows rows = MarketRows.read(pvIn, MarketDay.PV_INPUT.key(), null, control);
                 double[] pnl = new double[scen.size()];
                 rows.eachVector(pvIn, MarketDay.PV_INPUT.vector(), control, (n, p, len) -> {
+                    consistent(day, set, o, n.text("SCENARIO_SET_ID"));
                     if (!set.id().equals(n.text("SCENARIO_SET_ID")) || !kept(n, rules, day.date, matured) || !visible(pvSee, n)) {
                         return;
                     }
@@ -113,6 +116,7 @@ final class MarketBooks {
             if (pnlIn != null) {
                 MarketRows rows = MarketRows.read(pnlIn, MarketDay.PNL_INPUT.key(), null, control);
                 rows.eachVector(pnlIn, MarketDay.PNL_INPUT.vector(), control, (n, v, len) -> {
+                    consistent(day, set, o, n.text("SCENARIO_SET_ID"));
                     if (!set.id().equals(n.text("SCENARIO_SET_ID")) || !kept(n, rules, day.date, matured) || !visible(pnlSee, n)) {
                         return;
                     }
@@ -142,6 +146,29 @@ final class MarketBooks {
         VarBook converted = o.float32Rows() ? images.book("book|" + currency.toUpperCase(java.util.Locale.ROOT) + tag, convert) : convert.build();
         usd.close();
         return new Built(converted, cut, wfx, o.calc());
+    }
+
+    /**
+     * Refuses the date (ENG-3006: the date's inputs are inconsistent, as the host's own loader refuses it) when a vector row belongs to a
+     * scenario set that is neither the book's set nor a stress set the date declares: "vectors of the scenario set X beside the date's
+     * set Y". The rows of a declared stress set are the stress book's, left out of the normal book (and, in the stress book, the normal
+     * set's rows are left out); a row without a set id is the book's.
+     */
+    static void consistent(MarketDay day, MarketDay.ScenarioSet set, MarketOptions o, String rowSet) throws EngineException {
+        if (rowSet == null || rowSet.isBlank() || rowSet.equals(set.id()) || isStress(set, o.stressedPrefix())) {
+            return;
+        }
+        MarketDay.ScenarioSet other = day.set(rowSet);
+        if (other != null && isStress(other, o.stressedPrefix())) {
+            return;
+        }
+        throw new EngineException("ENG-3006", Kind.REFUSED, "the inputs of " + day.date + " are inconsistent: vectors of the scenario set " + rowSet
+                + " beside the date's set " + set.id(), Map.of("date", String.valueOf(day.date), "vector-set", rowSet, "date-set", set.id()), null);
+    }
+
+    private static boolean isStress(MarketDay.ScenarioSet s, String prefix) {
+        return "STRESS".equalsIgnoreCase(s.type()) || (s.type() == null || s.type().isBlank()) && prefix != null && !prefix.isBlank()
+                && s.id().startsWith(prefix);
     }
 
     /** Builds a book on the heap (its rows read from the inputs, or converted from another book). */

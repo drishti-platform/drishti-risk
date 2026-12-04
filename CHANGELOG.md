@@ -1,6 +1,13 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
+## 0.2.3 (2026-12-04)
+
+- `market-risk` (2026-12-04, i9c owner decision): the engine refuses a date whose inputs are inconsistent instead of skipping rows. A vector row
+  (`scenario-pv` or `pnl-vector`) of a scenario set that is neither the book's set nor a stress set the date declares refuses the ask with
+  `ENG-3006` (`REFUSED`), naming both sets ("vectors of the scenario set X beside the date's set Y"), as Drishti's in-tree loader refuses it
+  (DRS-5203); the host answers the previous date with a warning. No figure changes for a consistent date.
+
 ## 0.2.2 (2026-12-03)
 
 - `market-risk` and `ccr` (2026-12-03, i9c heap gate): three named heap holders bounded, no figure changes. A market-risk session's position
