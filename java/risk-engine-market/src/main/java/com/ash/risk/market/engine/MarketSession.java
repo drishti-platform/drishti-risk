@@ -102,6 +102,10 @@ final class MarketSession implements Session, Explaining {
     private final java.util.Deque<MemoryBudget.Reservation> cacheHolds = new java.util.ArrayDeque<>();
     /** Asks, explanations and workbooks hold it shared; a trim drops the extras only when it gets it alone (none is reading them). */
     private final java.util.concurrent.locks.ReentrantReadWriteLock reading = new java.util.concurrent.locks.ReentrantReadWriteLock();
+    /** The books asks, explanations and workbooks in flight read now, by key (a count each): an eviction never takes one. */
+    private final Map<MarketBooks.Key, Integer> pins = new ConcurrentHashMap<>();
+    /** The calling thread's in-flight ask: how deep it is entered and the books it has pinned (released when it leaves). */
+    private final ThreadLocal<Scope> scope = new ThreadLocal<>();
     /** The book being built now (guarded by {@code books}); null between builds. */
     private Building building;
     /** The session's books whose rows are the host's mapped pages (identity). */
@@ -140,14 +144,83 @@ final class MarketSession implements Session, Explaining {
         return v.heapBytes() - (mapped.contains(v) ? v.vectorBytes() : 0) + x.derived().bytes();
     }
 
+    private static final class Scope {
+        int depth;
+        final List<MarketBooks.Key> keys = new java.util.ArrayList<>();
+    }
+
+    /** An ask, explanation or workbook enters: it reads shared, and the books it asks are pinned until it leaves. */
+    private void enter() {
+        reading.readLock().lock();
+        Scope sc = scope.get();
+        if (sc == null) {
+            scope.set(sc = new Scope());
+        }
+        sc.depth++;
+    }
+
+    private void leave() {
+        Scope sc = scope.get();
+        if (sc != null && --sc.depth == 0) {
+            scope.remove();
+            for (MarketBooks.Key k : sc.keys) {
+                pins.compute(k, (x, n) -> n == null || n <= 1 ? null : n - 1);
+            }
+        }
+        reading.readLock().unlock();
+    }
+
+    /** Pins a book for the calling ask (before it is looked up: an eviction in between cannot take it). */
+    private void pin(MarketBooks.Key key) {
+        Scope sc = scope.get();
+        if (sc != null) {
+            pins.merge(key, 1, Integer::sum);
+            sc.keys.add(key);
+        }
+    }
+
+    /** Books evicted ahead of the grace because the budget refused a build (a count that keeps rising means books alternate: thrash). */
+    private final java.util.concurrent.atomic.AtomicLong forced = new java.util.concurrent.atomic.AtomicLong();
+
+    long forcedEvictions() {
+        return forced.get();
+    }
+
+    private boolean pinned(MarketBooks.Key key) {
+        return pins.containsKey(key);
+    }
+
+    /**
+     * Room for a build that the budget refused (one eviction pass): drops books beyond the grace's idleness, least recently asked first,
+     * never {@code keep} (the book being asked for) and never a book an ask in flight reads; stops as soon as {@code room} succeeds.
+     * A dropped book costs a re-map of its kept image at its next ask, not a rebuild. Under the books' lock (a build holds it).
+     */
+    private boolean evictForRoom(MarketBooks.Key keep, java.util.function.BooleanSupplier room) {
+        List<MarketBooks.Key> idle = asked.entrySet().stream().filter(e -> !e.getKey().equals(keep) && !pinned(e.getKey()))
+                .sorted(Map.Entry.comparingByValue()).map(Map.Entry::getKey).toList();
+        for (MarketBooks.Key k : idle) {
+            if (pinned(k)) {
+                continue;
+            }
+            dropBook(k);
+            long n = forced.incrementAndGet();
+            engine.context().log().warn("market-risk: memory budget refused the build of " + keep + "; evicted idle book " + k
+                    + " ahead of its grace (forced eviction #" + n + "; its image is re-mapped at its next ask, not rebuilt)");
+            if (room.getAsBoolean()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Override
     public Answer ask(Request request, Control control) throws EngineException {
         engine.running();
-        reading.readLock().lock();
+        enter();
         try {
             return engine.meter().measure(() -> answer(request, control), Math.max(0, day.vectorRows()), 0);
         } finally {
-            reading.readLock().unlock();
+            leave();
         }
     }
 
@@ -185,7 +258,7 @@ final class MarketSession implements Session, Explaining {
         }
         if (freed < bytes) {                                            // (4) books not asked within the grace, least recently asked first
             long now = tick();
-            List<MarketBooks.Key> old = asked.entrySet().stream().filter(e -> !e.getKey().equals(opened) && now - e.getValue() >= bookGraceNanos)
+            List<MarketBooks.Key> old = asked.entrySet().stream().filter(e -> !e.getKey().equals(opened) && !pinned(e.getKey()) && now - e.getValue() >= bookGraceNanos)
                     .sorted(Map.Entry.comparingByValue()).map(Map.Entry::getKey).toList();
             for (MarketBooks.Key k : old) {
                 if (Math.max(0, before - memoryBytes()) >= bytes) {
@@ -591,6 +664,7 @@ final class MarketSession implements Session, Explaining {
         int window = ((Number) request.param("window")).intValue();
         window = window <= 0 || window >= set.dates().size() ? 0 : window;    // the whole set however asked: one book
         MarketBooks.Key key = new MarketBooks.Key(set.id(), window, currency, signature, matured);
+        pin(key);
         MarketBooks.Built have = books.get(key);
         if (have != null) {
             asked.put(key, tick());
@@ -607,7 +681,7 @@ final class MarketSession implements Session, Explaining {
             // the build's transient (the heap book's float64 rows and the builder's scratch), reserved only while a book is built on the
             // heap; a found image builds nothing. Once built the reservation is the book's held bytes (a mapped book: its skeleton)
             long need = 16L * 1024 * 1024 + 2L * 8 * (long) set.dates().size() * Math.max(0, day.vectorRows());
-            building = new Building(need, "market-risk book " + key);
+            building = new Building(need, "market-risk book " + key, key);
             try {
                 if (!engine.options().float32Rows() || matured) {
                     building.take();                                    // the heap tier and the matured book: built on the heap here
@@ -643,15 +717,35 @@ final class MarketSession implements Session, Explaining {
         /** The books this build read from a host-leased image (their rows mapped). */
         final Set<com.ash.risk.market.calc.VarBook> mapped = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
-        Building(long need, String what) {
+        private final MarketBooks.Key key;
+
+        Building(long need, String what, MarketBooks.Key key) {
             this.need = need;
             this.what = what;
+            this.key = key;
         }
 
         /** Reserves the build's transient before a heap build (once a book: a converted book's build follows its USD book's). */
         void take() throws EngineException {
             if (hold == null) {
-                hold = engine.context().memory().reserve(need, what);
+                try {
+                    hold = engine.context().memory().reserve(need, what);
+                } catch (EngineException refused) {
+                    // refused: one eviction pass (idle books beyond the grace too, none in use), then once more; still refused: the refusal stands
+                    MemoryBudget.Reservation[] got = {null};
+                    boolean evicted = evictForRoom(key, () -> {
+                        try {
+                            got[0] = engine.context().memory().reserve(need, what);
+                            return true;
+                        } catch (EngineException e) {
+                            return false;
+                        }
+                    });
+                    if (!evicted) {
+                        throw refused;
+                    }
+                    hold = got[0];
+                }
             }
         }
 
@@ -714,11 +808,11 @@ final class MarketSession implements Session, Explaining {
     @Override
     public Explanation explain(Request request, Cell cell, Control control) throws EngineException {
         engine.running();
-        reading.readLock().lock();
+        enter();
         try {
             return explainRead(request, cell, control);
         } finally {
-            reading.readLock().unlock();
+            leave();
         }
     }
 
@@ -811,11 +905,11 @@ final class MarketSession implements Session, Explaining {
     @Override
     public void workbook(Request request, OutputStream out, Control control) throws EngineException, IOException {
         engine.running();
-        reading.readLock().lock();
+        enter();
         try {
             workbookRead(request, out, control);
         } finally {
-            reading.readLock().unlock();
+            leave();
         }
     }
 
