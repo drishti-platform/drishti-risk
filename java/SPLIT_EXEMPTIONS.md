@@ -37,14 +37,14 @@ the host's), `Work`, `BusyRefusal`, `JvmTempDir` and `ModuleLoaders` (nothing na
 | `com.ash.drishtiplatform.risk.hostcompat.api.AsOf` | `com.ash.drishtiplatform.api.AsOf` | K5 |
 | `com.ash.drishtiplatform.risk.hostcompat.api.ColumnSet` | `com.ash.drishtiplatform.api.ColumnSet` | K5 |
 | `com.ash.drishtiplatform.risk.hostcompat.api.DataNode` | `com.ash.drishtiplatform.api.DataNode` | K5 |
-| `com.ash.drishtiplatform.risk.hostcompat.api.DatesInUse` | `com.ash.drishtiplatform.api.DatesInUse` | K5 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.DatesInUse` | `com.ash.drishtiplatform.framework.common.support.DatesInUse` | K5 |
 | `com.ash.drishtiplatform.risk.hostcompat.api.EntityDocument` | `com.ash.drishtiplatform.api.EntityDocument` | K5 |
 | `com.ash.drishtiplatform.risk.hostcompat.api.EntityRef` | `com.ash.drishtiplatform.api.EntityRef` | K5 |
 | `com.ash.drishtiplatform.risk.hostcompat.api.KeyRange` | `com.ash.drishtiplatform.api.KeyRange` | K8 |
 | `com.ash.drishtiplatform.risk.hostcompat.api.NodeType` | `com.ash.drishtiplatform.api.NodeType` | K5 |
 | `com.ash.drishtiplatform.risk.hostcompat.api.PathWalker` | `com.ash.drishtiplatform.api.PathWalker` | K5 |
 | `com.ash.drishtiplatform.risk.hostcompat.api.Provenance` | `com.ash.drishtiplatform.api.Provenance` | K5 |
-| `com.ash.drishtiplatform.risk.hostcompat.api.VectorReads` | `com.ash.drishtiplatform.api.VectorReads` | K5 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.VectorReads` | `com.ash.drishtiplatform.framework.common.support.VectorReads` | K5 |
 | `com.ash.drishtiplatform.risk.hostcompat.api.VectorSink` | `com.ash.drishtiplatform.api.VectorSink` | K5 |
 | `com.ash.drishtiplatform.risk.hostcompat.api.compute.ComputeEngine` | `com.ash.drishtiplatform.api.compute.ComputeEngine` | K6 |
 | `com.ash.drishtiplatform.risk.hostcompat.api.compute.ComputeEvent` | `com.ash.drishtiplatform.api.compute.ComputeEvent` | K6 |
