@@ -191,6 +191,21 @@ final class MarketSession implements Session, Explaining {
     }
 
     /**
+     * Drops the book when no ask pins it, the check and the drop atomic against {@link #pin} (both under the pin's bin lock): an ask that
+     * pins after this returns finds the book gone and maps it again; one that pinned first keeps it. True only when a book was really dropped.
+     */
+    private boolean dropIfIdle(MarketBooks.Key k) {
+        boolean[] dropped = {false};
+        pins.compute(k, (x, n) -> {
+            if (n == null) {
+                dropped[0] = dropBook(k);
+            }
+            return n;
+        });
+        return dropped[0];
+    }
+
+    /**
      * Room for a build that the budget refused (one eviction pass): drops books beyond the grace's idleness, least recently asked first,
      * never {@code keep} (the book being asked for) and never a book an ask in flight reads; stops as soon as {@code room} succeeds.
      * A dropped book costs a re-map of its kept image at its next ask, not a rebuild. Under the books' lock (a build holds it).
@@ -199,10 +214,9 @@ final class MarketSession implements Session, Explaining {
         List<MarketBooks.Key> idle = asked.entrySet().stream().filter(e -> !e.getKey().equals(keep) && !pinned(e.getKey()))
                 .sorted(Map.Entry.comparingByValue()).map(Map.Entry::getKey).toList();
         for (MarketBooks.Key k : idle) {
-            if (pinned(k)) {
-                continue;
+            if (!dropIfIdle(k)) {
+                continue;                                               // pinned meanwhile, or not there: nothing evicted, nothing counted
             }
-            dropBook(k);
             long n = forced.incrementAndGet();
             engine.context().log().warn("market-risk: memory budget refused the build of " + keep + "; evicted idle book " + k
                     + " ahead of its grace (forced eviction #" + n + "; its image is re-mapped at its next ask, not rebuilt)");
@@ -264,7 +278,7 @@ final class MarketSession implements Session, Explaining {
                 if (Math.max(0, before - memoryBytes()) >= bytes) {
                     break;
                 }
-                dropBook(k);
+                dropIfIdle(k);
             }
             freed = Math.max(0, before - memoryBytes());
         }
@@ -272,11 +286,11 @@ final class MarketSession implements Session, Explaining {
     }
 
     /** One book out of the session: its reservation back; its rows stay in the kept image (the next ask maps them again). */
-    private void dropBook(MarketBooks.Key k) {
+    private boolean dropBook(MarketBooks.Key k) {
         MarketBooks.Built b = books.remove(k);                          // no lock: a build holds the books' lock and may be asking for room
         asked.remove(k);
         if (b == null) {
-            return;
+            return false;
         }
         giveBackCache(b.book().dropPositionCache());
         mapped.remove(b.book());
@@ -284,6 +298,7 @@ final class MarketSession implements Session, Explaining {
         if (h != null) {
             h.close();
         }
+        return true;
     }
 
     /** Grants a book's position cache {@code bytes} more room from the engine's budget: false when it cannot give them now. */
@@ -728,24 +743,28 @@ final class MarketSession implements Session, Explaining {
         /** Reserves the build's transient before a heap build (once a book: a converted book's build follows its USD book's). */
         void take() throws EngineException {
             if (hold == null) {
-                try {
-                    hold = engine.context().memory().reserve(need, what);
-                } catch (EngineException refused) {
-                    // refused: one eviction pass (idle books beyond the grace too, none in use), then once more; still refused: the refusal stands
-                    MemoryBudget.Reservation[] got = {null};
-                    boolean evicted = evictForRoom(key, () -> {
-                        try {
-                            got[0] = engine.context().memory().reserve(need, what);
-                            return true;
-                        } catch (EngineException e) {
-                            return false;
-                        }
-                    });
-                    if (!evicted) {
-                        throw refused;
+                hold = reserveOrEvict(need, what);
+            }
+        }
+
+        /** A reservation; refused: one eviction pass (idle books beyond the grace too, never the asked book nor one in use), then once more. */
+        private MemoryBudget.Reservation reserveOrEvict(long bytes, String why) throws EngineException {
+            try {
+                return engine.context().memory().reserve(bytes, why);
+            } catch (EngineException refused) {
+                MemoryBudget.Reservation[] got = {null};
+                boolean evicted = evictForRoom(key, () -> {
+                    try {
+                        got[0] = engine.context().memory().reserve(bytes, why);
+                        return true;
+                    } catch (EngineException e) {
+                        return false;
                     }
-                    hold = got[0];
+                });
+                if (!evicted) {
+                    throw refused;
                 }
+                return got[0];
             }
         }
 
@@ -754,7 +773,7 @@ final class MarketSession implements Session, Explaining {
             MemoryBudget.Reservation h = hold;
             hold = null;
             if (h == null) {
-                return engine.context().memory().reserve(held, what + " (held)");
+                return reserveOrEvict(held, what + " (held)");     // a found image: the held bytes may need an idle book out too
             }
             try {
                 h.resize(held);

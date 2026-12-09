@@ -138,7 +138,7 @@ class MarketBookReservationTest {
         return KitHost.Variation.PLAIN.images(true).budget(budget);
     }
 
-    static Answer ask(KitHost host, KitHost.Opened o, Cases.Case c, String currency, int window, HostControl control) throws Exception {
+    static Answer ask(KitHost host, KitHost.Opened o, Cases.Case c, String currency, int window, com.ash.engine.Control control) throws Exception {
         Map<String, Object> params = Map.of("scenario-set", "", "window", window, "currency", currency);
         Cases.Case asked = new Cases.Case(c.suite(), c.engine(), null, c.id(), c.source(), false, c.given(),
                 new Cases.Ask(List.of("headline"), params, "all", 0), c.expect(), null, List.of(), c.laws(), null);

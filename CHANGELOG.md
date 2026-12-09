@@ -6,7 +6,10 @@
 - `market-risk` (2026-12-09, i9f): a second currency book is no longer refused (503 DRS-1022) while an idle first book still sits inside its
   120 s grace. When the budget refuses a book's build, one eviction pass drops idle books ahead of the grace (least recently asked first,
   the opened book included, never the book asked for and never a book an ask in flight reads), then the take is retried; still refused,
-  the refusal stands unchanged. An evicted book is mapped again from the host's kept image, not rebuilt. Every forced eviction is logged
+  the refusal stands unchanged. The same eviction-and-retry covers the held bytes of a book found in the host's kept image (the return trip
+  USD, EUR, USD with two held books over the ceiling). In the mapped tier (the Banking deployment's) an evicted book is mapped again from
+  the host's kept image, not rebuilt; in the heap tier a returning book is built again. The check and the drop of an idle book are atomic
+  against an ask pinning it, and only books really dropped are counted. Every forced eviction is logged
   (`warn`) and counted. The host's pressure trim keeps its grace and now also spares books in flight. Budgets and heap are unchanged;
   no figure changes.
 
