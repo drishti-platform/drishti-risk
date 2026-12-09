@@ -65,7 +65,7 @@ the host's), `Work`, `BusyRefusal`, `JvmTempDir` and `ModuleLoaders` (nothing na
 | `com.ash.drishtiplatform.risk.hostcompat.identity.content.ContentStore` | `com.ash.drishtiplatform.framework.identity.content.ContentStore` | K7 |
 | `com.ash.drishtiplatform.risk.hostcompat.identity.content.FileContentStore` | `com.ash.drishtiplatform.framework.identity.content.FileContentStore` | K7 |
 | `com.ash.drishtiplatform.risk.hostcompat.identity.content.TxContentStore` | `com.ash.drishtiplatform.framework.identity.content.TxContentStore` | K7 |
-| `com.ash.drishtiplatform.risk.hostcompat.kernel.api.view.ViewAugmenter` | `com.ash.drishtiplatform.api.kernel.api.view.ViewAugmenter` | K7 |
+| `com.ash.drishtiplatform.risk.hostcompat.kernel.api.view.ViewAugmenter` | `com.ash.drishtiplatform.api.kernel.view.ViewAugmenter` | K7 |
 | `com.ash.drishtiplatform.risk.hostcompat.packs.Pack` | `com.ash.drishtiplatform.framework.packs.Pack` | K4 |
 | `com.ash.drishtiplatform.risk.hostcompat.server.caches.OpenDates` | `com.ash.drishtiplatform.framework.server.caches.OpenDates` | K6 |
 | `com.ash.drishtiplatform.risk.hostcompat.server.caches.Refusals` | `com.ash.drishtiplatform.framework.server.caches.Refusals` | K6 |

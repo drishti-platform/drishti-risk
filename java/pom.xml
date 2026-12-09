@@ -61,7 +61,7 @@
 
   <dependencyManagement>
     <dependencies>
-      <dependency><groupId>com.ash.drishtiplatform.api.engine</groupId><artifactId>engine-bom</artifactId><version>${drishti.engine.version}</version><type>pom</type><scope>import</scope></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.api.engine</groupId><artifactId>drishti-api-bom</artifactId><version>${drishti.engine.version}</version><type>pom</type><scope>import</scope></dependency>
       <dependency><groupId>com.ash.drishtiplatform.tools</groupId><artifactId>tools-bom</artifactId><version>${drishti.tools.version}</version><type>pom</type><scope>import</scope></dependency>
       <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-api</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-kernel</artifactId><version>${project.version}</version></dependency>
