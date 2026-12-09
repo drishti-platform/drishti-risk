@@ -43,8 +43,8 @@
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.build.outputTimestamp>2026-11-22T00:00:00Z</project.build.outputTimestamp>
-    <!-- the engine contract and the family libraries: released tags installed in the local repository (the engine API 0.1.1 while it is cut) -->
-    <drishti.engine.version>0.1.1</drishti.engine.version>
+    <!-- the engine contract and the family libraries: released tags installed in the local repository (drishti-api 1.0.0-SNAPSHOT: the engine API, host and kit; was drishti-engine 0.1.1) -->
+    <drishti.engine.version>1.0.0-SNAPSHOT</drishti.engine.version>
     <drishti.tools.version>1.1.0</drishti.tools.version>
     <argLine></argLine>
     <!-- the engine API level the engine JARs are built against (their manifest's Engine-Api) -->
