@@ -5,14 +5,13 @@ summary: >-
   Market risk and counterparty credit risk as engines: historical and parametric VaR, ES, backtesting, stress windows, intraday, what-if,
   FRTB-SA, SIMM, exposure (EE, EPE, PFE), pre-deal checks and limits, each figure explained and with its formula workbook. Delivered to a
   host as one JAR that registers the engines market-risk and ccr on the engine API; usable by an embedder through its own facade.
-status: 0.2.4; the repository and the risk-api skeleton (design step K1, cut against engine-api 0.1); the code moves at K3
+status: 0.2.4; the market-risk and ccr engines are built, proven by the engine kit and by recorded cases of Drishti's own figures; the liquidity and climate lines are empty modules until their releases
 coordinates: {groupId: com.ash.risk, package: com.ash.risk (+ .spi, .contract, .table, .explain, .workbook), bom: com.ash.risk:risk-bom}
 java: 21
-modules: [risk-api, risk-bom, risk-guards]
-depends-on: [risk-api the engine API (com.ash.engine:engine-api) only]
+modules: [risk-api, risk-kernel, risk-market, risk-ccr, risk-liquidity, risk-climate, risk-engine-market, risk-engine-ccr, risk-engine-liquidity, risk-engine-climate, risk-bom, risk-guards]
+depends-on: [engine-api 0.1.1 (com.ash.engine), drishti-tools 1.1.0 (tools-xlsx, tools-codec, tools-files), Drishti Lake 0.9.4 (contract model), Rachana core; all provided by the host]
 commands: {build: "cd java && ./mvnw clean verify"}
-consumers: [Drishti (the JAR in lib/engines, never a Maven dependency), embedders and risk-cli (the facade)]
-design: docs/plans/DRISHTI_RISK_DESIGN.md and ENGINE_INTEGRATION_DESIGN.md section 9 in the Drishti repository
+consumers: [the Drishti Banking application (the two engine JARs, installed into its own engines folder, never a Maven dependency), any engine host, embedders through the risk-api facade]
 licence: proprietary (LICENSE)
 ---
 
@@ -23,21 +22,27 @@ licence: proprietary (LICENSE)
 Author: Ashutosh Sinha. Proprietary. All rights reserved (see [LICENSE](LICENSE)).
 
 The product is built and proven without any host: it compiles against the engine API (`com.ash.engine:engine-api`, JDK only) and, as
-provided platform libraries, drishti-tools' `tools-xlsx`, Lake's contract model and Rachana core. A host receives one file,
-`drishti-risk-<version>.jar`, copied into its engine lib folder; the JAR registers two engines (`market-risk`, `ccr`) that share one
-risk kernel. The engine descriptors name the product id `drishti-risk`, which a host's licence must grant.
+provided platform libraries, drishti-tools' `tools-xlsx`, `tools-codec` and `tools-files`, Lake's contract model and Rachana core. A host receives
+**two files**, `drishti-risk-market-<version>.jar` and `drishti-risk-ccr-<version>.jar`, copied into its engine lib folder; each registers one engine
+(`market-risk`, `ccr`) over the shared risk kernel, and each has its own product id (`drishti-risk-market`, `drishti-risk-ccr`) that a host's licence
+must grant. The Drishti Banking application pins this repository (`drishti.risk.version`) and installs the two JARs into its own folder.
 
 ## Modules
 
-| Module | Package | What it holds | Depends on |
-|---|---|---|---|
-| `risk-api` | `com.ash.risk`, `.spi`, `.contract`, `.table`, `.explain`, `.workbook` | the embedder's facade (`RiskRuntime`, `RiskDay` as an engine `Session` over `{ date }`, `MeasureQuery`, `Ask`, `Scope`, `Lens`, `RiskOptions`), the module SPI (`RiskModule`, `Measure`, `Book`, `Explainer`, `Playground`, `LimitRule`, `ReportDefinition`), the contract names, `RiskException` (`RSK-` codes, carried as the engine API's exception in a host). Answers, explanations, tables and partials are the engine API's types: there is no second set | `engine-api` |
-| `risk-bom` | | one version for every module | |
-| `risk-guards` | | the repository's rules, as tests | |
+| Module | What it holds |
+|---|---|
+| `risk-api` | the embedder's facade (`RiskRuntime`, `RiskDay`, `MeasureQuery`), the module SPI (`RiskModule`, `Measure`, `Explainer`, `Playground`, `LimitRule`, `ReportDefinition`), contract names and `RiskException`; depends on engine-api only |
+| `risk-kernel` | what every line of business shares: scenario-vector stores and deterministic sums, linear algebra (pure Java always, OpenBLAS when it loads), scopes and hierarchies from promoted columns, limits, method choices, the playground workbook framework |
+| `risk-market` | historical and parametric VaR and ES, backtesting, stressed windows, 10-day, currencies and scenario FX, intraday overlay, what-if on supplied vectors, system baskets, period statistics, regulatory reports, sensitivities, the MR cube, FRTB-SA |
+| `risk-ccr` | exposure from supplied simulator paths (EE, EPE, EEPE, PFE), netting and collateral, pre-deal check, what-if paths, the official exposure, SIMM, the SA-CCR and FVA playgrounds |
+| `risk-liquidity`, `risk-climate` | the liquidity and climate lines of business, empty until their releases |
+| `risk-engine-market`, `risk-engine-ccr` | a descriptor (`META-INF/drishti-engine/<id>.engine.yaml`) and a thin engine over the line; the package phase shades the line's JAR a host copies (platform packages stay the host's) |
+| `risk-engine-liquidity`, `risk-engine-climate` | empty: no descriptor, no registered engine yet |
+| `risk-bom` | one version for every module (for an embedder; a host receives the engine JARs) |
+| `risk-guards` | the repository's rules, as tests |
 
-Coming, by the design's steps: `risk-kernel`, `risk-contracts`, `risk-market`, `risk-ccr` (K3 to K8), `risk-engine-market`,
-`risk-engine-ccr` and the merged `risk-engine-jar` (E9, E15), `risk-cli` (K10), `risk-tck` (the engine kit plus Risk's cases and the
-recorder comparison, K9).
+A line of business depends on `risk-api` and `risk-kernel` only, never on another line. `tck/` holds the engine kit's cases (`cases/`, written by hand), the
+recorded results of Drishti's own figures (`recorded/`, with their data under `data/`) and `harvested/` (cases harvested from real asks).
 
 ## The rules (risk-guards)
 
@@ -46,12 +51,14 @@ recorder comparison, K9).
 | `NamesNoHostTest` | no source names Drishti's code, a `DRS-` code, a `drishti.` setting, Spring, or a host word (pack, mnemonic, Sutra); risk-api depends on engine-api only and imports the JDK, the engine API and its own packages |
 | `LicenceHeaderAndLineCapTest` | the copyright header on every source; 2,500 lines at most |
 | `LaunchersTest` | the IDE launchers follow the platform launcher standard and the workspace mirrors them |
+| `LineOfBusinessIsolationTest` | a line of business depends on `risk-api` and `risk-kernel` only, never on another line |
+| `WorkbookNamesOneHomeTest` | the workbook answer-row names (`OUT_`, `KEY_`) are written in one place only |
 
 The reactor bans Drishti artifacts, Spring and Jackson in any scope (enforcer).
 
 ## Install and build
 
-The family installs in this order: **Rachana (tag) -> Drishti Tools (tag) -> Drishti Lake (tag) -> Drishti Engine (tag) -> Drishti Risk**.
+The family installs in this order: **Drishti Tools (tag) -> Rachana (tag) -> Drishti Lake (tag) -> Drishti Engine (tag) -> Drishti Risk**.
 
 ```text
 cd java && ./mvnw clean verify                          # JDK 21 or later
