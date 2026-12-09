@@ -1,0 +1,306 @@
+/*
+ * Drishti Risk · market and counterparty risk as engines.
+ *
+ * Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>.
+ * All rights reserved.
+ *
+ * PROPRIETARY AND CONFIDENTIAL.
+ *
+ * This file is the confidential and proprietary property of Ashutosh Sinha.
+ * Unauthorised copying, use, modification, distribution or disclosure of this
+ * file, via any medium, is strictly prohibited except with the express prior
+ * written permission of the copyright holder.
+ *
+ * See the LICENSE file in the root of this repository for the full terms.
+ */
+package com.ash.drishtiplatform.risk.market.engine;
+
+import com.ash.drishtiplatform.api.engine.Control;
+import com.ash.drishtiplatform.api.engine.EngineException;
+import com.ash.drishtiplatform.api.engine.EngineException.Kind;
+import com.ash.drishtiplatform.api.engine.Filter;
+import com.ash.drishtiplatform.api.engine.InputTable;
+import com.ash.drishtiplatform.risk.kernel.scope.PositionRules;
+import com.ash.drishtiplatform.risk.kernel.vector.ParallelSums;
+import com.ash.drishtiplatform.risk.market.calc.CurrencyBook;
+import com.ash.drishtiplatform.risk.market.calc.CurrencyTotals;
+import com.ash.drishtiplatform.risk.market.calc.ScenarioFx;
+import com.ash.drishtiplatform.risk.market.calc.VarBook;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Builds one book: the date's rows of one scenario set, cut to the newest N scenarios, in USD or converted to the reporting currency,
+ * seen through one visibility. The steps are Drishti's (its loader as its goldens drive it: scenario PVs to P&amp;L through the scenario
+ * FX, the position rules, the hierarchies over promoted columns, then the currency conversion), on the moved classes, unchanged.
+ */
+final class MarketBooks {
+
+    /** What a book is made of; equal keys give the same bits ({@code matured}: the book of the date's matured records). */
+    record Key(String set, int window, String currency, String visibility, boolean matured) {}
+
+    /** A built book, with the scenario dates and FX of its window, and what the session derives from it ({@link MarketDerived}). */
+    record Built(VarBook book, List<LocalDate> scenarios, ScenarioFx fx, MarketDerived derived) {
+
+        Built(VarBook book, List<LocalDate> scenarios, ScenarioFx fx, com.ash.drishtiplatform.risk.market.calc.VarCalc calc) {
+            this(book, scenarios, fx, new MarketDerived(book, calc));
+        }
+    }
+
+    private MarketBooks() {
+    }
+
+    /**
+     * Null when the set is unknown or its FX is missing; the caller answers NOT_FOUND. The vector inputs are read in one pass each, every
+     * row straight into the builder (its texts resolved to the builder's columns once per row, its vector converted or cut into one
+     * scratch row the builder copies): nothing delivered is kept after the build.
+     */
+    static Built build(MarketDay day, MarketDay.ScenarioSet set, int window, String currency, Filter pvSee, Filter pnlSee, MarketOptions o,
+            ParallelSums sums, java.time.Clock clock, Images images, String visibility, Control control) throws EngineException {
+        return build(day, set, window, currency, pvSee, pnlSee, o, sums, clock, images, visibility, false, control);
+    }
+
+    /**
+     * The same, or ({@code matured}) the book of the date's matured records instead (Drishti's matured-items switch: VarIntake leaves a
+     * record out of the book when its status is live and its {@code MATURITY_DATE} is before the date, or its status is {@code MATURED};
+     * VarMaturedItems keeps each such record's USD vector as float32 and VarLoader.maturedBook builds their own book on the heap with the
+     * date's hierarchies and no limits). A matured record with a short vector or a currency without FX is not kept, as in-tree.
+     */
+    static Built build(MarketDay day, MarketDay.ScenarioSet set, int window, String currency, Filter pvSee, Filter pnlSee, MarketOptions o,
+            ParallelSums sums, java.time.Clock clock, Images images, String visibility, boolean matured, Control control) throws EngineException {
+        List<LocalDate> scen = set.dates();
+        int w = window <= 0 || window > scen.size() ? scen.size() : window;
+        List<ScenarioFx.Rates> rates = new ArrayList<>();
+        for (MarketDay.Fx f : day.fx) {
+            if (set.id().equals(f.set())) {
+                rates.add(new ScenarioFx.Rates(f.currency(), f.rate(), f.rates(), "supplied"));
+            }
+        }
+        ScenarioFx fx = new ScenarioFx(scen.size(), rates);
+        int from = scen.size() - w;
+        List<LocalDate> cut = List.copyOf(scen.subList(from, scen.size()));
+        List<ScenarioFx.Rates> cutRates = new ArrayList<>();
+        for (ScenarioFx.Rates r : rates) {
+            cutRates.add(new ScenarioFx.Rates(r.currency(), r.base(), Arrays.copyOfRange(r.scenarios(), from, r.scenarios().length), "supplied"));
+        }
+        ScenarioFx wfx = new ScenarioFx(w, cutRates);
+        String label = set.id() + (w == scen.size() ? "" : "/" + w);
+        HeapBook heap = () -> {
+            VarBook.Builder b = new VarBook.Builder(day.date, label, cut, MarketOptions.ROWS_PER_CHUNK, Long.MAX_VALUE).clock(clock);
+            b.columnHierarchies(o.hierarchies(), matured ? java.util.Map.of() : day.nodeLimits);
+            b.currencyRates(c -> wfx.rates(c).orElse(null));
+            PositionRules rules = o.positions();
+            Adder add = new Adder(b, rules, w, matured);
+            InputTable pvIn = day.vectors(MarketDay.PV_INPUT);
+            if (pvIn != null) {
+                MarketRows rows = MarketRows.read(pvIn, MarketDay.PV_INPUT.key(), null, control);
+                double[] pnl = new double[scen.size()];
+                rows.eachVector(pvIn, MarketDay.PV_INPUT.vector(), control, (n, p, len) -> {
+                    consistent(day, set, o, n.text("SCENARIO_SET_ID"));
+                    if (!set.id().equals(n.text("SCENARIO_SET_ID")) || !kept(n, rules, day.date, matured) || !visible(pvSee, n)) {
+                        return;
+                    }
+                    ScenarioFx.Rates r = fx.rates(n.text("CURRENCY")).orElse(null);
+                    if (r == null) {
+                        return;                                             // a currency without FX: the loader's "not found" (counted)
+                    }
+                    double[] v = len <= pnl.length ? pnl : new double[len];
+                    ScenarioFx.pnlFromPv(n.number("BASE_PV"), p, len, r, v);
+                    add.row(n, v, len, n.number("BASE_PV") * r.base(), n.text("CURRENCY"));
+                });
+            }
+            InputTable pnlIn = day.vectors(MarketDay.PNL_INPUT);
+            if (pnlIn != null) {
+                MarketRows rows = MarketRows.read(pnlIn, MarketDay.PNL_INPUT.key(), null, control);
+                rows.eachVector(pnlIn, MarketDay.PNL_INPUT.vector(), control, (n, v, len) -> {
+                    consistent(day, set, o, n.text("SCENARIO_SET_ID"));
+                    if (!set.id().equals(n.text("SCENARIO_SET_ID")) || !kept(n, rules, day.date, matured) || !visible(pnlSee, n)) {
+                        return;
+                    }
+                    add.row(n, v, len, n.number("PV"), null);
+                });
+            }
+            control.progress(0.9, "building the book of " + label);
+            return b.build(sums);
+        };
+        // the mapped tier: the book's rows and aggregates in the host's kept image (found, or built once from the heap book and written)
+        String tag = "|" + label + "|" + visibility;
+        if (matured) {
+            return new Built(heap.build(), cut, wfx, o.calc());           // USD, on the heap (VarLoader.maturedBook)
+        }
+        VarBook usd = o.float32Rows() ? images.book("book|USD" + tag, heap) : heap.build();
+        if (currency == null || currency.isBlank() || "USD".equalsIgnoreCase(currency)) {
+            return new Built(usd, cut, wfx, o.calc());
+        }
+        ScenarioFx.Rates rep = wfx.rates(currency).orElse(null);
+        if (rep == null) {
+            usd.close();
+            return null;
+        }
+        // converted from the USD book's float32 rows (as the host's mapped tier converts), kept as its own image
+        HeapBook convert = () -> CurrencyBook.convert(usd, rep, new VarBook.Builder(day.date, label, cut, MarketOptions.ROWS_PER_CHUNK,
+                Long.MAX_VALUE).clock(clock), sums).book();
+        VarBook converted = o.float32Rows() ? images.book("book|" + currency.toUpperCase(java.util.Locale.ROOT) + tag, convert) : convert.build();
+        usd.close();
+        return new Built(converted, cut, wfx, o.calc());
+    }
+
+    /**
+     * Refuses the date (ENG-3006: the date's inputs are inconsistent, as the host's own loader refuses it) when a vector row belongs to a
+     * scenario set that is neither the book's set nor a stress set the date declares: "vectors of the scenario set X beside the date's
+     * set Y". The rows of a declared stress set are the stress book's, left out of the normal book (and, in the stress book, the normal
+     * set's rows are left out); a row without a set id is the book's.
+     */
+    static void consistent(MarketDay day, MarketDay.ScenarioSet set, MarketOptions o, String rowSet) throws EngineException {
+        if (rowSet == null || rowSet.isBlank() || rowSet.equals(set.id()) || isStress(set, o.stressedPrefix())) {
+            return;
+        }
+        MarketDay.ScenarioSet other = day.set(rowSet);
+        if (other != null && isStress(other, o.stressedPrefix())) {
+            return;
+        }
+        throw new EngineException("ENG-3006", Kind.REFUSED, "the inputs of " + day.date + " are inconsistent: vectors of the scenario set " + rowSet
+                + " beside the date's set " + set.id(), Map.of("date", String.valueOf(day.date), "vector-set", rowSet, "date-set", set.id()), null);
+    }
+
+    private static boolean isStress(MarketDay.ScenarioSet s, String prefix) {
+        return "STRESS".equalsIgnoreCase(s.type()) || (s.type() == null || s.type().isBlank()) && prefix != null && !prefix.isBlank()
+                && s.id().startsWith(prefix);
+    }
+
+    /** Builds a book on the heap (its rows read from the inputs, or converted from another book). */
+    @FunctionalInterface
+    interface HeapBook {
+        VarBook build() throws EngineException;
+    }
+
+    /** The session's kept books: the image of {@code name} found, or built once from {@code heap} and written; the book read from it. */
+    @FunctionalInterface
+    interface Images {
+        VarBook book(String name, HeapBook heap) throws EngineException;
+    }
+
+    /**
+     * A USD limit (var-limit) in the reporting currency, as a converted book holds its nodes' limits: the limit over the currency's base
+     * rate (USD per unit); NaN stays NaN, and USD or no currency is the limit itself. Null when the currency has no rate on the set.
+     */
+    static Double limitIn(Built b, String currency, Double usd) {
+        if (usd == null || currency == null || currency.isBlank() || "USD".equalsIgnoreCase(currency)) {
+            return usd;
+        }
+        ScenarioFx.Rates rep = b.fx().rates(currency.toUpperCase(java.util.Locale.ROOT)).orElse(null);
+        return rep == null ? null : Double.isNaN(usd) ? usd : usd / rep.base();
+    }
+
+    /** The id a row is kept under in the book: its trade, else (a position sent whole) its position. */
+    static String tradeKey(MarketRows.Row n) {
+        String trade = n.text("TRADE_ID");
+        return trade != null ? trade : n.text("POSITION_ID");
+    }
+
+    /**
+     * Whether a row belongs in the book ({@code matured} false: a live status and no {@code MATURITY_DATE} before the date, VarIntake's
+     * live rule) or in the matured records' book ({@code matured} true: a live status past its maturity, or the status {@code MATURED}).
+     */
+    static boolean kept(MarketRows.Row n, PositionRules rules, LocalDate date, boolean matured) {
+        String status = n.text("TRADE_STATUS");
+        boolean past = pastMaturity(n.text("MATURITY_DATE"), date);
+        return matured ? rules.live(status) && past || "MATURED".equalsIgnoreCase(status) : rules.live(status) && !past;
+    }
+
+    /** A maturity (its first 10 characters an ISO date) before the date; a missing or unreadable one is not. */
+    static boolean pastMaturity(String maturity, LocalDate date) {
+        if (maturity == null || maturity.length() < 10) {
+            return false;
+        }
+        try {
+            return LocalDate.parse(maturity.substring(0, 10)).isBefore(date);
+        } catch (java.time.format.DateTimeParseException e) {
+            return false;
+        }
+    }
+
+    private static boolean visible(Filter see, MarketRows.Row n) {
+        return see == Filter.ALL || see.test(n::text);
+    }
+
+    /**
+     * Adds rows exactly as Drishti's loader under its goldens adds them (the position rules, the record's own currency, the newest
+     * {@code window} scenarios of each vector), the builder's text columns resolved to their positions once.
+     */
+    private static final class Adder {
+        private final VarBook.Builder b;
+        private final PositionRules rules;
+        private final int window;
+        private final List<String> cols;
+        private final int currency;
+        private final int position;
+        private final int rule;
+        private final int instrument;
+        private final int security;
+        private final int pvCurrency;
+        private final double[] scratch;
+        /** The matured records' book: each vector kept as float32 (VarMaturedItems), a short one left out rather than refused. */
+        private final boolean matured;
+
+        Adder(VarBook.Builder b, PositionRules rules, int window, boolean matured) {
+            this.matured = matured;
+            this.b = b;
+            this.rules = rules;
+            this.window = window;
+            this.cols = b.textColumns();
+            this.currency = cols.indexOf("CURRENCY");
+            this.position = cols.indexOf("POSITION_ID");
+            this.rule = cols.indexOf("POSITION_RULE");
+            this.instrument = cols.indexOf("INSTRUMENT_ID");
+            this.security = cols.indexOf("SECURITY_ID");
+            this.pvCurrency = cols.indexOf(CurrencyTotals.COLUMN);
+            this.scratch = new double[window];
+        }
+
+        /** One row: {@code v[0..length)} its vector (read now, not kept), its PV in USD and the currency its PVs came in. */
+        void row(MarketRows.Row n, double[] v, int length, double pvUsd, String pvCcy) {
+            if (length < window && matured) {
+                return;                                                 // a matured record that would be refused: not kept either (VarIntake)
+            }
+            if (length < window) {
+                // the set's dates say n scenarios and a row's vector holds fewer: the supplier's error, named (never padded, never cut short)
+                throw new IllegalArgumentException(n.key() + ": its scenario vector holds " + length + " values and the scenario set's window needs "
+                        + window);
+            }
+            System.arraycopy(v, length - window, scratch, 0, window);  // the newest window scenarios; the builder copies the row
+            if (matured) {
+                for (int j = 0; j < window; j++) {
+                    scratch[j] = (float) scratch[j];                    // as VarMaturedItems keeps a matured record's vector
+                }
+            }
+            String[] texts = new String[cols.size()];
+            for (int c = 0; c < texts.length; c++) {
+                texts[c] = n.text(cols.get(c));
+            }
+            String own = n.text("TRADE_CURRENCY");
+            if (own != null) {
+                texts[currency] = own;
+            }
+            String trade = n.text("TRADE_ID");
+            if (trade == null) {
+                trade = n.text("POSITION_ID");                          // a position sent whole: never derived
+                texts[position] = trade;
+                texts[rule] = VarBook.SUPPLIED;
+                texts[instrument] = n.text("SECURITY_ID") != null ? n.text("SECURITY_ID") : trade;
+                texts[security] = n.text("SECURITY_ID");
+            } else {
+                PositionRules.Derived d = rules.derive(trade, n.text("TT_BOOK"), n.text("PRODUCT_GROUP"), n.text("PRODUCT_TYPE"), n::text);
+                texts[position] = d.positionId();
+                texts[rule] = d.rule();
+                texts[instrument] = d.instrumentId();
+                texts[security] = d.securityId();
+            }
+            texts[pvCurrency] = pvCcy;
+            b.trade(trade, scratch, window, texts, new double[] {n.number("QUANTITY"), pvUsd});
+        }
+    }
+}

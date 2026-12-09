@@ -16,7 +16,7 @@
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
-  <groupId>com.ash.risk</groupId>
+  <groupId>com.ash.drishtiplatform.risk</groupId>
   <artifactId>risk-bom</artifactId>
   <version>0.2.4</version>
   <packaging>pom</packaging>
@@ -24,7 +24,7 @@
   <description>One version for every module, for an embedder (a host receives the engine JAR, not these).</description>
   <dependencyManagement>
     <dependencies>
-      <dependency><groupId>com.ash.risk</groupId><artifactId>risk-api</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-api</artifactId><version>${project.version}</version></dependency>
     </dependencies>
   </dependencyManagement>
 </project>

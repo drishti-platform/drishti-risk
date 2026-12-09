@@ -23,7 +23,7 @@ allow-list `tools/split/paths.txt` (made by `tools/split/allow.py`, each file's 
 merged with `--allow-unrelated-histories`; then one commit renaming the packages (`tools/split/rename.py`) and parking the host types
 (`tools/split/hostcompat.py`). Drishti itself was not changed.
 
-## 1. Host types parked whole in `com.ash.risk.hostcompat` (risk-kernel)
+## 1. Host types parked whole in `com.ash.drishtiplatform.risk.hostcompat` (risk-kernel)
 
 Copied unchanged but for the package; each is removed when the step named retires the code that uses it. Removed so far (R1, branch
 `r1/outputs`): `DrishtiException` and `ErrorCode` (the moved code throws the kernel's `RiskFailure` with a `RiskCode`, `RSK-` and Drishti's
@@ -34,48 +34,48 @@ the host's), `Work`, `BusyRefusal`, `JvmTempDir` and `ModuleLoaders` (nothing na
 
 | Parked type | Drishti's type | Removed at |
 |---|---|---|
-| `com.ash.risk.hostcompat.api.AsOf` | `com.ash.drishti.api.AsOf` | K5 |
-| `com.ash.risk.hostcompat.api.ColumnSet` | `com.ash.drishti.api.ColumnSet` | K5 |
-| `com.ash.risk.hostcompat.api.DataNode` | `com.ash.drishti.api.DataNode` | K5 |
-| `com.ash.risk.hostcompat.api.DatesInUse` | `com.ash.drishti.api.DatesInUse` | K5 |
-| `com.ash.risk.hostcompat.api.EntityDocument` | `com.ash.drishti.api.EntityDocument` | K5 |
-| `com.ash.risk.hostcompat.api.EntityRef` | `com.ash.drishti.api.EntityRef` | K5 |
-| `com.ash.risk.hostcompat.api.KeyRange` | `com.ash.drishti.api.KeyRange` | K8 |
-| `com.ash.risk.hostcompat.api.NodeType` | `com.ash.drishti.api.NodeType` | K5 |
-| `com.ash.risk.hostcompat.api.PathWalker` | `com.ash.drishti.api.PathWalker` | K5 |
-| `com.ash.risk.hostcompat.api.Provenance` | `com.ash.drishti.api.Provenance` | K5 |
-| `com.ash.risk.hostcompat.api.VectorReads` | `com.ash.drishti.api.VectorReads` | K5 |
-| `com.ash.risk.hostcompat.api.VectorSink` | `com.ash.drishti.api.VectorSink` | K5 |
-| `com.ash.risk.hostcompat.api.compute.ComputeEngine` | `com.ash.drishti.api.compute.ComputeEngine` | K6 |
-| `com.ash.risk.hostcompat.api.compute.ComputeEvent` | `com.ash.drishti.api.compute.ComputeEvent` | K6 |
-| `com.ash.risk.hostcompat.api.compute.EngineException` | `com.ash.drishti.api.compute.EngineException` | K6 |
-| `com.ash.risk.hostcompat.api.compute.EngineInputs` | `com.ash.drishti.api.compute.EngineInputs` | K6 |
-| `com.ash.risk.hostcompat.api.compute.EngineManifest` | `com.ash.drishti.api.compute.EngineManifest` | K6 |
-| `com.ash.risk.hostcompat.api.compute.EngineProgress` | `com.ash.drishti.api.compute.EngineProgress` | K6 |
-| `com.ash.risk.hostcompat.api.compute.EngineRequest` | `com.ash.drishti.api.compute.EngineRequest` | K6 |
-| `com.ash.risk.hostcompat.api.compute.EngineResult` | `com.ash.drishti.api.compute.EngineResult` | K6 |
-| `com.ash.risk.hostcompat.api.compute.Viewer` | `com.ash.drishti.api.compute.Viewer` | K6 |
-| `com.ash.risk.hostcompat.common.Branding` | `com.ash.drishti.common.Branding` | K4 |
-| `com.ash.risk.hostcompat.compute.arrow.ArrowIpc` | `com.ash.drishti.compute.arrow.ArrowIpc` | K7 |
-| `com.ash.risk.hostcompat.compute.arrow.ArrowMemory` | `com.ash.drishti.compute.arrow.ArrowMemory` | K7 |
-| `com.ash.risk.hostcompat.compute.arrow.ArrowTable` | `com.ash.drishti.compute.arrow.ArrowTable` | K7 |
-| `com.ash.risk.hostcompat.engine.source.SourceFailures` | `com.ash.drishti.engine.source.SourceFailures` | K5 |
-| `com.ash.risk.hostcompat.identity.AuditLog` | `com.ash.drishti.identity.AuditLog` | K7 |
-| `com.ash.risk.hostcompat.identity.content.ContentDocs` | `com.ash.drishti.identity.content.ContentDocs` | K7 |
-| `com.ash.risk.hostcompat.identity.content.ContentStore` | `com.ash.drishti.identity.content.ContentStore` | K7 |
-| `com.ash.risk.hostcompat.identity.content.FileContentStore` | `com.ash.drishti.identity.content.FileContentStore` | K7 |
-| `com.ash.risk.hostcompat.identity.content.TxContentStore` | `com.ash.drishti.identity.content.TxContentStore` | K7 |
-| `com.ash.risk.hostcompat.kernel.api.view.ViewAugmenter` | `com.ash.drishti.kernel.api.view.ViewAugmenter` | K7 |
-| `com.ash.risk.hostcompat.packs.Pack` | `com.ash.drishti.packs.Pack` | K4 |
-| `com.ash.risk.hostcompat.server.caches.OpenDates` | `com.ash.drishti.server.caches.OpenDates` | K6 |
-| `com.ash.risk.hostcompat.server.caches.Refusals` | `com.ash.drishti.server.caches.Refusals` | K6 |
-| `com.ash.risk.hostcompat.server.caches.RefusedForNow` | `com.ash.drishti.server.caches.RefusedForNow` | K6 |
-| `com.ash.risk.hostcompat.server.compute.LoadPools` | `com.ash.drishti.server.compute.LoadPools` | K6 |
-| `com.ash.risk.hostcompat.server.compute.VersionWatch` | `com.ash.drishti.server.compute.VersionWatch` | K6 |
-| `com.ash.risk.hostcompat.server.disk.HotFiles` | `com.ash.drishti.server.disk.HotFiles` | K6 |
-| `com.ash.risk.hostcompat.server.dist.ExportDoc` | `com.ash.drishti.server.dist.ExportDoc` | K7 |
-| `com.ash.risk.hostcompat.server.dist.JsonlWriter` | `com.ash.drishti.server.dist.JsonlWriter` | K7 |
-| `com.ash.risk.hostcompat.testkit.FeedFiles` | `com.ash.drishti.testkit.FeedFiles` | K9 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.AsOf` | `com.ash.drishtiplatform.api.AsOf` | K5 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.ColumnSet` | `com.ash.drishtiplatform.api.ColumnSet` | K5 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.DataNode` | `com.ash.drishtiplatform.api.DataNode` | K5 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.DatesInUse` | `com.ash.drishtiplatform.api.DatesInUse` | K5 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.EntityDocument` | `com.ash.drishtiplatform.api.EntityDocument` | K5 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.EntityRef` | `com.ash.drishtiplatform.api.EntityRef` | K5 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.KeyRange` | `com.ash.drishtiplatform.api.KeyRange` | K8 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.NodeType` | `com.ash.drishtiplatform.api.NodeType` | K5 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.PathWalker` | `com.ash.drishtiplatform.api.PathWalker` | K5 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.Provenance` | `com.ash.drishtiplatform.api.Provenance` | K5 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.VectorReads` | `com.ash.drishtiplatform.api.VectorReads` | K5 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.VectorSink` | `com.ash.drishtiplatform.api.VectorSink` | K5 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.compute.ComputeEngine` | `com.ash.drishtiplatform.api.compute.ComputeEngine` | K6 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.compute.ComputeEvent` | `com.ash.drishtiplatform.api.compute.ComputeEvent` | K6 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.compute.EngineException` | `com.ash.drishtiplatform.api.compute.EngineException` | K6 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.compute.EngineInputs` | `com.ash.drishtiplatform.api.compute.EngineInputs` | K6 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.compute.EngineManifest` | `com.ash.drishtiplatform.api.compute.EngineManifest` | K6 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.compute.EngineProgress` | `com.ash.drishtiplatform.api.compute.EngineProgress` | K6 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.compute.EngineRequest` | `com.ash.drishtiplatform.api.compute.EngineRequest` | K6 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.compute.EngineResult` | `com.ash.drishtiplatform.api.compute.EngineResult` | K6 |
+| `com.ash.drishtiplatform.risk.hostcompat.api.compute.Viewer` | `com.ash.drishtiplatform.api.compute.Viewer` | K6 |
+| `com.ash.drishtiplatform.risk.hostcompat.common.Branding` | `com.ash.drishtiplatform.framework.common.Branding` | K4 |
+| `com.ash.drishtiplatform.risk.hostcompat.compute.arrow.ArrowIpc` | `com.ash.drishtiplatform.framework.compute.arrow.ArrowIpc` | K7 |
+| `com.ash.drishtiplatform.risk.hostcompat.compute.arrow.ArrowMemory` | `com.ash.drishtiplatform.framework.compute.arrow.ArrowMemory` | K7 |
+| `com.ash.drishtiplatform.risk.hostcompat.compute.arrow.ArrowTable` | `com.ash.drishtiplatform.framework.compute.arrow.ArrowTable` | K7 |
+| `com.ash.drishtiplatform.risk.hostcompat.engine.source.SourceFailures` | `com.ash.drishtiplatform.framework.engine.source.SourceFailures` | K5 |
+| `com.ash.drishtiplatform.risk.hostcompat.identity.AuditLog` | `com.ash.drishtiplatform.framework.identity.AuditLog` | K7 |
+| `com.ash.drishtiplatform.risk.hostcompat.identity.content.ContentDocs` | `com.ash.drishtiplatform.framework.identity.content.ContentDocs` | K7 |
+| `com.ash.drishtiplatform.risk.hostcompat.identity.content.ContentStore` | `com.ash.drishtiplatform.framework.identity.content.ContentStore` | K7 |
+| `com.ash.drishtiplatform.risk.hostcompat.identity.content.FileContentStore` | `com.ash.drishtiplatform.framework.identity.content.FileContentStore` | K7 |
+| `com.ash.drishtiplatform.risk.hostcompat.identity.content.TxContentStore` | `com.ash.drishtiplatform.framework.identity.content.TxContentStore` | K7 |
+| `com.ash.drishtiplatform.risk.hostcompat.kernel.api.view.ViewAugmenter` | `com.ash.drishtiplatform.api.kernel.api.view.ViewAugmenter` | K7 |
+| `com.ash.drishtiplatform.risk.hostcompat.packs.Pack` | `com.ash.drishtiplatform.framework.packs.Pack` | K4 |
+| `com.ash.drishtiplatform.risk.hostcompat.server.caches.OpenDates` | `com.ash.drishtiplatform.framework.server.caches.OpenDates` | K6 |
+| `com.ash.drishtiplatform.risk.hostcompat.server.caches.Refusals` | `com.ash.drishtiplatform.framework.server.caches.Refusals` | K6 |
+| `com.ash.drishtiplatform.risk.hostcompat.server.caches.RefusedForNow` | `com.ash.drishtiplatform.framework.server.caches.RefusedForNow` | K6 |
+| `com.ash.drishtiplatform.risk.hostcompat.server.compute.LoadPools` | `com.ash.drishtiplatform.framework.server.compute.LoadPools` | K6 |
+| `com.ash.drishtiplatform.risk.hostcompat.server.compute.VersionWatch` | `com.ash.drishtiplatform.framework.server.compute.VersionWatch` | K6 |
+| `com.ash.drishtiplatform.risk.hostcompat.server.disk.HotFiles` | `com.ash.drishtiplatform.framework.server.disk.HotFiles` | K6 |
+| `com.ash.drishtiplatform.risk.hostcompat.server.dist.ExportDoc` | `com.ash.drishtiplatform.framework.server.dist.ExportDoc` | K7 |
+| `com.ash.drishtiplatform.risk.hostcompat.server.dist.JsonlWriter` | `com.ash.drishtiplatform.framework.server.dist.JsonlWriter` | K7 |
+| `com.ash.drishtiplatform.risk.hostcompat.testkit.FeedFiles` | `com.ash.drishtiplatform.framework.testkit.FeedFiles` | K9 |
 
 ## 2. Host types named by the moved code and NOT parked (their own reach is the host: Spring, servlets, the cluster)
 

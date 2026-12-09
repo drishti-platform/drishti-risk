@@ -42,11 +42,11 @@ def chosen(p):
         return p.rsplit("/", 1)[1][:-5] in SVC_TESTS
     if p.startswith(BS + "src/test/resources/var/"):
         return True
-    if re.match(r"compute/drishti-compute/src/(main|test)/java/com/ash/drishti/compute/(vector|linalg)/", p):
+    if re.match(r"compute/drishti-compute/src/(main|test)/java/com/ash/drishtiplatform/framework/compute/(vector|linalg)/", p):
         return True
-    if re.match(r"kernel/drishti-server/src/(main|test)/java/com/ash/drishti/server/playground/", p):
+    if re.match(r"kernel/drishti-server/src/(main|test)/java/com/ash/drishtiplatform/framework/server/playground/", p):
         return True
-    if p == "kernel/drishti-server/src/main/java/com/ash/drishti/server/nativelib/OpenBlasEngine.java":
+    if p == "kernel/drishti-server/src/main/java/com/ash/drishtiplatform/framework/server/nativelib/OpenBlasEngine.java":
         return True
     return p.startswith("tools/pvgen/")
 

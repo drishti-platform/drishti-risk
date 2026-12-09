@@ -12,38 +12,38 @@
 #
 # See the LICENSE file in the root of this repository for the full terms.
 
-# The package rename of the move, in one commit: com.ash.drishti.* -> com.ash.risk.* (kernel, market, ccr; host types under hostcompat).
+# The package rename of the move, in one commit: com.ash.drishtiplatform.framework.* -> com.ash.drishtiplatform.risk.* (kernel, market, ccr; host types under hostcompat).
 # Files move to the directory of their new package inside their module; imports and fully qualified names are rewritten; a class that
 # leaves its old package's neighbours gets an explicit import in each neighbour that names it.
 import os, re, sys
 REPO = sys.argv[1]
 CLASS = {
-    **{f"com.ash.drishti.banking.compute.var.{c}": f"com.ash.risk.kernel.scope.{c}" for c in ["HierarchySpec", "IdIndex", "PositionRule", "PositionRules", "ScopeExpr"]},
-    "com.ash.drishti.banking.compute.MethodChoices": "com.ash.risk.kernel.method.MethodChoices",
-    "com.ash.drishti.banking.RiskLimits": "com.ash.risk.kernel.limits.RiskLimits",
-    "com.ash.drishti.banking.RiskLimitsTest": "com.ash.risk.kernel.limits.RiskLimitsTest",
-    "com.ash.drishti.banking.compute.var.IdIndexTest": "com.ash.risk.kernel.scope.IdIndexTest",
-    "com.ash.drishti.banking.PlaygroundSheets": "com.ash.risk.kernel.workbook.PlaygroundSheets",
-    "com.ash.drishti.server.nativelib.OpenBlasEngine": "com.ash.risk.kernel.linalg.OpenBlasEngine",
-    "org.springframework.boot.context.properties.ConfigurationProperties": "com.ash.risk.hostcompat.spring.ConfigurationProperties",
-    "org.springframework.beans.factory.annotation.Autowired": "com.ash.risk.hostcompat.spring.Autowired",
-    "org.springframework.core.annotation.Order": "com.ash.risk.hostcompat.spring.Order",
+    **{f"com.ash.drishtiplatform.banking.compute.var.{c}": f"com.ash.drishtiplatform.risk.kernel.scope.{c}" for c in ["HierarchySpec", "IdIndex", "PositionRule", "PositionRules", "ScopeExpr"]},
+    "com.ash.drishtiplatform.banking.compute.MethodChoices": "com.ash.drishtiplatform.risk.kernel.method.MethodChoices",
+    "com.ash.drishtiplatform.banking.RiskLimits": "com.ash.drishtiplatform.risk.kernel.limits.RiskLimits",
+    "com.ash.drishtiplatform.banking.RiskLimitsTest": "com.ash.drishtiplatform.risk.kernel.limits.RiskLimitsTest",
+    "com.ash.drishtiplatform.banking.compute.var.IdIndexTest": "com.ash.drishtiplatform.risk.kernel.scope.IdIndexTest",
+    "com.ash.drishtiplatform.banking.PlaygroundSheets": "com.ash.drishtiplatform.risk.kernel.workbook.PlaygroundSheets",
+    "com.ash.drishtiplatform.framework.server.nativelib.OpenBlasEngine": "com.ash.drishtiplatform.risk.kernel.linalg.OpenBlasEngine",
+    "org.springframework.boot.context.properties.ConfigurationProperties": "com.ash.drishtiplatform.risk.hostcompat.spring.ConfigurationProperties",
+    "org.springframework.beans.factory.annotation.Autowired": "com.ash.drishtiplatform.risk.hostcompat.spring.Autowired",
+    "org.springframework.core.annotation.Order": "com.ash.drishtiplatform.risk.hostcompat.spring.Order",
 }
 PKG = [
-    ("com.ash.drishti.compute.vector", "com.ash.risk.kernel.vector"),
-    ("com.ash.drishti.compute.linalg", "com.ash.risk.kernel.linalg"),
-    ("com.ash.drishti.server.playground", "com.ash.risk.kernel.workbook"),
-    ("com.ash.drishti.banking.compute.var", "com.ash.risk.market.calc"),
-    ("com.ash.drishti.banking.compute.frtb", "com.ash.risk.market.frtb.calc"),
-    ("com.ash.drishti.banking.compute.analytics", "com.ash.risk.market.analytics"),
-    ("com.ash.drishti.banking.compute.ccr", "com.ash.risk.ccr.calc"),
-    ("com.ash.drishti.banking.compute.simm", "com.ash.risk.ccr.simm.calc"),
-    ("com.ash.drishti.banking.var", "com.ash.risk.market.var"),
-    ("com.ash.drishti.banking.frtb", "com.ash.risk.market.frtb"),
-    ("com.ash.drishti.banking.exposure", "com.ash.risk.ccr.exposure"),
-    ("com.ash.drishti.banking.simm", "com.ash.risk.ccr.simm"),
-    ("com.ash.drishti", "com.ash.risk.hostcompat"),
-    ("org.springframework", "com.ash.risk.hostcompat.spring"),
+    ("com.ash.drishtiplatform.framework.compute.vector", "com.ash.drishtiplatform.risk.kernel.vector"),
+    ("com.ash.drishtiplatform.framework.compute.linalg", "com.ash.drishtiplatform.risk.kernel.linalg"),
+    ("com.ash.drishtiplatform.framework.server.playground", "com.ash.drishtiplatform.risk.kernel.workbook"),
+    ("com.ash.drishtiplatform.banking.compute.var", "com.ash.drishtiplatform.risk.market.calc"),
+    ("com.ash.drishtiplatform.banking.compute.frtb", "com.ash.drishtiplatform.risk.market.frtb.calc"),
+    ("com.ash.drishtiplatform.banking.compute.analytics", "com.ash.drishtiplatform.risk.market.analytics"),
+    ("com.ash.drishtiplatform.banking.compute.ccr", "com.ash.drishtiplatform.risk.ccr.calc"),
+    ("com.ash.drishtiplatform.banking.compute.simm", "com.ash.drishtiplatform.risk.ccr.simm.calc"),
+    ("com.ash.drishtiplatform.banking.var", "com.ash.drishtiplatform.risk.market.var"),
+    ("com.ash.drishtiplatform.banking.frtb", "com.ash.drishtiplatform.risk.market.frtb"),
+    ("com.ash.drishtiplatform.banking.exposure", "com.ash.drishtiplatform.risk.ccr.exposure"),
+    ("com.ash.drishtiplatform.banking.simm", "com.ash.drishtiplatform.risk.ccr.simm"),
+    ("com.ash.drishtiplatform.framework", "com.ash.drishtiplatform.risk.hostcompat"),
+    ("org.springframework", "com.ash.drishtiplatform.risk.hostcompat.spring"),
 ]
 def new_fqn(fqn):
     if fqn in CLASS:
@@ -52,7 +52,7 @@ def new_fqn(fqn):
         if fqn == a or fqn.startswith(a + "."):
             return b + fqn[len(a):]
     return fqn
-NAME = re.compile(r"\b((?:com\.ash\.drishti|org\.springframework)(?:\.[A-Za-z_]\w*)+)")
+NAME = re.compile(r"\b((?:com\.ash\.drishtiplatform\.framework|org\.springframework)(?:\.[A-Za-z_]\w*)+)")
 def rewrite(text):
     def sub(m):
         s = m.group(1)

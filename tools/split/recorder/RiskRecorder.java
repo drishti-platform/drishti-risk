@@ -13,25 +13,25 @@
  *
  * See the LICENSE file in the root of this repository for the full terms.
  */
-package com.ash.drishti.banking.var;
+package com.ash.drishtiplatform.banking.var;
 
-import com.ash.drishti.banking.compute.ccr.CsaTerms;
-import com.ash.drishti.banking.compute.ccr.ExposureBook;
-import com.ash.drishti.banking.compute.ccr.ExposureCalc;
-import com.ash.drishti.banking.compute.ccr.ExposureGrid;
-import com.ash.drishti.banking.compute.ccr.ExposureMath;
-import com.ash.drishti.banking.compute.ccr.ExposureScopes;
-import com.ash.drishti.banking.compute.var.CurrencyBook;
-import com.ash.drishti.banking.compute.var.CurrencyTotals;
-import com.ash.drishti.banking.compute.var.HierarchySpec;
-import com.ash.drishti.banking.compute.var.PositionRules;
-import com.ash.drishti.banking.compute.var.ScenarioFx;
-import com.ash.drishti.banking.compute.var.ScopeResolver;
-import com.ash.drishti.banking.compute.var.VarBook;
-import com.ash.drishti.banking.compute.var.VarCalc;
-import com.ash.drishti.compute.vector.ParallelSums;
-import com.ash.drishti.identity.content.FileContentStore;
-import com.ash.drishti.testkit.FeedFiles;
+import com.ash.drishtiplatform.banking.compute.ccr.CsaTerms;
+import com.ash.drishtiplatform.banking.compute.ccr.ExposureBook;
+import com.ash.drishtiplatform.banking.compute.ccr.ExposureCalc;
+import com.ash.drishtiplatform.banking.compute.ccr.ExposureGrid;
+import com.ash.drishtiplatform.banking.compute.ccr.ExposureMath;
+import com.ash.drishtiplatform.banking.compute.ccr.ExposureScopes;
+import com.ash.drishtiplatform.banking.compute.var.CurrencyBook;
+import com.ash.drishtiplatform.banking.compute.var.CurrencyTotals;
+import com.ash.drishtiplatform.banking.compute.var.HierarchySpec;
+import com.ash.drishtiplatform.banking.compute.var.PositionRules;
+import com.ash.drishtiplatform.banking.compute.var.ScenarioFx;
+import com.ash.drishtiplatform.banking.compute.var.ScopeResolver;
+import com.ash.drishtiplatform.banking.compute.var.VarBook;
+import com.ash.drishtiplatform.banking.compute.var.VarCalc;
+import com.ash.drishtiplatform.framework.compute.vector.ParallelSums;
+import com.ash.drishtiplatform.framework.identity.content.FileContentStore;
+import com.ash.drishtiplatform.framework.testkit.FeedFiles;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;

@@ -17,16 +17,16 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>com.ash.risk</groupId>
+    <groupId>com.ash.drishtiplatform.risk</groupId>
     <artifactId>risk-parent</artifactId>
     <version>0.2.4</version>
   </parent>
   <artifactId>risk-guards</artifactId>
   <name>Drishti Risk: the repository's guards (risk-api depends on engine-api only, names no host, header, file cap, launchers)</name>
   <properties>
-    <automatic.module.name>com.ash.risk.guards</automatic.module.name>
+    <automatic.module.name>com.ash.drishtiplatform.risk.guards</automatic.module.name>
   </properties>
   <dependencies>
-    <dependency><groupId>com.ash.tools</groupId><artifactId>tools-guards</artifactId><type>test-jar</type><scope>test</scope></dependency>
+    <dependency><groupId>com.ash.drishtiplatform.tools</groupId><artifactId>tools-guards</artifactId><type>test-jar</type><scope>test</scope></dependency>
   </dependencies>
 </project>

@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
 # Harvested from Drishti's FrtbHandBuiltCasesTest (3813b8735): FRTB_SA_GUIDE.md section 13.1's hand-built cases, to the cent, with the
-# market-risk pack's parameter files (now the engine JAR's com/ash/risk/market/frtb/params). Compared within 0.005 (the test's CENT), never
+# market-risk pack's parameter files (now the engine JAR's com/ash/drishtiplatform/risk/market/frtb/params). Compared within 0.005 (the test's CENT), never
 # as bits; the elements are those of FrtbExamples, given here as the engine's inputs (risk/sensitivity-element@1, one row per element).
 suite: market-risk/drishti-frtb-hand-built
 engine: market-risk

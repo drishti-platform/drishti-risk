@@ -16,7 +16,7 @@
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
-  <groupId>com.ash.risk</groupId>
+  <groupId>com.ash.drishtiplatform.risk</groupId>
   <artifactId>risk-parent</artifactId>
   <version>0.2.4</version>
   <packaging>pom</packaging>
@@ -61,15 +61,15 @@
 
   <dependencyManagement>
     <dependencies>
-      <dependency><groupId>com.ash.engine</groupId><artifactId>engine-bom</artifactId><version>${drishti.engine.version}</version><type>pom</type><scope>import</scope></dependency>
-      <dependency><groupId>com.ash.tools</groupId><artifactId>tools-bom</artifactId><version>${drishti.tools.version}</version><type>pom</type><scope>import</scope></dependency>
-      <dependency><groupId>com.ash.risk</groupId><artifactId>risk-api</artifactId><version>${project.version}</version></dependency>
-      <dependency><groupId>com.ash.risk</groupId><artifactId>risk-kernel</artifactId><version>${project.version}</version></dependency>
-      <dependency><groupId>com.ash.risk</groupId><artifactId>risk-kernel</artifactId><version>${project.version}</version><type>test-jar</type></dependency>
-      <dependency><groupId>com.ash.risk</groupId><artifactId>risk-market</artifactId><version>${project.version}</version></dependency>
-      <dependency><groupId>com.ash.risk</groupId><artifactId>risk-ccr</artifactId><version>${project.version}</version></dependency>
-      <dependency><groupId>com.ash.risk</groupId><artifactId>risk-liquidity</artifactId><version>${project.version}</version></dependency>
-      <dependency><groupId>com.ash.risk</groupId><artifactId>risk-climate</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.api.engine</groupId><artifactId>engine-bom</artifactId><version>${drishti.engine.version}</version><type>pom</type><scope>import</scope></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.tools</groupId><artifactId>tools-bom</artifactId><version>${drishti.tools.version}</version><type>pom</type><scope>import</scope></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-api</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-kernel</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-kernel</artifactId><version>${project.version}</version><type>test-jar</type></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-market</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-ccr</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-liquidity</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-climate</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>org.apache.arrow</groupId><artifactId>arrow-vector</artifactId><version>${arrow.version}</version></dependency>
       <dependency><groupId>org.apache.arrow</groupId><artifactId>arrow-memory-unsafe</artifactId><version>${arrow.version}</version></dependency>
       <dependency><groupId>org.bytedeco</groupId><artifactId>javacpp</artifactId><version>${javacpp.version}</version></dependency>
@@ -82,7 +82,7 @@
       <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><version>${jackson.version}</version></dependency>
       <dependency><groupId>com.fasterxml.jackson.dataformat</groupId><artifactId>jackson-dataformat-yaml</artifactId><version>${jackson.version}</version></dependency>
       <dependency><groupId>com.fasterxml.jackson.datatype</groupId><artifactId>jackson-datatype-jsr310</artifactId><version>${jackson.version}</version></dependency>
-      <dependency><groupId>com.ash.lake</groupId><artifactId>lake-tck</artifactId><version>${drishti.lake.version}</version></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.lake</groupId><artifactId>lake-tck</artifactId><version>${drishti.lake.version}</version></dependency>
       <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.12.2</version></dependency>
       <dependency><groupId>org.assertj</groupId><artifactId>assertj-core</artifactId><version>3.27.7</version></dependency>
     </dependencies>
@@ -143,7 +143,7 @@
                 <bannedDependencies>
                   <!-- names no host (9.1): no Drishti artifact, no framework, no Jackson, in any scope -->
                   <excludes>
-                    <exclude>com.ash.drishti*:*</exclude>
+                    <exclude>com.ash.drishtiplatform.framework*:*</exclude>
                     <exclude>org.springframework*:*</exclude>
                     <!-- com.fasterxml.jackson*: banned again when K4/K5 remove the moved code's last use (java/SPLIT_EXEMPTIONS.md) -->
                   </excludes>

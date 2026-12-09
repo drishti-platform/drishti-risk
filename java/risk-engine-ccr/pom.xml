@@ -17,7 +17,7 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>com.ash.risk</groupId>
+    <groupId>com.ash.drishtiplatform.risk</groupId>
     <artifactId>risk-parent</artifactId>
     <version>0.2.4</version>
   </parent>
@@ -25,16 +25,16 @@
   <name>Drishti Risk: risk-engine-ccr (the ccr engine; its JAR drishti-risk-ccr-&lt;version&gt;.jar)</name>
   <description>The ccr engine against engine-api (product id drishti-risk-ccr, separately licensable): a descriptor and a thin Engine over risk-ccr. The package phase writes the one engine JAR a host copies into lib/engines: this module, risk-api, risk-kernel and risk-ccr, with the private libraries merged in; the platform packages (engine-api, drishti-tools, Lake, Rachana) are the host's and never inside.</description>
   <properties>
-    <automatic.module.name>com.ash.risk.ccr.engine</automatic.module.name>
+    <automatic.module.name>com.ash.drishtiplatform.risk.ccr.engine</automatic.module.name>
   </properties>
   <dependencies>
-    <dependency><groupId>com.ash.risk</groupId><artifactId>risk-ccr</artifactId></dependency>
-    <dependency><groupId>com.ash.engine</groupId><artifactId>engine-api</artifactId><scope>provided</scope></dependency>
-    <dependency><groupId>com.ash.tools</groupId><artifactId>tools-xlsx</artifactId><scope>provided</scope></dependency>
-    <dependency><groupId>com.ash.tools</groupId><artifactId>tools-codec</artifactId><scope>provided</scope></dependency>
-    <dependency><groupId>com.ash.tools</groupId><artifactId>tools-files</artifactId><scope>provided</scope></dependency>
-    <dependency><groupId>com.ash.engine</groupId><artifactId>engine-tck</artifactId><scope>test</scope></dependency>
-    <dependency><groupId>com.ash.engine</groupId><artifactId>engine-inputs-files</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-ccr</artifactId></dependency>
+    <dependency><groupId>com.ash.drishtiplatform.api.engine</groupId><artifactId>engine-api</artifactId><scope>provided</scope></dependency>
+    <dependency><groupId>com.ash.drishtiplatform.tools</groupId><artifactId>tools-xlsx</artifactId><scope>provided</scope></dependency>
+    <dependency><groupId>com.ash.drishtiplatform.tools</groupId><artifactId>tools-codec</artifactId><scope>provided</scope></dependency>
+    <dependency><groupId>com.ash.drishtiplatform.tools</groupId><artifactId>tools-files</artifactId><scope>provided</scope></dependency>
+    <dependency><groupId>com.ash.drishtiplatform.api.engine</groupId><artifactId>engine-tck</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>com.ash.drishtiplatform.api.engine</groupId><artifactId>engine-inputs-files</artifactId><scope>test</scope></dependency>
     <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><scope>test</scope></dependency>
   </dependencies>
   <build>
@@ -57,10 +57,10 @@
               <artifactSet>
                 <excludes>
                   <!-- platform packages: the host's, parent-first (ENGINE_SPEC 17.1, 17.3) -->
-                  <exclude>com.ash.engine:*</exclude>
-                  <exclude>com.ash.tools:*</exclude>
-                  <exclude>com.ash.lake:*</exclude>
-                  <exclude>com.ash.rachana:*</exclude>
+                  <exclude>com.ash.drishtiplatform.api.engine:*</exclude>
+                  <exclude>com.ash.drishtiplatform.tools:*</exclude>
+                  <exclude>com.ash.drishtiplatform.lake:*</exclude>
+                  <exclude>com.ash.drishtiplatform.rachana:*</exclude>
                   <!-- JavaCPP and OpenBLAS are the host's: one copy per JVM (engine SPEC 17.1 rule 2), so the server's BLAS and the engine's bind the same library; the kit keeps them on its test class path -->
                   <exclude>org.bytedeco:*</exclude>
                 </excludes>

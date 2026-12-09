@@ -53,7 +53,7 @@ def main():
     src = os.path.join(a.risk, "tools/split/recorder/RiskRecorder.java")
     try:
         subprocess.run(["javac", "--release", "21", "-cp", cp, "-d", out, src], check=True)
-        subprocess.run(["java", "-cp", out + os.pathsep + cp, "-Djava.io.tmpdir=" + a.work, "com.ash.drishti.banking.var.RiskRecorder",
+        subprocess.run(["java", "-cp", out + os.pathsep + cp, "-Djava.io.tmpdir=" + a.work, "com.ash.drishtiplatform.banking.var.RiskRecorder",
                         a.drishti, a.risk, os.path.join(a.work, "store")], check=True)
     finally:
         shutil.rmtree(a.work, ignore_errors=True)

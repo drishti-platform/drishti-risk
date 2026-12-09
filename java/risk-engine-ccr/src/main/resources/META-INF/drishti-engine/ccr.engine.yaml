@@ -10,7 +10,7 @@ about: >-
   netted by set and collateralised under each set's CSA terms; each netting set's collateral view; the pre-deal check of a new trade
   against the counterparty's credit limit and its tenor buckets; and ISDA SIMM initial margin from supplied sensitivities under the
   bank's licensed parameter file. The engine never simulates nor prices: missing paths are an answer.
-publisher: { id: com.ash.risk, name: Drishti Risk }
+publisher: { id: com.ash.drishtiplatform.risk, name: Drishti Risk }
 product: drishti-risk-ccr
 api: "0.1.1"
 platform: { tools: "1.1" }

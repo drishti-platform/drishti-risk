@@ -8,7 +8,7 @@ about: >-
   Historical VaR and expected shortfall over supplied valuations (scenario PVs or P&L vectors), for every node of any number of
   hierarchies built from promoted columns and for every system basket, with component VaR, limits and their use, in the reporting
   currency asked. The engine never prices: a missing input is an answer naming what is not found.
-publisher: { id: com.ash.risk, name: Drishti Risk }
+publisher: { id: com.ash.drishtiplatform.risk, name: Drishti Risk }
 product: drishti-risk-market
 api: "0.1.1"
 platform: { tools: "1.1" }

@@ -273,7 +273,7 @@
   the contract names, `RiskException`. Answers, explanations, tables and partials are the engine API's types.
 - The move (design K3, milestone R1): market risk and CCR from Drishti's frozen G4 head `3813b8735`, with history (308 commits) by
   `git filter-repo` over `tools/split/paths.txt`; 294 files, 52,473 main and 13,227 test lines of Java; packages renamed in one commit
-  to `com.ash.risk.kernel`, `com.ash.risk.market`, `com.ash.risk.ccr`; 56 host types parked in `com.ash.risk.hostcompat`; every
+  to `com.ash.drishtiplatform.risk.kernel`, `com.ash.drishtiplatform.risk.market`, `com.ash.drishtiplatform.risk.ccr`; 56 host types parked in `com.ash.drishtiplatform.risk.hostcompat`; every
   exemption, and the step that removes it, in `java/SPLIT_EXEMPTIONS.md`.
 - Lines of business isolated (owner, 2026-11-22): `risk-market` + `risk-engine-market`, `risk-ccr` + `risk-engine-ccr`, placeholders for
   liquidity and climate; `LineOfBusinessIsolationTest`.
