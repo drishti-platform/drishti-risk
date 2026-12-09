@@ -18,7 +18,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.ash.risk</groupId>
   <artifactId>risk-parent</artifactId>
-  <version>0.2.3</version>
+  <version>0.2.4</version>
   <packaging>pom</packaging>
   <name>Drishti Risk (reactor)</name>
 

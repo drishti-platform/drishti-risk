@@ -1,6 +1,15 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
+## 0.2.4 (2026-12-09)
+
+- `market-risk` (2026-12-09, i9f): a second currency book is no longer refused (503 DRS-1022) while an idle first book still sits inside its
+  120 s grace. When the budget refuses a book's build, one eviction pass drops idle books ahead of the grace (least recently asked first,
+  the opened book included, never the book asked for and never a book an ask in flight reads), then the take is retried; still refused,
+  the refusal stands unchanged. An evicted book is mapped again from the host's kept image, not rebuilt. Every forced eviction is logged
+  (`warn`) and counted. The host's pressure trim keeps its grace and now also spares books in flight. Budgets and heap are unchanged;
+  no figure changes.
+
 ## 0.2.3 (2026-12-04)
 
 - `market-risk` (2026-12-04, i9c owner decision): the engine refuses a date whose inputs are inconsistent instead of skipping rows. A vector row
