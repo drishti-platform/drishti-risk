@@ -42,7 +42,7 @@ must grant. The Drishti Banking application pins this repository (`drishti.risk.
 | `risk-guards` | the repository's rules, as tests |
 
 A line of business depends on `risk-api` and `risk-kernel` only, never on another line. `tck/` holds the engine kit's cases (`cases/`, written by hand), the
-recorded results of Drishti's own figures (`recorded/`, with their data under `data/`) and `harvested/` (cases harvested from real asks).
+recorded results of Drishti's own figures (`recorded/`, with their data under `data/`) and `harvested/` (one folder per engine).
 
 ## The rules (risk-guards)
 
