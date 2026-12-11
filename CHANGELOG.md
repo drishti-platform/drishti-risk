@@ -1,6 +1,33 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
+## 0.2.5 (2026-12-11)
+
+No change of behaviour or of any figure. Built on the i10 line: group `com.ash.drishtiplatform.risk`, packages `com.ash.drishtiplatform.risk.*` (was `com.ash.risk`), the engine API, host and kit of Drishti API 0.9.0 (was Drishti Engine 0.1.x), Drishti Tools 1.2.0, Drishti Lake 0.9.5; the engines `market-risk` and `ccr` are 0.2.5. Drishti Banking 1.1.0 requires it.
+
+**Part of Drishti i10a, the structure release (2026-12-11).** The extension API, Drishti AI, the platform engines and Rūpaka are products of their own, the server is carved into capability jars, and every Maven coordinate is `com.ash.drishtiplatform.<product>`. The versions that go together (the index repository's `COMPATIBILITY.md`, row `i10a`):
+
+| Product | Version | Tag |
+|---|---|---|
+| Drishti (framework) | i10a | `v2.9.11.i_10a` |
+| Drishti API | 0.9.0 | `v0.9.0` |
+| Drishti AI | 0.9.0 | `v0.9.0` |
+| Drishti Platform Engines | 0.2.0 | `v0.2.0` |
+| Rachana | 1.7.0 | `v1.7.0` |
+| Drishti Elements | 3.8.1 | `v3.8.1` |
+| Drishti Lake | 0.9.5 | `v0.9.5` |
+| Drishti Tools | 1.2.0 | `v1.2.0` |
+| GenUI sample | 1.2.2 | `v1.2.2` |
+| Drishti Rūpaka | 0.9.0 | `v0.9.0` |
+| Drishti Banking | 1.1.0 | `v1.1.0` |
+| Drishti Risk | 0.2.5 | `v0.2.5` |
+| Drishti Genomics | 0.1.2 | `v0.1.2` |
+
+Known items of i10a (all products): some Python tools tests that start a JVM are load-sensitive (they pass alone); the Rūpaka standalone host is not in i10a (Rūpaka 0.9.0 is the `rupaka` module);
+twelve framework mechanisms are covered only through Banking's tests; the Analytics engine is off by default until measured; the cluster Net tests are parked for Drill B (the final i10).
+
+Upgrade: take the i10a tags with `python clone_all.py --release i10a` and `build_all.py` of the index repository (the install order is Tools, Rachana, Lake, Drishti API, Drishti AI, Drishti Platform Engines, then the framework); the steps are in the framework's [Deployment and QA guide](https://github.com/drishti-platform/drishti/blob/v2.9.11.i_10a/docs/DEPLOYMENT_AND_QA_GUIDE.md) (section 4.1) and, on Windows, [WINDOWS_DEPLOYMENT_i10a.md](https://github.com/drishti-platform/drishti/blob/v2.9.11.i_10a/docs/WINDOWS_DEPLOYMENT_i10a.md).
+
 ## 0.2.4 (2026-12-09)
 
 - `market-risk` (2026-12-09, i9f): a second currency book is no longer refused (503 DRS-1022) while an idle first book still sits inside its

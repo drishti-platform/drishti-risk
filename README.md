@@ -5,11 +5,11 @@ summary: >-
   Market risk and counterparty credit risk as engines: historical and parametric VaR, ES, backtesting, stress windows, intraday, what-if,
   FRTB-SA, SIMM, exposure (EE, EPE, PFE), pre-deal checks and limits, each figure explained and with its formula workbook. Delivered to a
   host as one JAR that registers the engines market-risk and ccr on the engine API; usable by an embedder through its own facade.
-status: 0.2.4; the market-risk and ccr engines are built, proven by the engine kit and by recorded cases of Drishti's own figures; the liquidity and climate lines are empty modules until their releases
+status: 0.2.5; the market-risk and ccr engines are built, proven by the engine kit and by recorded cases of Drishti's own figures; the liquidity and climate lines are empty modules until their releases
 coordinates: {groupId: com.ash.drishtiplatform.risk, package: com.ash.drishtiplatform.risk (+ .spi, .contract, .table, .explain, .workbook), bom: com.ash.drishtiplatform.risk:risk-bom}
 java: 21
 modules: [risk-api, risk-kernel, risk-market, risk-ccr, risk-liquidity, risk-climate, risk-engine-market, risk-engine-ccr, risk-engine-liquidity, risk-engine-climate, risk-bom, risk-guards]
-depends-on: [engine-api 0.1.1 (com.ash.drishtiplatform.api.engine), drishti-tools 1.1.0 (tools-xlsx, tools-codec, tools-files), Drishti Lake 0.9.4 (contract model), Rachana core; all provided by the host]
+depends-on: [engine-api 0.9.0 (com.ash.drishtiplatform.api.engine), drishti-tools 1.2.0 (tools-xlsx, tools-codec, tools-files), Drishti Lake 0.9.5 (contract model), Rachana core; all provided by the host]
 commands: {build: "cd java && ./mvnw clean verify"}
 consumers: [the Drishti Banking application (the two engine JARs, installed into its own engines folder, never a Maven dependency), any engine host, embedders through the risk-api facade]
 licence: proprietary (LICENSE)

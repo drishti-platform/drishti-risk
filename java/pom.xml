@@ -18,7 +18,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.ash.drishtiplatform.risk</groupId>
   <artifactId>risk-parent</artifactId>
-  <version>0.2.4</version>
+  <version>0.2.5</version>
   <packaging>pom</packaging>
   <name>Drishti Risk (reactor)</name>
 
@@ -43,9 +43,9 @@
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.build.outputTimestamp>2026-11-22T00:00:00Z</project.build.outputTimestamp>
-    <!-- the engine contract and the family libraries: released tags installed in the local repository (drishti-api 1.0.0-SNAPSHOT: the engine API, host and kit; was drishti-engine 0.1.1) -->
-    <drishti.engine.version>1.0.0-SNAPSHOT</drishti.engine.version>
-    <drishti.tools.version>1.1.0</drishti.tools.version>
+    <!-- the engine contract and the family libraries: released tags installed in the local repository (drishti-api 0.9.0: the engine API, host and kit; was drishti-engine 0.1.1) -->
+    <drishti.engine.version>0.9.0</drishti.engine.version>
+    <drishti.tools.version>1.2.0</drishti.tools.version>
     <argLine></argLine>
     <!-- the engine API level the engine JARs are built against (their manifest's Engine-Api) -->
     <engine.api.built>0.1.1</engine.api.built>
@@ -56,7 +56,7 @@
     <slf4j.version>2.0.16</slf4j.version>
     <!-- K3 exemption (java/SPLIT_EXEMPTIONS.md): the moved code still reads YAML and JSON with Jackson; K4/K5 replace it -->
     <jackson.version>2.18.2</jackson.version>
-    <drishti.lake.version>0.9.4</drishti.lake.version>
+    <drishti.lake.version>0.9.5</drishti.lake.version>
   </properties>
 
   <dependencyManagement>
