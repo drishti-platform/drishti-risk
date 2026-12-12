@@ -5,7 +5,7 @@ summary: >-
   Market risk and counterparty credit risk as engines: historical and parametric VaR, ES, backtesting, stress windows, intraday, what-if,
   FRTB-SA, SIMM, exposure (EE, EPE, PFE), pre-deal checks and limits, each figure explained and with its formula workbook. Delivered to a
   host as one JAR that registers the engines market-risk and ccr on the engine API; usable by an embedder through its own facade.
-status: 0.2.6; the market-risk and ccr engines are built, proven by the engine kit and by recorded cases of Drishti's own figures; the liquidity and climate lines are empty modules until their releases
+status: 0.2.6; the market-risk and ccr engines are built, proven by the engine kit and by recorded cases of Drishti's own figures; the liquidity and climate lines are modules with no registered engine
 coordinates: {groupId: com.ash.drishtiplatform.risk, package: com.ash.drishtiplatform.risk (+ .spi, .contract, .table, .explain, .workbook), bom: com.ash.drishtiplatform.risk:risk-bom}
 java: 21
 modules: [risk-api, risk-kernel, risk-market, risk-ccr, risk-liquidity, risk-climate, risk-engine-market, risk-engine-ccr, risk-engine-liquidity, risk-engine-climate, risk-bom, risk-guards]
@@ -25,7 +25,9 @@ The product is built and proven without any host: it compiles against the engine
 provided platform libraries, drishti-tools' `tools-xlsx`, `tools-codec` and `tools-files`, Lake's contract model and Rachana core. A host receives
 **two files**, `drishti-risk-market-<version>.jar` and `drishti-risk-ccr-<version>.jar`, copied into its engine lib folder; each registers one engine
 (`market-risk`, `ccr`) over the shared risk kernel, and each has its own product id (`drishti-risk-market`, `drishti-risk-ccr`) that a host's licence
-must grant. The Drishti Banking application pins this repository (`drishti.risk.version`) and installs the two JARs into its own folder.
+must grant. The Drishti Banking application pins this repository (`drishti.risk.version`; Banking 1.2.0 requires Risk 0.2.6) and installs the two JARs into its own folder.
+
+Version 0.2.6 builds on Drishti API 0.10.0 (`drishti.engine.version`), Drishti Tools 1.2.0 and Drishti Lake 0.9.6 (`java/pom.xml`); the versions that go together are in the index repository's `COMPATIBILITY.md`.
 
 ## Modules
 
@@ -33,11 +35,11 @@ must grant. The Drishti Banking application pins this repository (`drishti.risk.
 |---|---|
 | `risk-api` | the embedder's facade (`RiskRuntime`, `RiskDay`, `MeasureQuery`), the module SPI (`RiskModule`, `Measure`, `Explainer`, `Playground`, `LimitRule`, `ReportDefinition`), contract names and `RiskException`; depends on engine-api only |
 | `risk-kernel` | what every line of business shares: scenario-vector stores and deterministic sums, linear algebra (pure Java always, OpenBLAS when it loads), scopes and hierarchies from promoted columns, limits, method choices, the playground workbook framework |
-| `risk-market` | historical and parametric VaR and ES, backtesting, stressed windows, 10-day, currencies and scenario FX, intraday overlay, what-if on supplied vectors, system baskets, period statistics, regulatory reports, sensitivities, the MR cube, FRTB-SA |
+| `risk-market` | historical and parametric VaR and ES (the ranked tail rule and an optional smoothed tail rule), backtesting, stressed windows, 10-day, currencies and scenario FX, intraday overlay, what-if on supplied vectors, system baskets, period statistics, regulatory reports, sensitivities, the MR cube, FRTB-SA |
 | `risk-ccr` | exposure from supplied simulator paths (EE, EPE, EEPE, PFE), netting and collateral, pre-deal check, what-if paths, the official exposure, SIMM, the SA-CCR and FVA playgrounds |
-| `risk-liquidity`, `risk-climate` | the liquidity and climate lines of business, empty until their releases |
+| `risk-liquidity`, `risk-climate` | the liquidity and climate lines of business (modules with no engine registered) |
 | `risk-engine-market`, `risk-engine-ccr` | a descriptor (`META-INF/drishti-engine/<id>.engine.yaml`) and a thin engine over the line; the package phase shades the line's JAR a host copies (platform packages stay the host's) |
-| `risk-engine-liquidity`, `risk-engine-climate` | empty: no descriptor, no registered engine yet |
+| `risk-engine-liquidity`, `risk-engine-climate` | no descriptor and no registered engine |
 | `risk-bom` | one version for every module (for an embedder; a host receives the engine JARs) |
 | `risk-guards` | the repository's rules, as tests |
 
@@ -58,7 +60,7 @@ The reactor bans Drishti artifacts, Spring and Jackson in any scope (enforcer).
 
 ## Install and build
 
-The family installs in this order: **Drishti Tools (tag) -> Rachana (tag) -> Drishti Lake (tag) -> Drishti Engine (tag) -> Drishti Risk**.
+The family installs in this order: **Drishti Tools (tag) -> Rachana (tag) -> Drishti Lake (tag) -> Drishti API (tag) -> Drishti Risk**.
 
 ```text
 cd java && ./mvnw clean verify                          # JDK 21 or later
