@@ -1,6 +1,10 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
+## 0.2.6 (2026-12-12)
+
+**The smoothed tail rule.** VaR gains a second tail rule beside the ranked one: `RankRule.SMOOTHED` smooths exponentially over the 6 tail days ending at the VaR day (decay 0.5 by default, 0.20 to 0.80, refused outside, never clamped), with its components (scale 1) and a two-row backtest. `VarLens` carries the rule per view (`tailDecay`, its own cache key, the calc and the measures through the rule). Additive: the default path is unchanged to the bit, so every figure of 0.2.5 stays. Builds on Drishti API 0.10.0 (engine API contract 0.1.3), Tools 1.2.0 and Lake 0.9.6.
+
 ## 0.2.5 (2026-12-11)
 
 No change of behaviour or of any figure. Built on the i10 line: group `com.ash.drishtiplatform.risk`, packages `com.ash.drishtiplatform.risk.*` (was `com.ash.risk`), the engine API, host and kit of Drishti API 0.9.0 (was Drishti Engine 0.1.x), Drishti Tools 1.2.0, Drishti Lake 0.9.5; the engines `market-risk` and `ccr` are 0.2.5. Drishti Banking 1.1.0 requires it.
