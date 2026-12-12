@@ -137,7 +137,7 @@ public record VarLens(int days, Method method, double confidence, double esConfi
 
     /** The calculator at this lens's confidences, the rest of {@code base}'s settings kept. */
     public VarCalc calc(VarCalc base) {
-        return new VarCalc(confidence, esConfidence, base.rule(), base.window(), base.scaleToVar());
+        return new VarCalc(confidence, esConfidence, base.rule(), base.window(), base.scaleToVar(), base.decay());
     }
 
     /** How many scenarios (or windows) a vector of {@code n} 1-day scenarios gives. */
@@ -169,7 +169,7 @@ public record VarLens(int days, Method method, double confidence, double esConfi
         }
         VarCalc.Measures m = c.measures(oneDay);
         return new VarCalc.Measures(m.var() * SQRT10, m.es() * SQRT10, m.order(), m.tail(), m.smoothed() * SQRT10, m.scale(), m.varScenario(),
-                m.k(), m.esCount());
+                m.k(), m.esCount(), m.tailWeights());
     }
 
     /** {@code v} times {@code f}, element by element, into a new array. */

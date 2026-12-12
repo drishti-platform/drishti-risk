@@ -35,7 +35,87 @@ public final class VarMath {
     private static final double EPS = 1e-9;
 
     /** How VaR is read from the sorted vector (open question 3 of the engine design, VAR_GUIDE.md section 23.2; {@code drishti.module.banking.var.rank-rule}). */
-    public enum RankRule { KTH_WORST, INTERPOLATED }
+    public enum RankRule { KTH_WORST, INTERPOLATED, SMOOTHED }
+
+    /** Smoothed tail rule: the number of tail days averaged, ranks max(1, k - 5) .. k (a constant, not a setting). */
+    public static final int TAIL_WINDOW = 6;
+    /** Smoothed tail rule: the decay lambda (each deeper day weighs lambda times the one before) and its bounds. */
+    public static final double DECAY_DEFAULT = 0.5;
+    public static final double DECAY_MIN = 0.20;
+    public static final double DECAY_MAX = 0.80;
+
+    /** The decay, or an IllegalArgumentException naming the bounds (never clamped); NaN is refused. */
+    public static double checkDecay(double decay) {
+        if (Double.isNaN(decay) || decay < DECAY_MIN || decay > DECAY_MAX) {
+            throw new IllegalArgumentException("tailDecay " + decay + " is outside " + DECAY_MIN + " to " + DECAY_MAX);
+        }
+        return decay;
+    }
+
+    /**
+     * The smoothed rule's weights, the VaR day (rank k) first: lambda^j / sum, over W = min(k, {@link #TAIL_WINDOW}) days. Fixed arithmetic
+     * (lambda^j by repeated multiplication, summed j = 0..W-1, one division) so every implementation gives the same bits.
+     */
+    public static double[] tailWeights(int n, double alpha, double decay) {
+        checkDecay(decay);
+        if (n == 0) {
+            return new double[0];
+        }
+        int w = Math.min(rank(n, alpha), TAIL_WINDOW);
+        double[] pow = new double[w];
+        double den = 0;
+        double p = 1.0;
+        for (int j = 0; j < w; j++) {
+            pow[j] = p;
+            den += p;
+            p *= decay;
+        }
+        double[] out = new double[w];
+        for (int j = 0; j < w; j++) {
+            out[j] = pow[j] / den;
+        }
+        return out;
+    }
+
+    /** Smoothed VaR with the order known: sum lambda^j L(k-j) over sum lambda^j, L(r) the loss at rank r (rank 1 the worst). */
+    public static double smoothedVar(double[] v, int[] order, double alpha, double decay) {
+        checkDecay(decay);
+        int n = v.length;
+        if (n == 0) {
+            return 0;
+        }
+        int k = rank(n, alpha);
+        int w = Math.min(k, TAIL_WINDOW);
+        double num = 0;
+        double den = 0;
+        double p = 1.0;
+        for (int j = 0; j < w; j++) {
+            num += p * -v[order[k - j - 1]];
+            den += p;
+            p *= decay;
+        }
+        return num / den;
+    }
+
+    /** A part's component under the smoothed rule: minus its weighted P&amp;L on the tail days, weights {@link #tailWeights}; the parts add up to the smoothed VaR (scale 1). */
+    public static double smoothedComponent(double[] part, int[] order, double alpha, double decay) {
+        checkDecay(decay);
+        int n = order.length;
+        if (n == 0) {
+            return 0;
+        }
+        int k = rank(n, alpha);
+        int w = Math.min(k, TAIL_WINDOW);
+        double num = 0;
+        double den = 0;
+        double p = 1.0;
+        for (int j = 0; j < w; j++) {
+            num += p * -part[order[k - j - 1]];
+            den += p;
+            p *= decay;
+        }
+        return num / den;
+    }
 
     private VarMath() {}
 
@@ -133,9 +213,40 @@ public final class VarMath {
      * vector holding NaN, or a rank above {@link #SELECT_MAX}, takes the full order.
      */
     public static double var(double[] v, double alpha, RankRule rule) {
+        return var(v, alpha, rule, DECAY_DEFAULT);
+    }
+
+    /** {@link #var(double[], double, RankRule)} with the smoothed rule's decay (ignored by the other rules). */
+    public static double var(double[] v, double alpha, RankRule rule, double decay) {
         int n = v.length;
         if (n == 0) {
             return 0;
+        }
+        if (rule == RankRule.SMOOTHED) {
+            checkDecay(decay);
+            int k = rank(n, alpha);
+            int w = Math.min(k, TAIL_WINDOW);
+            double[] worst = worst(v, k);
+            if (worst != null) {
+                for (int r = k - w; r < k; r++) {
+                    if (nearTie(v, worst[r])) {
+                        worst = null;                            // a near tie in the window: the order decides
+                        break;
+                    }
+                }
+            }
+            if (worst == null) {
+                return smoothedVar(v, order(v), alpha, decay);
+            }
+            double num = 0;
+            double den = 0;
+            double p = 1.0;
+            for (int j = 0; j < w; j++) {
+                num += p * -worst[k - j - 1];
+                den += p;
+                p *= decay;
+            }
+            return num / den;
         }
         int lo;
         int hi;
@@ -204,9 +315,17 @@ public final class VarMath {
 
     /** VaR with the order already known. */
     public static double var(double[] v, int[] order, double alpha, RankRule rule) {
+        return var(v, order, alpha, rule, DECAY_DEFAULT);
+    }
+
+    /** VaR with the order already known and the smoothed rule's decay (ignored by the other rules). */
+    public static double var(double[] v, int[] order, double alpha, RankRule rule, double decay) {
         int n = v.length;
         if (n == 0) {
             return 0;
+        }
+        if (rule == RankRule.SMOOTHED) {
+            return smoothedVar(v, order, alpha, decay);
         }
         if (rule == RankRule.INTERPOLATED) {
             double pos = n * (1.0 - alpha);                 // 1-based rank, between order statistics
@@ -263,6 +382,15 @@ public final class VarMath {
             s += part[j];
         }
         return tail.length == 0 ? 0 : -s / tail.length * scale;
+    }
+
+    /** A part's component under weights: minus the weighted sum of its P&amp;L over {@code tail} (the smoothed rule, scale 1). */
+    public static double component(double[] part, int[] tail, double[] weights) {
+        double s = 0;
+        for (int i = 0; i < tail.length; i++) {
+            s += weights[i] * part[tail[i]];
+        }
+        return -s;
     }
 
     /** The scale that makes components add up to the VaR exactly (1 when the smoothed VaR is about zero). */

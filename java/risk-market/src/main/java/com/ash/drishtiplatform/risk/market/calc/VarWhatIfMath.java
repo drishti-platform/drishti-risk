@@ -86,7 +86,7 @@ public final class VarWhatIfMath {
             Item it = items.get(i);
             VarCalc.Measures own = calc.measures(it.pnl());
             out.add(new ItemResult(it.label(), it.factor(), own.var(), own.es(), incremental[i], alone[i],
-                    VarMath.component(it.pnl(), ma.tail(), ma.scale()), VarMath.componentEs(it.pnl(), ma.order(), calc.esConfidence())));
+                    ma.component(it.pnl()), VarMath.componentEs(it.pnl(), ma.order(), calc.esConfidence())));
         }
         double sb = Double.NaN;
         double sa = Double.NaN;
