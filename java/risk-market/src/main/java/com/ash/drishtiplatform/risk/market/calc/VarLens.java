@@ -41,8 +41,10 @@ import java.util.Locale;
  * @param confidence VaR's
  * @param esConfidence ES's
  * @param stressed the stress scenario set's vector (stressed VaR and ES), not the normal set's
+ * @param tailDecay the smoothed tail rule's decay for this view ({@link VarMath#DECAY_MIN} to {@link VarMath#DECAY_MAX}), or NaN for the instance's rule
+ *                  (the standard, official one): a per-view choice, never stored
  */
-public record VarLens(int days, Method method, double confidence, double esConfidence, boolean stressed) {
+public record VarLens(int days, Method method, double confidence, double esConfidence, boolean stressed, double tailDecay) {
 
     /** The days of the long horizon. */
     public static final int TEN = 10;
@@ -78,17 +80,35 @@ public record VarLens(int days, Method method, double confidence, double esConfi
         if (days != 1 && days != TEN) {
             throw new IllegalArgumentException("horizon " + days + " days: the horizons are 1d and 10d");
         }
+        if (!Double.isNaN(tailDecay)) {
+            VarMath.checkDecay(tailDecay);
+        }
         method = days == 1 ? Method.NONE : method == null || method == Method.NONE ? Method.SQRT : method;
     }
 
-    /** A lens of the normal scenario set. */
+    /** A lens of the normal scenario set, the instance's rule. */
     public VarLens(int days, Method method, double confidence, double esConfidence) {
-        this(days, method, confidence, esConfidence, false);
+        this(days, method, confidence, esConfidence, false, Double.NaN);
+    }
+
+    /** A lens of either scenario set, the instance's rule. */
+    public VarLens(int days, Method method, double confidence, double esConfidence, boolean stressed) {
+        this(days, method, confidence, esConfidence, stressed, Double.NaN);
     }
 
     /** The same lens on the stress scenario set ({@code true}) or the normal one. */
     public VarLens withStressed(boolean s) {
-        return new VarLens(days, method, confidence, esConfidence, s);
+        return new VarLens(days, method, confidence, esConfidence, s, tailDecay);
+    }
+
+    /** The same lens under the smoothed tail rule at {@code decay} (refused outside the bounds), or NaN for the instance's rule. */
+    public VarLens withTailDecay(double decay) {
+        return new VarLens(days, method, confidence, esConfidence, stressed, decay);
+    }
+
+    /** True when this view reads VaR under the smoothed tail rule. */
+    public boolean smoothed() {
+        return !Double.isNaN(tailDecay);
     }
 
     /** {@code NORMAL} or {@code STRESSED}: the scenario set an answer is of, as answers and records name it. */
@@ -132,12 +152,14 @@ public record VarLens(int days, Method method, double confidence, double esConfi
 
     /** A key for caches: {@code 1D|0.99|0.975} ({@code S|1D|0.99|0.975} on the stress set). */
     public String key() {
-        return (stressed ? "S|" : "") + horizon() + (method == Method.NONE ? "" : "-" + method) + "|" + confidence + "|" + esConfidence;
+        return (stressed ? "S|" : "") + horizon() + (method == Method.NONE ? "" : "-" + method) + "|" + confidence + "|" + esConfidence
+                + (smoothed() ? "|SMOOTHED:" + tailDecay : "");
     }
 
     /** The calculator at this lens's confidences, the rest of {@code base}'s settings kept. */
     public VarCalc calc(VarCalc base) {
-        return new VarCalc(confidence, esConfidence, base.rule(), base.window(), base.scaleToVar(), base.decay());
+        return smoothed() ? new VarCalc(confidence, esConfidence, VarMath.RankRule.SMOOTHED, base.window(), base.scaleToVar(), tailDecay)
+                : new VarCalc(confidence, esConfidence, base.rule(), base.window(), base.scaleToVar(), base.decay());
     }
 
     /** How many scenarios (or windows) a vector of {@code n} 1-day scenarios gives. */
@@ -213,6 +235,10 @@ public record VarLens(int days, Method method, double confidence, double esConfi
 
     /** A sentence for the method strip and provenance. */
     public String describe(int scenarios) {
+        return (smoothed() ? "smoothed tail rule (decay " + tailDecay + ") · " : "") + describe0(scenarios);
+    }
+
+    private String describe0(int scenarios) {
         return stressed ? "stressed VaR on the stress scenario set · " + describe1(scenarios) : describe1(scenarios);
     }
 

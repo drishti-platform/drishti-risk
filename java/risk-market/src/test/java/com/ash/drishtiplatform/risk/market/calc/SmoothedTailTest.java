@@ -180,4 +180,22 @@ class SmoothedTailTest {
         assertThat(rows.get(1).indicative()).isTrue();
         assertThat(rows.get(1).test().exceptions()).isLessThanOrEqualTo(rows.get(0).test().exceptions());
     }
+
+    @Test
+    void aLensCarriesTheRuleWithItsOwnCacheKey() {
+        VarLens std = VarLens.oneDay(0.99, 0.975);
+        VarLens sm = std.withTailDecay(0.5);
+        assertThat(std.smoothed()).isFalse();
+        assertThat(sm.smoothed()).isTrue();
+        assertThat(sm.key()).isNotEqualTo(std.key()).contains("SMOOTHED");
+        assertThat(sm.withTailDecay(0.6).key()).isNotEqualTo(sm.key());
+        double[] v = book(509, 100, 90, 80, 70, 60, 50);
+        VarCalc.Measures m = sm.measures(VarCalc.defaults(), v, sm.apply(v));
+        assertThat(m.var()).isCloseTo(3720.0 / 63, within(1e-12));
+        assertThat(std.measures(VarCalc.defaults(), v, v).var()).isEqualTo(50);
+        assertThatThrownBy(() -> std.withTailDecay(0.9)).isInstanceOf(IllegalArgumentException.class);
+        double[] ten = VarLens.scaled(v, 1);
+        assertThat(new VarLens(10, VarLens.Method.SQRT, 0.99, 0.975, false, 0.5).measures(VarCalc.defaults(), v, ten).var())
+                .isCloseTo(3720.0 / 63 * VarLens.SQRT10, within(1e-9));
+    }
 }
