@@ -116,4 +116,32 @@ public record Backtest(int days, int exceptions, boolean[] exceptionFlags, Strin
                 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
         return z >= 0 ? ans : 2.0 - ans;
     }
+
+    /**
+     * One row of a two-rule backtest.
+     *
+     * @param label "Standard (official)" or "Smoothed"
+     * @param test the exceptions and tests
+     * @param light the Basel light; for the smoothed row it is indicative only
+     * @param indicative true when the light is not the official one
+     */
+    public record Row(String label, Backtest test, String light, boolean indicative) {}
+
+    /**
+     * The two rows of a backtest under the smoothed tail rule, both read from the same daily vectors ({@code dayVectors[i]} is the scenario P&amp;L
+     * vector day {@code i}'s VaR comes from): "Standard (official)" with the Basel light, "Smoothed" with its exceptions, Kupiec and Christoffersen
+     * and a light marked indicative. Nothing is stored. The smoothed VaR is never below the standard one, so it has no more exceptions.
+     */
+    public static java.util.List<Row> rows(double[] pnl, double[][] dayVectors, double alpha, double decay) {
+        int n = Math.min(pnl.length, dayVectors.length);
+        double[] std = new double[n];
+        double[] smooth = new double[n];
+        for (int i = 0; i < n; i++) {
+            std[i] = VarMath.var(dayVectors[i], alpha, VarMath.RankRule.KTH_WORST);
+            smooth[i] = VarMath.var(dayVectors[i], alpha, VarMath.RankRule.SMOOTHED, decay);
+        }
+        Backtest a = of(pnl, std, alpha);
+        Backtest b = of(pnl, smooth, alpha);
+        return java.util.List.of(new Row("Standard (official)", a, a.light(), false), new Row("Smoothed", b, b.light(), true));
+    }
 }

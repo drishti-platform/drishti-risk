@@ -28,8 +28,25 @@ import java.util.List;
  * @param rule the rank rule
  * @param window component VaR's smoothing window (5 scenarios around the VaR rank)
  * @param scaleToVar components scaled to add up to the VaR exactly (else to the smoothed VaR)
+ * @param decay the smoothed rule's decay lambda ({@link VarMath#DECAY_MIN} to {@link VarMath#DECAY_MAX}); read only when the rule is SMOOTHED
  */
-public record VarCalc(double confidence, double esConfidence, VarMath.RankRule rule, int window, boolean scaleToVar) {
+public record VarCalc(double confidence, double esConfidence, VarMath.RankRule rule, int window, boolean scaleToVar, double decay) {
+
+    public VarCalc {
+        if (rule == VarMath.RankRule.SMOOTHED) {
+            VarMath.checkDecay(decay);
+        }
+    }
+
+    /** The standard rules: the decay is the default and unused. */
+    public VarCalc(double confidence, double esConfidence, VarMath.RankRule rule, int window, boolean scaleToVar) {
+        this(confidence, esConfidence, rule, window, scaleToVar, VarMath.DECAY_DEFAULT);
+    }
+
+    /** This calculation with the smoothed tail rule at {@code decay} (a refused decay throws). */
+    public VarCalc smoothed(double decay) {
+        return new VarCalc(confidence, esConfidence, VarMath.RankRule.SMOOTHED, window, scaleToVar, decay);
+    }
 
     public static VarCalc defaults() {
         return new VarCalc(0.99, 0.975, VarMath.RankRule.KTH_WORST, 5, true);
@@ -47,8 +64,20 @@ public record VarCalc(double confidence, double esConfidence, VarMath.RankRule r
      * @param varScenario the scenario that sets the VaR (rank k)
      * @param k the VaR rank
      * @param esCount the scenarios ES averages
+     * @param tailWeights under the smoothed rule: the weights of {@code tail} (the VaR day first, adding to 1); null under the standard rules
      */
-    public record Measures(double var, double es, int[] order, int[] tail, double smoothed, double scale, int varScenario, int k, int esCount) {}
+    public record Measures(double var, double es, int[] order, int[] tail, double smoothed, double scale, int varScenario, int k, int esCount,
+            double[] tailWeights) {
+
+        public Measures(double var, double es, int[] order, int[] tail, double smoothed, double scale, int varScenario, int k, int esCount) {
+            this(var, es, order, tail, smoothed, scale, varScenario, k, esCount, null);
+        }
+
+        /** A part's component VaR in this scope: the weighted tail under the smoothed rule (scale 1), else the mean over the tail times the scale. */
+        public double component(double[] part) {
+            return tailWeights != null ? VarMath.component(part, tail, tailWeights) : VarMath.component(part, tail, scale);
+        }
+    }
 
     /** One part of a scope (a child node, a position, a trade). */
     public record Part(String key, String label, String kind, double[] vector, double size) {}
@@ -72,6 +101,17 @@ public record VarCalc(double confidence, double esConfidence, VarMath.RankRule r
 
     public Measures measures(double[] v) {
         int[] order = VarMath.order(v);
+        if (rule == VarMath.RankRule.SMOOTHED) {
+            double[] weights = VarMath.tailWeights(v.length, confidence, decay);
+            int k = VarMath.rank(v.length, confidence);
+            int[] tail = new int[weights.length];
+            for (int j = 0; j < tail.length; j++) {
+                tail[j] = order[k - j - 1];
+            }
+            double var = VarMath.smoothedVar(v, order, confidence, decay);
+            return new Measures(var, VarMath.es(v, order, esConfidence), order, tail, var, 1.0, v.length == 0 ? -1 : order[k - 1], k,
+                    VarMath.rank(v.length, esConfidence), weights);
+        }
         double var = VarMath.var(v, order, confidence, rule);
         double es = VarMath.es(v, order, esConfidence);
         int[] tail = VarMath.tail(order, confidence, window);
@@ -83,7 +123,7 @@ public record VarCalc(double confidence, double esConfidence, VarMath.RankRule r
 
     /** The VaR of {@code v} alone: {@code measures(v).var()} to the bit, without ordering every scenario (2.9.7). */
     public double var(double[] v) {
-        return VarMath.var(v, confidence, rule);
+        return VarMath.var(v, confidence, rule, decay);
     }
 
     /** Each part's figures in the scope whose vector is {@code total}. Parts that do not add up to the total are fine (a selection). */
@@ -101,9 +141,9 @@ public record VarCalc(double confidence, double esConfidence, VarMath.RankRule r
             Part p = parts.get(i);
             Measures kept = known.apply(i);
             Measures own = kept != null ? kept : measures(p.vector());
-            double comp = VarMath.component(p.vector(), m.tail(), m.scale());
+            double comp = m.component(p.vector());
             double compEs = VarMath.componentEs(p.vector(), m.order(), esConfidence);
-            double without = VarMath.var(VarMath.minus(total, p.vector()), confidence, rule);
+            double without = VarMath.var(VarMath.minus(total, p.vector()), confidence, rule, decay);
             double marginal = Double.isNaN(p.size()) || p.size() == 0 ? Double.NaN : comp / Math.abs(p.size()) * 1_000_000;
             out.add(new Contribution(p.key(), p.label(), p.kind(), own.var(), own.es(), comp, compEs, m.var() == 0 ? 0 : comp / m.var(),
                     m.var() - without, marginal));
