@@ -5,11 +5,11 @@ summary: >-
   Market risk and counterparty credit risk as engines: historical and parametric VaR, ES, backtesting, stress windows, intraday, what-if,
   FRTB-SA, SIMM, exposure (EE, EPE, PFE), pre-deal checks and limits, each figure explained and with its formula workbook. Delivered to a
   host as one JAR that registers the engines market-risk and ccr on the engine API; usable by an embedder through its own facade.
-status: 0.2.6; the market-risk and ccr engines are built, proven by the engine kit and by recorded cases of Drishti's own figures; the liquidity and climate lines are modules with no registered engine
+status: the market-risk and ccr engines are built, proven by the engine kit and by recorded cases of Drishti's own figures; the liquidity and climate lines are modules with no registered engine
 coordinates: {groupId: com.ash.drishtiplatform.risk, package: com.ash.drishtiplatform.risk (+ .spi, .contract, .table, .explain, .workbook), bom: com.ash.drishtiplatform.risk:risk-bom}
 java: 21
 modules: [risk-api, risk-kernel, risk-market, risk-ccr, risk-liquidity, risk-climate, risk-engine-market, risk-engine-ccr, risk-engine-liquidity, risk-engine-climate, risk-bom, risk-guards]
-depends-on: [engine-api 0.10.0 (com.ash.drishtiplatform.api.engine), drishti-tools 1.2.0 (tools-xlsx, tools-codec, tools-files), Drishti Lake 0.9.6 (contract model), Rachana core; all provided by the host]
+depends-on: [engine-api (com.ash.drishtiplatform.api.engine), drishti-tools (tools-xlsx, tools-codec, tools-files), Drishti Lake (contract model), Rachana core; all provided by the host]
 commands: {build: "cd java && ./mvnw clean verify"}
 consumers: [the Drishti Banking application (the two engine JARs, installed into its own engines folder, never a Maven dependency), any engine host, embedders through the risk-api facade]
 licence: proprietary (LICENSE)
@@ -25,9 +25,9 @@ The product is built and proven without any host: it compiles against the engine
 provided platform libraries, drishti-tools' `tools-xlsx`, `tools-codec` and `tools-files`, Lake's contract model and Rachana core. A host receives
 **two files**, `drishti-risk-market-<version>.jar` and `drishti-risk-ccr-<version>.jar`, copied into its engine lib folder; each registers one engine
 (`market-risk`, `ccr`) over the shared risk kernel, and each has its own product id (`drishti-risk-market`, `drishti-risk-ccr`) that a host's licence
-must grant. The Drishti Banking application pins this repository (`drishti.risk.version`; Banking 1.2.0 requires Risk 0.2.6) and installs the two JARs into its own folder.
+must grant. The Drishti Banking application pins this repository (`drishti.risk.version`) and installs the two JARs into its own folder.
 
-Version 0.2.6 builds on Drishti API 0.10.0 (`drishti.engine.version`), Drishti Tools 1.2.0 and Drishti Lake 0.9.6 (`java/pom.xml`); the versions that go together are in the index repository's `COMPATIBILITY.md`.
+Drishti Risk builds on Drishti API (`drishti.engine.version`), Drishti Tools and Drishti Lake (`java/pom.xml`); the versions that go together are in the index repository's [COMPATIBILITY.md](https://github.com/drishti-platform/drishti-platform/blob/main/COMPATIBILITY.md).
 
 ## Modules
 
