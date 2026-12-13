@@ -57,6 +57,8 @@
     <!-- K3 exemption (java/SPLIT_EXEMPTIONS.md): the moved code still reads YAML and JSON with Jackson; K4/K5 replace it -->
     <jackson.version>2.18.2</jackson.version>
     <drishti.lake.version>0.9.6</drishti.lake.version>
+    <!-- drishti-math: the BLAS seam and the native OpenBLAS (M4). Exact pin, one property. A local SNAPSHOT until its release: at the drishti-math 0.2.0 tag set this to 0.2.0 -->
+    <drishti.math.version>0.1.0-SNAPSHOT</drishti.math.version>
   </properties>
 
   <dependencyManagement>
@@ -70,6 +72,8 @@
       <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-ccr</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-liquidity</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-climate</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.math</groupId><artifactId>math-core</artifactId><version>${drishti.math.version}</version></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.math</groupId><artifactId>math-native-openblas</artifactId><version>${drishti.math.version}</version></dependency>
       <dependency><groupId>org.apache.arrow</groupId><artifactId>arrow-vector</artifactId><version>${arrow.version}</version></dependency>
       <dependency><groupId>org.apache.arrow</groupId><artifactId>arrow-memory-unsafe</artifactId><version>${arrow.version}</version></dependency>
       <dependency><groupId>org.bytedeco</groupId><artifactId>javacpp</artifactId><version>${javacpp.version}</version></dependency>

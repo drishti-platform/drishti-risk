@@ -1,6 +1,10 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
+## Unreleased
+
+**One BLAS seam (M4 of the Drishti i11 maths migration).** The risk kernel's own copy of the BLAS seam (`kernel.linalg`: `Blas`, `LinearAlgebra`, `JavaBlas`, `NativeBlas`, `GuardedBlas`, `Canary`) is deleted; the kernels, the OpenBLAS binding, the guards, the self-test and the circuit breaker are drishti-math's `ArrayBlas` seam (`math-core` and `math-native-openblas`, one exact pin, property `drishti.math.version`, a local snapshot until the 0.2.0 tag). `kernel.linalg.LinearAlgebraBinding` is the engine's side: the option `linear-algebra: auto | java` binds as before, and its health adapter reports `DEGRADED` from the market-risk engine when `auto` fell back to Java (Java chosen stays `UP`; the figures are the same, the many-scope sums slower). No figure changes: golden vectors of every routine, recorded from the old kernels before they were deleted, pass bit for bit on the Java path and to a relative 1e-12 on OpenBLAS (and are bit-identical to the old OpenBLAS output on the machine they were recorded on). Call sites: `MultiSums` (`Gemm`, the many-scope sums), `ParametricVar.matrix`, `MarketRiskEngine` (binding, notes, health), `MarketScopes`; all pass `double[]`.
+
 ## 0.2.6 (2026-12-12)
 
 **The smoothed tail rule.** VaR gains a second tail rule beside the ranked one: `RankRule.SMOOTHED` smooths exponentially over the 6 tail days ending at the VaR day (decay 0.5 by default, 0.20 to 0.80, refused outside, never clamped), with its components (scale 1) and a two-row backtest. `VarLens` carries the rule per view (`tailDecay`, its own cache key, the calc and the measures through the rule). Additive: the default path is unchanged to the bit, so every figure of 0.2.5 stays. Builds on Drishti API 0.10.0 (engine API contract 0.1.3), Tools 1.2.0 and Lake 0.9.6.

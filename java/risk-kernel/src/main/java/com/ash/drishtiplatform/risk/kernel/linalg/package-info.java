@@ -13,17 +13,9 @@
  *
  * See the LICENSE file in the root of this repository for the full terms.
  */
+/**
+ * The risk kernel's side of the BLAS seam: what an engine instance binds ({@link com.ash.drishtiplatform.risk.kernel.linalg.LinearAlgebraBinding}) and
+ * its health in the engine API's words. The kernels themselves (Java, OpenBLAS, the guards, the self-test) are drishti-math's
+ * ({@code com.ash.drishtiplatform.math.spi.ArrayBlas}); nothing of them is copied here.
+ */
 package com.ash.drishtiplatform.risk.kernel.linalg;
-
-/** A JVM of its own for {@link LinearAlgebraTest}: chooses Java, multiplies once, prints what answered. */
-public final class BlasProbe {
-
-    private BlasProbe() {}
-
-    public static void main(String[] args) {
-        LinearAlgebra la = Blas.choose(true).la();
-        double[] c = new double[1];
-        la.dgemm(false, false, 1, 1, 3, 1.0, new double[] {1, 2, 3}, 0, 1, new double[] {1, 1, 1}, 0, 3, 0.0, c, 0, 1);
-        System.out.println("probe: " + la.name() + " " + c[0]);
-    }
-}

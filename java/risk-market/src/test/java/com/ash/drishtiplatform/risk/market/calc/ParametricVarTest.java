@@ -19,8 +19,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.data.Offset.offset;
 
-import com.ash.drishtiplatform.risk.kernel.linalg.JavaBlas;
-import com.ash.drishtiplatform.risk.kernel.linalg.LinearAlgebra;
+import com.ash.drishtiplatform.math.spi.DrishtiMath;
+import com.ash.drishtiplatform.math.spi.ArrayBlas;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.ArrayList;
@@ -211,8 +211,8 @@ class ParametricVarTest {
             }
             parts.add(p);
         }
-        List<LinearAlgebra> las = new ArrayList<>(List.of(JavaBlas.INSTANCE));
-        LinearAlgebra nb = com.ash.drishtiplatform.risk.kernel.linalg.NativeForTest.orNull();
+        List<ArrayBlas> las = new ArrayList<>(List.of(DrishtiMath.javaArrayBlas()));
+        ArrayBlas nb = com.ash.drishtiplatform.risk.kernel.linalg.NativeForTest.orNull();
         if (nb != null) {
             las.add(nb);
         }
@@ -223,7 +223,7 @@ class ParametricVarTest {
             }
         });
         double sigma2 = Math.pow(ParametricVar.fit(v, EQ).sigma(), 2);
-        for (LinearAlgebra la : las) {
+        for (ArrayBlas la : las) {
             double[][][] m = ParametricVar.matrix(parts, EQ, la);
             double total = 0;
             for (int i = 0; i < 7; i++) {

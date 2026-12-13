@@ -29,7 +29,7 @@ import com.ash.drishtiplatform.api.engine.Inputs;
 import com.ash.drishtiplatform.api.engine.LifecycleState;
 import com.ash.drishtiplatform.api.engine.Session;
 import com.ash.drishtiplatform.api.engine.Snapshot;
-import com.ash.drishtiplatform.risk.kernel.linalg.Blas;
+import com.ash.drishtiplatform.risk.kernel.linalg.LinearAlgebraBinding;
 import com.ash.drishtiplatform.risk.kernel.vector.MultiSums;
 import com.ash.drishtiplatform.risk.kernel.vector.ParallelSums;
 import java.util.ArrayList;
@@ -51,7 +51,7 @@ public final class MarketRiskEngine implements Engine {
     private volatile EngineContext context;
     private volatile MarketOptions options;
     private volatile ParallelSums sums;
-    private volatile Blas.Choice linearAlgebra;
+    private volatile LinearAlgebraBinding.Choice linearAlgebra;
     private volatile EngineMeter meter = EngineMeter.unstarted();
     private volatile LifecycleState lifecycle = LifecycleState.NEW;
     private volatile String failure;
@@ -94,12 +94,12 @@ public final class MarketRiskEngine implements Engine {
         // the summation runs on the host's executor (ENGINE_SPEC 8.5 rule 3): one per engine instance, never a static one
         // the linear algebra, bound once per engine instance (ENGINE_SPEC 8.4: OpenBLAS from this JAR behind the guard, else Java)
         MarketOptions.LinearAlgebraChoice want = options.linearAlgebra();
-        Blas.Choice la = Blas.choose(want.java());
+        LinearAlgebraBinding.Choice la = LinearAlgebraBinding.choose(want.java());
         linearAlgebra = la;
-        if (!want.java() && !la.status().isNative()) {
-            context.log().warn("linear algebra: Java (" + la.status().reason() + "); the figures are the same, the many-scope sums slower");
+        if (!want.java() && !la.isNative()) {
+            context.log().warn("linear algebra: Java (" + la.reason() + "); the figures are the same, the many-scope sums slower");
         } else {
-            context.log().info("linear algebra: " + (la.status().isNative() ? "OpenBLAS " + la.status().version() : "Java (chosen)"));
+            context.log().info("linear algebra: " + (la.isNative() ? "OpenBLAS " + la.version() : "Java (chosen)"));
         }
         sums = new ParallelSums(context.executor(), options.threads(), MarketOptions.PARALLEL_ROWS, null,
                 new MultiSums.Gemm(la.la(), want.gemmMinDensity(), want.gemmMinSets()));
@@ -162,9 +162,8 @@ public final class MarketRiskEngine implements Engine {
         List<String> out = new ArrayList<>();
         MarketOptions o = options;
         if (o != null) {
-            Blas.Choice la = linearAlgebra;
-            out.add("linear algebra: " + (la == null ? "not bound yet" : la.status().isNative() ? "OpenBLAS" + (la.status().version() == null ? ""
-                    : " " + la.status().version()) : "Java (" + la.status().reason() + ")") + "; summation threads: " + o.threads());
+            LinearAlgebraBinding.Choice la = linearAlgebra;
+            out.add("linear algebra: " + (la == null ? "not bound yet" : la.summary()) + "; summation threads: " + o.threads());
         }
         return out;
     }
@@ -175,7 +174,12 @@ public final class MarketRiskEngine implements Engine {
         if (lifecycle == LifecycleState.FAILED && failure != null) {
             return Health.down(at, failure);
         }
-        return Health.of(lifecycle, at);
+        Health h = Health.of(lifecycle, at);
+        LinearAlgebraBinding.Choice la = linearAlgebra;
+        if (h.state() == Health.State.UP && la != null && la.health(at).state() == Health.State.DEGRADED) {
+            return Health.degraded(at, la.health(at).reasons().stream().map(r -> "linear algebra: " + r).toList());    // the Java path serves: DEGRADED, never down
+        }
+        return h;
     }
 
     @Override

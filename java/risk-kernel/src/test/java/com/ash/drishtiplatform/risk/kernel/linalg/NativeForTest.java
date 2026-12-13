@@ -15,17 +15,17 @@
  */
 package com.ash.drishtiplatform.risk.kernel.linalg;
 
+import com.ash.drishtiplatform.math.spi.ArrayBlas;
+import com.ash.drishtiplatform.math.spi.DrishtiMath;
+
 /** The bundled OpenBLAS for a test (shared with the lines of business through the kernel's test JAR), or null where it cannot load. */
 public final class NativeForTest {
 
     private NativeForTest() {}
 
-    /** The bundled OpenBLAS (its unpack folder is the surefire's {@code org.bytedeco.javacpp.cachedir}), or null: the test skips its native half. */
-    public static LinearAlgebra orNull() {
-        try {
-            return NativeBlas.load();
-        } catch (BlasUnavailableException e) {
-            return null;
-        }
+    /** drishti-math's native array kernels (their unpack folder is the surefire's {@code org.bytedeco.javacpp.cachedir}), or null: the test skips its native half. */
+    public static ArrayBlas orNull() {
+        ArrayBlas a = DrishtiMath.arrayBlas();
+        return a.isNative() ? a : null;
     }
 }

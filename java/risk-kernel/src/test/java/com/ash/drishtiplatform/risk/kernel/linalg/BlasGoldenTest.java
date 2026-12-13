@@ -32,12 +32,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
+import com.ash.drishtiplatform.math.spi.ArrayBlas;
+import com.ash.drishtiplatform.math.spi.DrishtiMath;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 /**
  * The golden vectors of the BLAS seam (M4): the output of every routine, bit for bit, as the Java path computed it before the seam moved to
- * drishti-math ({@code golden/blas-java.txt.gz}), and what the bundled OpenBLAS gave ({@code golden/blas-native.txt.gz}, checked to the parity bound,
+ * drishti-math (recorded from the risk kernel's own JavaBlas and NativeBlas, since deleted) ({@code golden/blas-java.txt.gz}), and what the bundled OpenBLAS gave ({@code golden/blas-native.txt.gz}, checked to the parity bound,
  * a relative 1e-12 of the largest value, never to the bit: the bits of a native kernel follow the machine's CPU).
  * The Java vectors must match exactly: moved measures stay bit for bit.
  *
@@ -49,7 +51,7 @@ class BlasGoldenTest {
 
     @Test
     void javaPathMatchesTheRecordedVectorsBitForBit() throws IOException {
-        Map<String, double[]> got = cases(JavaBlas.INSTANCE);
+        Map<String, double[]> got = cases(DrishtiMath.javaArrayBlas());
         if (RECORD != null) {
             write(Path.of(RECORD, "blas-java.txt.gz"), got);
         }
@@ -66,7 +68,7 @@ class BlasGoldenTest {
 
     @Test
     void nativePathMatchesTheRecordedVectorsToTheParityBound() throws IOException {
-        LinearAlgebra nb = NativeForTest.orNull();
+        ArrayBlas nb = NativeForTest.orNull();
         Assumptions.assumeTrue(nb != null, "the bundled OpenBLAS cannot load here");
         Map<String, double[]> got = cases(nb);
         if (RECORD != null) {
@@ -90,7 +92,7 @@ class BlasGoldenTest {
 
     // ---- the cases ---------------------------------------------------------------------------------------------------------------
 
-    static Map<String, double[]> cases(LinearAlgebra la) {
+    static Map<String, double[]> cases(ArrayBlas la) {
         Map<String, double[]> out = new LinkedHashMap<>();
         int[][] shapes = {{1, 1, 1}, {3, 5, 4}, {9, 13, 17}, {31, 33, 7}, {20, 7, 30}, {2, 30, 3}, {16, 16, 16}};
         int seed = 100;
