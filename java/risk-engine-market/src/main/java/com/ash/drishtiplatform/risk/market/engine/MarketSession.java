@@ -53,7 +53,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * and over the sensitivities read their own inputs under their own filters; each output that lacks an input it needs is answered
  * NOT_FOUND by name while the others are answered (a partial answer).
  */
-final class MarketSession implements Session, Explaining {
+public final class MarketSession implements Session, Explaining {
 
     /** The outputs answered from a book of scenario vectors. */
     static final Set<String> BOOK = Set.of("node-var", "node-components", "basket-var", "headline", "node-pvar", "node-pvar-components",
@@ -1034,5 +1034,43 @@ final class MarketSession implements Session, Explaining {
 
     EngineMeter meter() {
         return engine.meter();
+    }
+
+    // ---- declared functions (specification 19.7): the scope's scenario P&L vector, summed in the host's order -------------------------------
+
+    /** The scope's scenario P&L vector: one value per scenario, the rows' vectors added in the host's order ({@code VarMath.addInto}). */
+    @com.ash.drishtiplatform.api.engine.EngineFunction(name = "scenario-pnl", version = "1.0", mergeable = true,
+            description = "The scope's scenario P&L vector, summed in the host's order (VarMath.addInto)")
+    public double[] scenarioPnl(com.ash.drishtiplatform.api.engine.DoubleVectors pnl, com.ash.drishtiplatform.api.engine.RowSet rows) throws EngineException {
+        double[] acc = new double[pnl.width()];
+        pnl.addInto(acc, rows);
+        return acc;
+    }
+
+    /** The merge of {@link #scenarioPnl}: the elementwise sum of the partial vectors, in list order. */
+    @com.ash.drishtiplatform.api.engine.EngineFunction.Merge(name = "scenario-pnl", version = "1.0")
+    public double[] mergeScenarioPnl(List<double[]> partials) {
+        double[] out = new double[partials.isEmpty() ? 0 : partials.get(0).length];
+        for (double[] p : partials) {
+            com.ash.drishtiplatform.quant.var.VarMath.addInto(out, p);
+        }
+        return out;
+    }
+
+    /** The value at risk of the scope's scenario P&L vector at {@code confidence}, by the session's own rule (VarMath.var). */
+    @com.ash.drishtiplatform.api.engine.EngineFunction(name = "var", version = "1.0",
+            description = "The VaR of the scope's scenario P&L vector, summed in the host's order (VarMath.var)")
+    public double var(com.ash.drishtiplatform.api.engine.DoubleVectors pnl, com.ash.drishtiplatform.api.engine.RowSet rows, double confidence)
+            throws EngineException {
+        com.ash.drishtiplatform.quant.var.VarCalc calc = engine.options().calc();
+        return com.ash.drishtiplatform.quant.var.VarMath.var(scenarioPnl(pnl, rows), confidence, calc.rule(), calc.decay());
+    }
+
+    /** The expected shortfall of the scope's scenario P&L vector at {@code confidence} (VarMath.es). */
+    @com.ash.drishtiplatform.api.engine.EngineFunction(name = "es", version = "1.0",
+            description = "The ES of the scope's scenario P&L vector, summed in the host's order (VarMath.es)")
+    public double es(com.ash.drishtiplatform.api.engine.DoubleVectors pnl, com.ash.drishtiplatform.api.engine.RowSet rows, double confidence)
+            throws EngineException {
+        return com.ash.drishtiplatform.quant.var.VarMath.es(scenarioPnl(pnl, rows), confidence);
     }
 }

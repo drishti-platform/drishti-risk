@@ -123,7 +123,7 @@ public final class MarketRiskEngine implements Engine {
     }
 
     @Override
-    public Session session(Snapshot snapshot, Inputs inputs, Control control) throws EngineException {
+    public MarketSession session(Snapshot snapshot, Inputs inputs, Control control) throws EngineException {
         running();
         MarketDay day = MarketDay.read(snapshot, inputs, control);
         meter.sessionOpened();

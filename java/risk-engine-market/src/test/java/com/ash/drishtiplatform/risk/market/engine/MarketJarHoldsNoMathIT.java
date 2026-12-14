@@ -28,6 +28,8 @@ class MarketJarHoldsNoMathIT {
     void theJarCarriesNeitherDrishtiMathNorItsNativesAndTheDescriptorStatesMath() throws Exception {
         try (JarFile jar = new JarFile(Path.of(System.getProperty("engine.jar")).toFile())) {
             assertThat(jar.stream().map(e -> e.getName()).filter(n -> n.startsWith("com/ash/drishtiplatform/math/") || n.startsWith("org/bytedeco/"))).isEmpty();
+            // Drishti Quant is the engine's own, bundled, never the host's (the quant tier, docs/quant/README.md)
+            assertThat(jar.getEntry("com/ash/drishtiplatform/quant/var/VarMath.class")).isNotNull();
             String yaml = new String(jar.getInputStream(jar.stream().filter(e -> e.getName().endsWith(".engine.yaml")).findFirst().orElseThrow()).readAllBytes(),
                     java.nio.charset.StandardCharsets.UTF_8);
             assertThat(yaml).containsPattern("platform: \\{[^}]*math: \"0\\.[0-9]+\"");
