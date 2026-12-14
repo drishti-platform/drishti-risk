@@ -28,14 +28,14 @@ import com.ash.drishtiplatform.api.engine.Table;
 import com.ash.drishtiplatform.api.engine.Tables;
 import com.ash.drishtiplatform.risk.kernel.io.InputRows;
 import com.ash.drishtiplatform.risk.kernel.workbook.AnswerBook;
-import com.ash.drishtiplatform.risk.market.frtb.calc.Drc;
-import com.ash.drishtiplatform.risk.market.frtb.calc.FactorDictionary;
-import com.ash.drishtiplatform.risk.market.frtb.calc.FrtbChoices;
-import com.ash.drishtiplatform.risk.market.frtb.calc.FrtbInput;
-import com.ash.drishtiplatform.risk.market.frtb.calc.FrtbSa;
+import com.ash.drishtiplatform.quant.frtb.Drc;
+import com.ash.drishtiplatform.quant.frtb.FactorDictionary;
+import com.ash.drishtiplatform.quant.frtb.FrtbChoices;
+import com.ash.drishtiplatform.quant.frtb.FrtbInput;
+import com.ash.drishtiplatform.quant.frtb.FrtbSa;
 import com.ash.drishtiplatform.risk.market.frtb.calc.FrtbScope;
-import com.ash.drishtiplatform.risk.market.frtb.calc.Rrao;
-import com.ash.drishtiplatform.risk.market.frtb.calc.Sbm;
+import com.ash.drishtiplatform.quant.frtb.Rrao;
+import com.ash.drishtiplatform.quant.frtb.Sbm;
 import com.ash.drishtiplatform.tools.xlsx.Sheet;
 import com.ash.drishtiplatform.tools.xlsx.Workbook;
 import java.util.ArrayList;
@@ -123,6 +123,8 @@ final class MarketSensitivities {
         }
         try {
             return new FactorDictionary(fs, "risk-factor@" + day.date);
+        } catch (com.ash.drishtiplatform.quant.QuantException e) {
+            throw new EngineException("RSK-3140", Kind.REFUSED, com.ash.drishtiplatform.risk.kernel.QuantCodes.message(e));
         } catch (IllegalArgumentException e) {
             throw new EngineException("RSK-3140", Kind.REFUSED, e.getMessage());
         }

@@ -27,11 +27,11 @@ import com.ash.drishtiplatform.api.engine.Step;
 import com.ash.drishtiplatform.api.engine.Steps;
 import com.ash.drishtiplatform.api.engine.Table;
 import com.ash.drishtiplatform.api.engine.Tables;
-import com.ash.drishtiplatform.risk.ccr.simm.calc.Simm;
-import com.ash.drishtiplatform.risk.ccr.simm.calc.SimmChoices;
-import com.ash.drishtiplatform.risk.ccr.simm.calc.SimmExamples;
-import com.ash.drishtiplatform.risk.ccr.simm.calc.SimmInput;
-import com.ash.drishtiplatform.risk.ccr.simm.calc.SimmParams;
+import com.ash.drishtiplatform.quant.simm.Simm;
+import com.ash.drishtiplatform.quant.simm.SimmChoices;
+import com.ash.drishtiplatform.quant.simm.SimmExamples;
+import com.ash.drishtiplatform.quant.simm.SimmInput;
+import com.ash.drishtiplatform.quant.simm.SimmParams;
 import com.ash.drishtiplatform.risk.kernel.workbook.AnswerBook;
 import com.ash.drishtiplatform.tools.xlsx.Sheet;
 import com.ash.drishtiplatform.tools.xlsx.Workbook;
@@ -87,6 +87,8 @@ final class CcrSimm {
         if (!overrides.isEmpty()) {
             try {
                 params = SimmParams.parse(files.get(version).getBytes(StandardCharsets.UTF_8), overrides);   // what-if parameters: never the regulatory figure
+            } catch (com.ash.drishtiplatform.quant.QuantException e) {
+                throw new EngineException("RSK-3164", Kind.REFUSED, com.ash.drishtiplatform.risk.kernel.QuantCodes.message(e));
             } catch (IllegalArgumentException e) {
                 throw new EngineException("RSK-3164", Kind.REFUSED, e.getMessage());
             }

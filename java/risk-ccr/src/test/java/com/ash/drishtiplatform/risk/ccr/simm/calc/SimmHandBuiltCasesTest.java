@@ -15,6 +15,12 @@
  */
 package com.ash.drishtiplatform.risk.ccr.simm.calc;
 
+import com.ash.drishtiplatform.quant.simm.Simm;
+import com.ash.drishtiplatform.quant.simm.SimmChoices;
+import com.ash.drishtiplatform.quant.simm.SimmExamples;
+import com.ash.drishtiplatform.quant.simm.SimmInput;
+import com.ash.drishtiplatform.quant.simm.SimmMath;
+import com.ash.drishtiplatform.quant.simm.SimmParams;
 import com.ash.drishtiplatform.lake.tck.TestRoots;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -55,8 +61,9 @@ class SimmHandBuiltCasesTest {
         assertThat(params.version).isEqualTo("TOY-1");
         assertThat(params.hash).hasSize(64);
         byte[] empty = Files.readAllBytes(com.ash.drishtiplatform.risk.ccr.ReferenceData.drishti().resolve("docs/architecture/capital-parameters/simm.yaml"));
-        assertThatThrownBy(() -> SimmParams.parse(empty, Map.of())).hasMessageStartingWith("DRS-5333 SIMM (no version) is refused")
-                .hasMessageContaining("risk-class-correlation.InterestRate.CreditQ is missing");
+        assertThatThrownBy(() -> SimmParams.parse(empty, Map.of())).isInstanceOf(com.ash.drishtiplatform.quant.QuantException.class)
+                .satisfies(e -> assertThat(com.ash.drishtiplatform.risk.kernel.QuantCodes.message((com.ash.drishtiplatform.quant.QuantException) e))
+                        .startsWith("DRS-5333 SIMM (no version) is refused").contains("risk-class-correlation.InterestRate.CreditQ is missing"));
         SimmParams lenient = SimmParams.lenient(empty);
         assertThat(lenient.complete()).isFalse();
         assertThat(params.values().keySet()).containsAll(lenient.values().keySet());   // the same structure (the groups are the licence's)
@@ -173,7 +180,7 @@ class SimmHandBuiltCasesTest {
                 new SimmInput.Element(0, SimmExamples.irCurve("USD", "5y", "1"), "CURVATURE_UP", 10, Double.NaN)), "USD", SimmInput.AddOns.NONE);
         Simm.Result r = run(in);
         assertThat(r.refusals()).hasSize(3);
-        assertThat(r.refusals()).allMatch(x -> x.reason().startsWith("DRS-5331"));
+        assertThat(r.refusals()).allMatch(x -> com.ash.drishtiplatform.risk.kernel.QuantCodes.text(x).startsWith("DRS-5331"));
         assertThat(r.notes()).hasSize(2);
         assertThat(r.total()).isZero();
     }

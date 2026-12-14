@@ -112,7 +112,7 @@ class MarketTrimTest {
             MarketDerived d = built.derived();
             d.dropMeasures();
             long base = d.bytes();
-            java.util.List<com.ash.drishtiplatform.risk.market.calc.VarCalc.Measures> first = new java.util.ArrayList<>();
+            java.util.List<com.ash.drishtiplatform.quant.var.VarCalc.Measures> first = new java.util.ArrayList<>();
             for (int pi = 0; pi < POSITIONS; pi++) {
                 first.add(d.position(pi));
             }

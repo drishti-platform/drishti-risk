@@ -17,7 +17,7 @@ package com.ash.drishtiplatform.risk.ccr.engine;
 
 import com.ash.drishtiplatform.api.engine.Options;
 import com.ash.drishtiplatform.risk.ccr.calc.ExposureCalc;
-import com.ash.drishtiplatform.risk.ccr.calc.ExposureMath;
+import com.ash.drishtiplatform.quant.exposure.ExposureMath;
 import com.ash.drishtiplatform.risk.kernel.limits.RiskLimits;
 import java.util.LinkedHashMap;
 import java.util.List;

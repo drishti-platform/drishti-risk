@@ -25,12 +25,12 @@ import com.ash.drishtiplatform.api.engine.Table;
 import com.ash.drishtiplatform.api.engine.Tables;
 import com.ash.drishtiplatform.risk.kernel.vector.OrdinalSet;
 import com.ash.drishtiplatform.risk.kernel.vector.ParallelSums;
-import com.ash.drishtiplatform.risk.market.calc.Backtest;
+import com.ash.drishtiplatform.quant.var.Backtest;
 import com.ash.drishtiplatform.risk.market.calc.Columns;
 import com.ash.drishtiplatform.risk.market.calc.VarBook;
-import com.ash.drishtiplatform.risk.market.calc.VarCalc;
-import com.ash.drishtiplatform.risk.market.calc.VarLens;
-import com.ash.drishtiplatform.risk.market.calc.VarMath;
+import com.ash.drishtiplatform.quant.var.VarCalc;
+import com.ash.drishtiplatform.quant.var.VarLens;
+import com.ash.drishtiplatform.quant.var.VarMath;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -460,7 +460,7 @@ final class MarketScopes {
         List<double[]> vectors = new ArrayList<>();
         ps.forEach(s -> vectors.add(o.apply(s.v())));
         com.ash.drishtiplatform.math.spi.ArrayBlas la = sums.gemm().la();   // the engine's bound linear algebra (OpenBLAS where bound, else Java)
-        double[][][] cm = com.ash.drishtiplatform.risk.market.calc.ParametricVar.matrix(vectors, options.parametric(), la);
+        double[][][] cm = com.ash.drishtiplatform.quant.var.ParametricVar.matrix(vectors, options.parametric(), la);
         Tables.Builder t = Tables.of(descriptor.schema("scope-pmatrix"));
         for (int i = 0; i < vectors.size(); i++) {
             for (int j = 0; j < vectors.size(); j++) {
@@ -772,7 +772,7 @@ final class MarketScopes {
             throw new EngineException("ENG-3001", Kind.REFUSED, "scope-pcomponents needs parts: row sets of scope-index, each ended by -1");
         }
         Lensed l = a.through(o);
-        com.ash.drishtiplatform.risk.market.calc.ParametricVar.Figures f = o.lens == null ? com.ash.drishtiplatform.risk.market.calc.ParametricVar.of(a.v(),
+        com.ash.drishtiplatform.quant.var.ParametricVar.Figures f = o.lens == null ? com.ash.drishtiplatform.quant.var.ParametricVar.of(a.v(),
                 options.calc().confidence(), options.calc().esConfidence(), options.parametric()) : MarketParametric.figures(l.v(), a.v(), o.lens, options);
         List<Summed> ps = hostParts(request, control, o);
         if (ps == null) {
@@ -780,7 +780,7 @@ final class MarketScopes {
         }
         Tables.Builder t = Tables.of(descriptor.schema("scope-pcomponents"));
         for (int i = 0; i < ps.size(); i++) {
-            com.ash.drishtiplatform.risk.market.calc.ParametricVar.Component k = com.ash.drishtiplatform.risk.market.calc.ParametricVar.component(o.apply(ps.get(i).v()), l.v(), f);
+            com.ash.drishtiplatform.quant.var.ParametricVar.Component k = com.ash.drishtiplatform.quant.var.ParametricVar.component(o.apply(ps.get(i).v()), l.v(), f);
             t.row((long) i, k.rho(), k.componentVar(), k.componentEs(), k.standaloneVar(), k.incrementalVar(), k.sigma(), k.mu(), k.cov());
         }
         return t.build();
@@ -797,7 +797,7 @@ final class MarketScopes {
             return null;
         }
         Lensed l = a.through(o);
-        com.ash.drishtiplatform.risk.market.calc.ParametricVar.Figures f = o.lens == null ? com.ash.drishtiplatform.risk.market.calc.ParametricVar.of(a.v(),
+        com.ash.drishtiplatform.quant.var.ParametricVar.Figures f = o.lens == null ? com.ash.drishtiplatform.quant.var.ParametricVar.of(a.v(),
                 options.calc().confidence(), options.calc().esConfidence(), options.parametric()) : MarketParametric.figures(l.v(), a.v(), o.lens, options);
         VarCalc.Measures h = l.ms();
         VarBook b = o.usd.book();
@@ -1051,7 +1051,7 @@ final class MarketScopes {
                 }
                 default -> {
                     Lensed l = a.through(o);
-                    com.ash.drishtiplatform.risk.market.calc.ParametricVar.Figures f = o.lens == null ? com.ash.drishtiplatform.risk.market.calc.ParametricVar.of(a.v(),
+                    com.ash.drishtiplatform.quant.var.ParametricVar.Figures f = o.lens == null ? com.ash.drishtiplatform.quant.var.ParametricVar.of(a.v(),
                             options.calc().confidence(), options.calc().esConfidence(), options.parametric())
                             : MarketParametric.figures(l.v(), a.v(), o.lens, options);
                     VarCalc.Measures h = l.ms();

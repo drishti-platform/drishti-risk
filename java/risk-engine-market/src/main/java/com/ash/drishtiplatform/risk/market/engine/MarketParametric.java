@@ -26,9 +26,9 @@ import com.ash.drishtiplatform.api.engine.Steps;
 import com.ash.drishtiplatform.api.engine.Table;
 import com.ash.drishtiplatform.api.engine.Tables;
 import com.ash.drishtiplatform.risk.kernel.workbook.AnswerBook;
-import com.ash.drishtiplatform.risk.market.calc.ParametricVar;
+import com.ash.drishtiplatform.quant.var.ParametricVar;
 import com.ash.drishtiplatform.risk.market.calc.VarBook;
-import com.ash.drishtiplatform.risk.market.calc.VarCalc;
+import com.ash.drishtiplatform.quant.var.VarCalc;
 import com.ash.drishtiplatform.tools.xlsx.Sheet;
 import com.ash.drishtiplatform.tools.xlsx.Workbook;
 import java.util.ArrayList;
@@ -67,14 +67,14 @@ final class MarketParametric {
      * @param lensed the lens's vector ({@code lens.apply(oneDay)})
      * @param oneDay the 1-day vector it is read from
      */
-    static ParametricVar.Figures figures(double[] lensed, double[] oneDay, com.ash.drishtiplatform.risk.market.calc.VarLens lens, MarketOptions options) {
+    static ParametricVar.Figures figures(double[] lensed, double[] oneDay, com.ash.drishtiplatform.quant.var.VarLens lens, MarketOptions options) {
         ParametricVar.Settings st = options.parametric();
         if (!lens.tenDay() || !options.pvarSquareRootOfTime()) {
             return ParametricVar.of(lensed, lens.confidence(), lens.esConfidence(), st);
         }
         ParametricVar.Figures one = ParametricVar.of(oneDay, lens.confidence(), lens.esConfidence(), st);
         ParametricVar.Fit f = one.fit();
-        int h = com.ash.drishtiplatform.risk.market.calc.VarLens.TEN;
+        int h = com.ash.drishtiplatform.quant.var.VarLens.TEN;
         ParametricVar.Fit scaled = new ParametricVar.Fit(f.n(), f.mu() * h, f.sigma() * Math.sqrt(h), f.skew(), f.excessKurtosis(), f.weights(), st);
         double zs = one.z() * scaled.sigma();
         double var = zs - scaled.mu();
@@ -94,11 +94,11 @@ final class MarketParametric {
     }
 
     /** Every node's figures through {@code lens} (a horizon or the stress set). */
-    Table nodes(VarBook b, com.ash.drishtiplatform.risk.market.calc.VarLens lens) {
+    Table nodes(VarBook b, com.ash.drishtiplatform.quant.var.VarLens lens) {
         return nodes(b, lens, null);
     }
 
-    private Table nodes(VarBook b, com.ash.drishtiplatform.risk.market.calc.VarLens lens, MarketDerived derived) {
+    private Table nodes(VarBook b, com.ash.drishtiplatform.quant.var.VarLens lens, MarketDerived derived) {
         Tables.Builder t = Tables.of(descriptor.schema("node-pvar"));
         String set = b.scenarioSet().replaceFirst("/\\d+$", "");          // the set's id: a book cut to a window is labelled id/window
         String last = b.scenarioDates().isEmpty() ? null : b.scenarioDates().get(b.scenarioDates().size() - 1).toString();
@@ -259,7 +259,7 @@ final class MarketParametric {
 
             /** The historical VaR of a range at the configured confidence: the k-th smallest negated (the interpolated rule between two ranks). */
             private String hvar(String v, int k) {
-                return options.calc().rule() == com.ash.drishtiplatform.risk.market.calc.VarMath.RankRule.INTERPOLATED
+                return options.calc().rule() == com.ash.drishtiplatform.quant.var.VarMath.RankRule.INTERPOLATED
                         ? MarketHorizon.interpolated(v, n, options.calc().confidence()) : "-SMALL(" + v + "," + k + ")";
             }
 
@@ -295,7 +295,7 @@ final class MarketParametric {
                 main.row(row).text(0, components ? "NODE_ID / CHILD" : "NODE_ID", "header").text(1, "MU", "header").text(2, "SIGMA", "header")
                         .text(3, "PVAR", "header").text(4, "PES", "header").text(5, "HVAR", "header");
                 int firstRow = row + 1;
-                int kHist = com.ash.drishtiplatform.risk.market.calc.VarMath.rank(n, c);
+                int kHist = com.ash.drishtiplatform.quant.var.VarMath.rank(n, c);
                 for (int i = 0; i < nodes.size(); i++) {
                     row++;
                     String v = AnswerBook.range(i + 2, first + 1, first + n);

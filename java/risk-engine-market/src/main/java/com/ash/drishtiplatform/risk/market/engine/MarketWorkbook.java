@@ -17,8 +17,8 @@ package com.ash.drishtiplatform.risk.market.engine;
 
 import com.ash.drishtiplatform.risk.kernel.workbook.AnswerBook;
 import com.ash.drishtiplatform.risk.market.calc.VarBook;
-import com.ash.drishtiplatform.risk.market.calc.VarCalc;
-import com.ash.drishtiplatform.risk.market.calc.VarMath;
+import com.ash.drishtiplatform.quant.var.VarCalc;
+import com.ash.drishtiplatform.quant.var.VarMath;
 import com.ash.drishtiplatform.tools.xlsx.Sheet;
 import com.ash.drishtiplatform.tools.xlsx.Workbook;
 import java.util.ArrayList;

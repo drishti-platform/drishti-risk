@@ -23,8 +23,8 @@ import com.ash.drishtiplatform.api.engine.Table;
 import com.ash.drishtiplatform.api.engine.Tables;
 import com.ash.drishtiplatform.risk.ccr.calc.ExposureBook;
 import com.ash.drishtiplatform.risk.ccr.calc.ExposureCalc;
-import com.ash.drishtiplatform.risk.ccr.calc.ExposureGrid;
-import com.ash.drishtiplatform.risk.ccr.calc.ExposureMath;
+import com.ash.drishtiplatform.quant.exposure.ExposureGrid;
+import com.ash.drishtiplatform.quant.exposure.ExposureMath;
 import java.util.ArrayList;
 import java.util.List;
 

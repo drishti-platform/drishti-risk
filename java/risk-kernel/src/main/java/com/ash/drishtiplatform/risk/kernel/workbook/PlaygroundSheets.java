@@ -16,7 +16,7 @@
 package com.ash.drishtiplatform.risk.kernel.workbook;
 
 import com.ash.drishtiplatform.tools.xlsx.Sheet;
-import com.ash.drishtiplatform.risk.kernel.method.MethodChoices;
+import com.ash.drishtiplatform.quant.method.MethodChoices;
 import java.util.List;
 import java.util.Map;
 

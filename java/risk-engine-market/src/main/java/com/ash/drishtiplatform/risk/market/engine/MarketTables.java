@@ -23,7 +23,7 @@ import com.ash.drishtiplatform.api.engine.Tables;
 import com.ash.drishtiplatform.risk.kernel.vector.ParallelSums;
 import com.ash.drishtiplatform.risk.market.calc.ScopeResolver;
 import com.ash.drishtiplatform.risk.market.calc.VarBook;
-import com.ash.drishtiplatform.risk.market.calc.VarCalc;
+import com.ash.drishtiplatform.quant.var.VarCalc;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

@@ -15,6 +15,7 @@
  */
 package com.ash.drishtiplatform.risk.market.calc;
 
+import com.ash.drishtiplatform.quant.var.VarCalc;
 import com.ash.drishtiplatform.risk.kernel.vector.SumPool;
 import com.ash.drishtiplatform.risk.kernel.scope.HierarchySpec;
 import com.ash.drishtiplatform.risk.kernel.scope.PositionRules;

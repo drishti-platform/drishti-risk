@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Drishti Risk · market and counterparty risk as engines.
+
+  Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>.
+  All rights reserved.
+
+  PROPRIETARY AND CONFIDENTIAL.
+
+  This file is the confidential and proprietary property of Ashutosh Sinha.
+  Unauthorised copying, use, modification, distribution or disclosure of this
+  file, via any medium, is strictly prohibited except with the express prior
+  written permission of the copyright holder.
+
+  See the LICENSE file in the root of this repository for the full terms.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.ash.drishtiplatform.risk</groupId>
+    <artifactId>risk-parent</artifactId>
+    <version>0.2.6</version>
+  </parent>
+  <artifactId>risk-quant</artifactId>
+  <name>Drishti Risk: risk-quant (Drishti Quant)</name>
+  <description>Drishti Quant, the one home of finance formulas: VaR and ES measures and rules, components, parametric and weighted forms, horizons, backtests, what-if arithmetic, exposure statistics, SIMM and FRTB-SA, as stateless pure functions on supplied numbers. Depends on Drishti Math and the JDK only; never prices (QuantTierTest). Bundled into each engine JAR and into Banking, never host-provided.</description>
+  <properties>
+    <automatic.module.name>com.ash.drishtiplatform.quant</automatic.module.name>
+  </properties>
+  <dependencies>
+    <!-- the host's Drishti Math (provided: the host gives it to engines and modules), the exact version of the family -->
+    <dependency><groupId>com.ash.drishtiplatform.math</groupId><artifactId>math-core</artifactId><scope>provided</scope></dependency>
+    <!-- the tests read their reference files with Jackson; no main class does -->
+    <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><scope>test</scope></dependency>
+    <!-- R2 only, removed in R3 -->
+    <dependency><groupId>com.ash.drishtiplatform.api.engine</groupId><artifactId>engine-api</artifactId><scope>provided</scope></dependency>
+    <dependency><groupId>com.ash.drishtiplatform.tools</groupId><artifactId>tools-codec</artifactId><scope>provided</scope></dependency>
+  </dependencies>
+</project>

@@ -29,6 +29,8 @@
   </properties>
   <dependencies>
     <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-api</artifactId></dependency>
+    <!-- Drishti Quant, the finance formulas (bundled into the engine JARs) -->
+    <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-quant</artifactId></dependency>
     <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-kernel</artifactId></dependency>
     <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-kernel</artifactId><type>test-jar</type><scope>test</scope></dependency>
     <!-- the tests' JSON and YAML reading (the parameter readers read YAML with the platform's StrictYaml) -->

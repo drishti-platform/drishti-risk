@@ -17,7 +17,7 @@ package com.ash.drishtiplatform.risk.market.engine;
 
 import com.ash.drishtiplatform.risk.kernel.vector.OrdinalSet;
 import com.ash.drishtiplatform.risk.market.calc.VarBook;
-import com.ash.drishtiplatform.risk.market.calc.VarCalc;
+import com.ash.drishtiplatform.quant.var.VarCalc;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 

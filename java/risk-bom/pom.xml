@@ -25,6 +25,7 @@
   <dependencyManagement>
     <dependencies>
       <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-api</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-quant</artifactId><version>${project.version}</version></dependency>
     </dependencies>
   </dependencyManagement>
 </project>

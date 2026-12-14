@@ -15,6 +15,9 @@
  */
 package com.ash.drishtiplatform.risk.market.calc;
 
+
+import com.ash.drishtiplatform.quant.var.ParametricVar;
+import com.ash.drishtiplatform.quant.var.VarCalc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.data.Offset.offset;

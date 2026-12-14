@@ -24,9 +24,9 @@ import com.ash.drishtiplatform.api.engine.Inputs;
 import com.ash.drishtiplatform.api.engine.Missing;
 import com.ash.drishtiplatform.api.engine.Scan;
 import com.ash.drishtiplatform.api.engine.Snapshot;
-import com.ash.drishtiplatform.risk.ccr.calc.TenorBucket;
-import com.ash.drishtiplatform.risk.ccr.simm.calc.SimmInput;
-import com.ash.drishtiplatform.risk.ccr.simm.calc.SimmParams;
+import com.ash.drishtiplatform.quant.exposure.TenorBucket;
+import com.ash.drishtiplatform.quant.simm.SimmInput;
+import com.ash.drishtiplatform.quant.simm.SimmParams;
 import com.ash.drishtiplatform.risk.kernel.io.InputRows;
 import com.ash.drishtiplatform.risk.kernel.io.InputRows.Spec;
 import java.nio.charset.StandardCharsets;
@@ -280,7 +280,11 @@ final class CcrExtras {
         SimmParams parameters(String version) {
             SimmParams p = parsed.get(version);
             if (p == null) {
-                p = SimmParams.parse(simmFiles.get(version).getBytes(StandardCharsets.UTF_8), Map.of());
+                try {
+                    p = SimmParams.parse(simmFiles.get(version).getBytes(StandardCharsets.UTF_8), Map.of());
+                } catch (com.ash.drishtiplatform.quant.QuantException e) {
+                    throw com.ash.drishtiplatform.risk.kernel.QuantCodes.coded(e);
+                }
                 parsed.putIfAbsent(version, p);
             }
             return p;

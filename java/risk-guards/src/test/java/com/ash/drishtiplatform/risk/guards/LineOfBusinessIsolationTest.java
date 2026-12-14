@@ -29,7 +29,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * Every line of business is isolated (owner, 2026-11-22): {@code risk-<lob>} and {@code risk-engine-<lob>} depend on {@code risk-api} and
+ * Every line of business is isolated (owner, 2026-11-22): {@code risk-<lob>} and {@code risk-engine-<lob>} depend on {@code risk-api}, Drishti Quant (a library tier, not a line) and
  * {@code risk-kernel} only, never on another line of business, by POM and by source; the kernel names no line of business; each line's
  * classes live in {@code com.ash.drishtiplatform.risk.<lob>}. The exemptions the move left (java/SPLIT_EXEMPTIONS.md, section 4) are listed here file by
  * file and only shrink: an exempt file that no longer crosses fails too, so its row is deleted with the fix.
@@ -59,7 +59,7 @@ class LineOfBusinessIsolationTest {
                 Matcher m = Pattern.compile("<groupId>com\\.ash\\.drishtiplatform\\.risk</groupId><artifactId>([^<]+)</artifactId>").matcher(text);
                 while (m.find()) {
                     String dep = m.group(1);
-                    boolean ok = dep.equals("risk-api") || dep.equals("risk-kernel") || module.startsWith("risk-engine-") && dep.equals("risk-" + lob);
+                    boolean ok = dep.equals("risk-api") || dep.equals("risk-kernel") || dep.equals("risk-quant") || module.startsWith("risk-engine-") && dep.equals("risk-" + lob);
                     if (!ok) {
                         bad.add(module + " depends on " + dep);
                     }

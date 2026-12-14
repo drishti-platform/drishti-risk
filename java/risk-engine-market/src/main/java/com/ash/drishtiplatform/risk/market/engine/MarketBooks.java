@@ -45,7 +45,7 @@ final class MarketBooks {
     /** A built book, with the scenario dates and FX of its window, and what the session derives from it ({@link MarketDerived}). */
     record Built(VarBook book, List<LocalDate> scenarios, ScenarioFx fx, MarketDerived derived) {
 
-        Built(VarBook book, List<LocalDate> scenarios, ScenarioFx fx, com.ash.drishtiplatform.risk.market.calc.VarCalc calc) {
+        Built(VarBook book, List<LocalDate> scenarios, ScenarioFx fx, com.ash.drishtiplatform.quant.var.VarCalc calc) {
             this(book, scenarios, fx, new MarketDerived(book, calc));
         }
     }

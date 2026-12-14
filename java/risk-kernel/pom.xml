@@ -29,6 +29,8 @@
   </properties>
   <dependencies>
     <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-api</artifactId></dependency>
+    <!-- Drishti Quant, the finance formulas (bundled into the engine JARs) -->
+    <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-quant</artifactId></dependency>
     <!-- provided by the host (platform packages, ENGINE_SPEC 17.1) -->
     <dependency><groupId>com.ash.drishtiplatform.api.engine</groupId><artifactId>engine-api</artifactId><scope>provided</scope></dependency>
     <dependency><groupId>com.ash.drishtiplatform.tools</groupId><artifactId>tools-xlsx</artifactId><scope>provided</scope></dependency>
