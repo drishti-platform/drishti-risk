@@ -15,7 +15,7 @@
  */
 package com.ash.drishtiplatform.risk.market.calc;
 
-import com.ash.drishtiplatform.risk.kernel.linalg.LinearAlgebra;
+import com.ash.drishtiplatform.math.spi.ArrayBlas;
 import java.util.List;
 
 /**
@@ -314,7 +314,7 @@ public final class ParametricVar {
      *
      * @return {covariance[k][k], correlation[k][k]}
      */
-    public static double[][][] matrix(List<double[]> parts, Settings s, LinearAlgebra la) {
+    public static double[][][] matrix(List<double[]> parts, Settings s, ArrayBlas la) {
         int k = parts.size();
         if (k == 0) {
             return new double[][][] {new double[0][0], new double[0][0]};

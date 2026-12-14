@@ -23,7 +23,7 @@
   </parent>
   <artifactId>risk-kernel</artifactId>
   <name>Drishti Risk: risk-kernel</name>
-  <description>What every line of business shares: scenario-vector stores and deterministic sums, linear algebra (pure Java always, OpenBLAS when it loads), scopes and hierarchies from promoted columns, limits, method choices, the playground workbook framework. Moved with history from Drishti (K3); com.ash.drishtiplatform.risk.hostcompat holds the parked host types until K4 to K6 remove them (SPLIT_EXEMPTIONS.md).</description>
+  <description>What every line of business shares: scenario-vector stores and deterministic sums, the binding of drishti-math's linear algebra (pure Java always, OpenBLAS when it loads), scopes and hierarchies from promoted columns, limits, method choices, the playground workbook framework. Moved with history from Drishti (K3); com.ash.drishtiplatform.risk.hostcompat holds the parked host types until K4 to K6 remove them (SPLIT_EXEMPTIONS.md).</description>
   <properties>
     <automatic.module.name>com.ash.drishtiplatform.risk.kernel</automatic.module.name>
   </properties>
@@ -34,13 +34,9 @@
     <dependency><groupId>com.ash.drishtiplatform.tools</groupId><artifactId>tools-xlsx</artifactId><scope>provided</scope></dependency>
     <dependency><groupId>com.ash.drishtiplatform.tools</groupId><artifactId>tools-codec</artifactId><scope>provided</scope></dependency>
     <dependency><groupId>com.ash.drishtiplatform.tools</groupId><artifactId>tools-files</artifactId><scope>provided</scope></dependency>
-    <!-- private: merged into each engine JAR -->
-    <dependency><groupId>org.bytedeco</groupId><artifactId>javacpp</artifactId></dependency>
-    <dependency><groupId>org.bytedeco</groupId><artifactId>javacpp</artifactId><classifier>linux-x86_64</classifier></dependency>
-    <dependency><groupId>org.bytedeco</groupId><artifactId>javacpp</artifactId><classifier>windows-x86_64</classifier></dependency>
-    <dependency><groupId>org.bytedeco</groupId><artifactId>openblas</artifactId></dependency>
-    <dependency><groupId>org.bytedeco</groupId><artifactId>openblas</artifactId><classifier>linux-x86_64</classifier></dependency>
-    <dependency><groupId>org.bytedeco</groupId><artifactId>openblas</artifactId><classifier>windows-x86_64</classifier></dependency>
+    <!-- private: merged into each engine JAR. drishti-math's BLAS seam; its natives (org.bytedeco) come with math-native-openblas and are the host's at run time (engine SPEC 17.1) -->
+    <dependency><groupId>com.ash.drishtiplatform.math</groupId><artifactId>math-core</artifactId></dependency>
+    <dependency><groupId>com.ash.drishtiplatform.math</groupId><artifactId>math-native-openblas</artifactId></dependency>
     <dependency><groupId>com.ash.drishtiplatform.lake</groupId><artifactId>lake-tck</artifactId><scope>test</scope></dependency>
   </dependencies>
   <build>

@@ -459,7 +459,7 @@ final class MarketScopes {
         }
         List<double[]> vectors = new ArrayList<>();
         ps.forEach(s -> vectors.add(o.apply(s.v())));
-        com.ash.drishtiplatform.risk.kernel.linalg.LinearAlgebra la = sums.gemm().la();   // the engine's bound linear algebra (OpenBLAS where bound, else Java)
+        com.ash.drishtiplatform.math.spi.ArrayBlas la = sums.gemm().la();   // the engine's bound linear algebra (OpenBLAS where bound, else Java)
         double[][][] cm = com.ash.drishtiplatform.risk.market.calc.ParametricVar.matrix(vectors, options.parametric(), la);
         Tables.Builder t = Tables.of(descriptor.schema("scope-pmatrix"));
         for (int i = 0; i < vectors.size(); i++) {

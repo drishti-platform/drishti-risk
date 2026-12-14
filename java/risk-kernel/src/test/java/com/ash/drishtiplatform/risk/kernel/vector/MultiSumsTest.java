@@ -18,8 +18,8 @@ package com.ash.drishtiplatform.risk.kernel.vector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import com.ash.drishtiplatform.risk.kernel.linalg.JavaBlas;
-import com.ash.drishtiplatform.risk.kernel.linalg.LinearAlgebra;
+import com.ash.drishtiplatform.math.spi.DrishtiMath;
+import com.ash.drishtiplatform.math.spi.ArrayBlas;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -79,7 +79,7 @@ class MultiSumsTest {
     private static void sameBits(Vectors store, List<OrdinalSet> sets) {
         for (int threads : new int[] {1, 4}) {
             try (ParallelSums pool = SumPool.of(threads, 64)) {
-                List<double[]> got = MultiSums.sums(store, sets, pool, JavaBlas.INSTANCE, MultiSums.DEFAULT_MIN_DENSITY);
+                List<double[]> got = MultiSums.sums(store, sets, pool, DrishtiMath.javaArrayBlas(), MultiSums.DEFAULT_MIN_DENSITY);
                 for (int i = 0; i < sets.size(); i++) {
                     assertThat(got.get(i)).as("set " + i + ", " + threads + " threads").containsExactly(pool.sum(store, sets.get(i)));
                 }
@@ -145,7 +145,7 @@ class MultiSumsTest {
 
     @Test
     void openBlasTilesAreWithinTheParityBound() {
-        LinearAlgebra nb = com.ash.drishtiplatform.risk.kernel.linalg.NativeForTest.orNull();
+        ArrayBlas nb = com.ash.drishtiplatform.risk.kernel.linalg.NativeForTest.orNull();
         assumeTrue(nb != null, "the bundled OpenBLAS does not load here");
         Random r = new Random(4);
         VectorStore s = heap(rows(r, N));
@@ -153,7 +153,7 @@ class MultiSumsTest {
         try (ParallelSums pool = SumPool.of(4, 64)) {
             for (double density : new double[] {0.0, MultiSums.DEFAULT_MIN_DENSITY}) {
                 java.util.concurrent.atomic.AtomicInteger gemms = new java.util.concurrent.atomic.AtomicInteger();
-                LinearAlgebra counted = new LinearAlgebra() {
+                ArrayBlas counted = new ArrayBlas() {
                     public String name() {
                         return nb.name();
                     }
