@@ -19,16 +19,13 @@ import com.ash.drishtiplatform.math.spi.ArrayBlas;
 import com.ash.drishtiplatform.math.spi.DrishtiMath;
 import com.ash.drishtiplatform.math.spi.MathHealth;
 import com.ash.drishtiplatform.math.spi.NativeInfo;
-import com.ash.drishtiplatform.api.engine.Health;
-import java.time.Instant;
 
 /**
- * What an engine instance binds as its {@link ArrayBlas} (the BLAS seam of drishti-math) and the health adapter from drishti-math's
- * {@link MathHealth} to the engine API's {@link Health}.
+ * What an engine instance binds as its {@link ArrayBlas} (the BLAS seam of drishti-math, the host's Drishti Math library: engine SPEC 17.1).
  *
  * <ul>
  *   <li>option {@code auto} (the default): {@link DrishtiMath#arrayBlas()}, which serves OpenBLAS where the host's library loaded and passed its
- *       self-test, else Java, <b>loudly</b>: {@link Choice#health} is {@code DEGRADED} with the reason;
+ *       self-test, else Java, <b>loudly</b>: the engine logs a warning with the reason and its note says {@code Java (reason)}; its health stays {@code UP};
  *   <li>option {@code java}: {@link DrishtiMath#javaArrayBlas()}: nothing native is consulted and nothing warns.
  * </ul>
  *
@@ -81,27 +78,10 @@ public final class LinearAlgebraBinding {
         public String summary() {
             return isNative() ? "OpenBLAS" + (version() == null ? "" : " " + version()) : "Java (" + reason() + ")";
         }
-
-        /**
-         * The linear algebra's health in the engine API's words: {@code UP} on OpenBLAS and when Java was chosen; {@code DEGRADED} with the reasons when
-         * {@code auto} fell back to Java or a breaker tripped (the engine keeps serving: the Java path gives the same figures, slower).
-         */
-        public Health health(Instant at) {
-            return chosenJava ? Health.up(at) : adapt(DrishtiMath.health(), at);
-        }
     }
 
     /** The binding for an engine's option; never throws. */
     public static Choice choose(boolean java) {
         return java ? new Choice(DrishtiMath.javaArrayBlas(), true) : new Choice(DrishtiMath.arrayBlas(), false);
-    }
-
-    /** drishti-math's health in the engine API's: the states map one to one ({@code UP}, {@code DEGRADED}, {@code DOWN}), the reasons carry over. */
-    public static Health adapt(MathHealth h, Instant at) {
-        return switch (h.state()) {
-            case UP -> Health.up(at);
-            case DEGRADED -> Health.degraded(at, h.reasons());
-            case DOWN -> Health.down(at, h.reasons().toArray(new String[0]));
-        };
     }
 }

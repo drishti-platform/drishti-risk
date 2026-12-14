@@ -34,7 +34,7 @@
     <dependency><groupId>com.ash.drishtiplatform.tools</groupId><artifactId>tools-xlsx</artifactId><scope>provided</scope></dependency>
     <dependency><groupId>com.ash.drishtiplatform.tools</groupId><artifactId>tools-codec</artifactId><scope>provided</scope></dependency>
     <dependency><groupId>com.ash.drishtiplatform.tools</groupId><artifactId>tools-files</artifactId><scope>provided</scope></dependency>
-    <!-- private: merged into each engine JAR. drishti-math's BLAS seam; its natives (org.bytedeco) come with math-native-openblas and are the host's at run time (engine SPEC 17.1) -->
+    <!-- compiled against, not merged: Drishti Math (its BLAS seam and natives) is the host's fourth family library, excluded from each engine JAR's shade and stated in the descriptors' platform.math (engine SPEC 17.1) -->
     <dependency><groupId>com.ash.drishtiplatform.math</groupId><artifactId>math-core</artifactId></dependency>
     <dependency><groupId>com.ash.drishtiplatform.math</groupId><artifactId>math-native-openblas</artifactId></dependency>
     <dependency><groupId>com.ash.drishtiplatform.lake</groupId><artifactId>lake-tck</artifactId><scope>test</scope></dependency>

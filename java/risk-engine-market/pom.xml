@@ -60,7 +60,8 @@
                   <exclude>com.ash.drishtiplatform.tools:*</exclude>
                   <exclude>com.ash.drishtiplatform.lake:*</exclude>
                   <exclude>com.ash.drishtiplatform.rachana:*</exclude>
-                  <!-- JavaCPP and OpenBLAS are the host's: one copy per JVM (engine SPEC 17.1 rule 2), so the server's BLAS and the engine's bind the same library; the kit keeps them on its test class path -->
+                  <!-- Drishti Math is the host's fourth family library (engine SPEC 17.1, API 0.1.4): one breaker, one canary, one live switch per JVM, version-checked by the descriptor's platform.math; its natives (org.bytedeco: JavaCPP and OpenBLAS) are the host's too, one copy per JVM, so the server's BLAS and the engine's bind the same library; the kit carries both on its class path -->
+                  <exclude>com.ash.drishtiplatform.math:*</exclude>
                   <exclude>org.bytedeco:*</exclude>
                 </excludes>
               </artifactSet>

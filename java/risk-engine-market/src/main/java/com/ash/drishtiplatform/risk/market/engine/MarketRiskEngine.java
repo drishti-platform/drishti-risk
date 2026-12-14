@@ -174,12 +174,7 @@ public final class MarketRiskEngine implements Engine {
         if (lifecycle == LifecycleState.FAILED && failure != null) {
             return Health.down(at, failure);
         }
-        Health h = Health.of(lifecycle, at);
-        LinearAlgebraBinding.Choice la = linearAlgebra;
-        if (h.state() == Health.State.UP && la != null && la.health(at).state() == Health.State.DEGRADED) {
-            return Health.degraded(at, la.health(at).reasons().stream().map(r -> "linear algebra: " + r).toList());    // the Java path serves: DEGRADED, never down
-        }
-        return h;
+        return Health.of(lifecycle, at);
     }
 
     @Override
