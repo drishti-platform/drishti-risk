@@ -50,7 +50,7 @@ import org.junit.jupiter.api.Test;
  * SIMM (parameters, the run, the comparison, the maths, the choices). After the move the same cases must give the same bits
  * ({@code -Dquant.golden.record=true} records, anything else replays). Every public method of those classes is named by at least one case.
  */
-class QuantGoldenCcrTest {
+public class QuantGoldenCcrTest {
 
     static final String FILE = "quant-ccr.txt.gz";
     static final LocalDate BD = LocalDate.of(2026, 1, 2);
@@ -525,8 +525,11 @@ class QuantGoldenCcrTest {
         assertThat(GoldenSupport.uncovered(CLASSES, cases(), "quant-refusals.txt.gz")).as("public methods no golden case names").isEmpty();
     }
 
-    @Test
-    void theGoldenVectorsRecordOrReplayBitForBit() throws Exception {
+    /**
+     * The replay of every recorded line, byte for byte. It runs from risk-ccr ({@code QuantGoldenCcrReplayTest}), which sees the platform's
+     * code table: one recorded line holds a DRS- refusal text. {@code -Dquant.golden.record=true} records.
+     */
+    public static void replay() throws Exception {
         List<Case> cs = cases();
         if (Boolean.getBoolean("quant.golden.record")) {
             GoldenSupport.record(FILE, cs);
@@ -535,7 +538,7 @@ class QuantGoldenCcrTest {
         List<String> got = GoldenSupport.lines(cs);
         assertThat(got).hasSameSizeAs(want);
         for (int i = 0; i < want.size(); i++) {
-            assertThat(got.get(i)).as("golden line %d (%s)", i, want.get(i).split("\t")[0]).isEqualTo(GoldenSupport.withoutCode(want.get(i)));
+            assertThat(got.get(i)).as("golden line %d (%s)", i, want.get(i).split("\t")[0]).isEqualTo(want.get(i));
         }
     }
 }

@@ -51,7 +51,7 @@ import java.util.zip.GZIPOutputStream;
  * <p>With {@code -Dquant.golden.record=true} the file is written (from code that has not been moved); otherwise the run compares with it.
  * The inputs are {@code new SplittableRandom(20261214L)} only: nothing else is random, nothing depends on the clock.
  */
-final class GoldenSupport {
+public final class GoldenSupport {
 
     /** One golden case. */
     record Case(String id, List<String> methods, Supplier<Object> out) {}
@@ -145,25 +145,22 @@ final class GoldenSupport {
     }
 
     /**
-     * The goldens were recorded when the refusals were plain argument errors carrying the platform's DRS- code. Quant throws its own
-     * neutral {@code QuantException} (no code: the code table is the host's, risk-kernel {@code QuantCodes}); this class gives the
-     * recorded exception class back and renders the text without a code, and {@link #withoutCode} drops the code from a recorded line, so
-     * the two meet. The codes themselves are proven in risk-ccr ({@code QuantRefusalsReplayTest}) through the real table, against
-     * vectors recorded on the unmoved code.
+     * How a thrown exception is told in a golden line. The goldens were recorded when the refusals were plain argument errors carrying the
+     * platform's DRS- code; Quant throws its own neutral {@code QuantException} and the code table is the host's (risk-kernel
+     * {@code QuantCodes}). A test that can see the table (risk-ccr's {@code QuantGoldenCcrReplayTest}) sets {@link #coded}; the line is then
+     * byte for byte the recorded one.
      */
+    public static java.util.function.Function<com.ash.drishtiplatform.quant.QuantException, String> coded = null;
+
     static String className(Throwable e) {
         return e instanceof com.ash.drishtiplatform.quant.QuantException ? "java.lang.IllegalArgumentException" : e.getClass().getName();
     }
 
     static String message(Throwable e) {
+        if (e instanceof com.ash.drishtiplatform.quant.QuantException q && coded != null) {
+            return coded.apply(q);
+        }
         return e.getMessage();
-    }
-
-    private static final java.util.regex.Pattern CODE = java.util.regex.Pattern.compile("DRS-\\d{4} ");
-
-    /** A recorded line with its platform codes dropped (the recorded refusal text starts with "DRS-nnnn "). */
-    static String withoutCode(String line) {
-        return CODE.matcher(line).replaceAll("");
     }
 
     static String line(Case c) {

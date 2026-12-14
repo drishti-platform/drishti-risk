@@ -31,6 +31,8 @@
     <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-api</artifactId></dependency>
     <!-- Drishti Quant, the finance formulas (bundled into the engine JARs) -->
     <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-quant</artifactId></dependency>
+    <!-- the golden vectors of the counterparty half replay here, where the platform's code table (risk-kernel QuantCodes) is -->
+    <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-quant</artifactId><type>test-jar</type><scope>test</scope></dependency>
     <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-kernel</artifactId></dependency>
     <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-kernel</artifactId><type>test-jar</type><scope>test</scope></dependency>
     <!-- the tests read their reference files with Jackson; no main class does -->

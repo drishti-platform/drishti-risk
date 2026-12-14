@@ -69,6 +69,7 @@
       <dependency><groupId>com.ash.drishtiplatform.tools</groupId><artifactId>tools-bom</artifactId><version>${drishti.tools.version}</version><type>pom</type><scope>import</scope></dependency>
       <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-api</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-quant</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-quant</artifactId><version>${project.version}</version><type>test-jar</type></dependency>
       <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-kernel</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-kernel</artifactId><version>${project.version}</version><type>test-jar</type></dependency>
       <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-market</artifactId><version>${project.version}</version></dependency>
