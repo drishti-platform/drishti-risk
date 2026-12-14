@@ -281,7 +281,7 @@ final class CcrExtras {
             SimmParams p = parsed.get(version);
             if (p == null) {
                 try {
-                    p = SimmParams.parse(simmFiles.get(version).getBytes(StandardCharsets.UTF_8), Map.of());
+                    p = SimmParams.parse(simmFiles.get(version).getBytes(StandardCharsets.UTF_8), Map.of(), com.ash.drishtiplatform.api.engine.text.StrictYaml::read);
                 } catch (com.ash.drishtiplatform.quant.QuantException e) {
                     throw com.ash.drishtiplatform.risk.kernel.QuantCodes.coded(e);
                 }

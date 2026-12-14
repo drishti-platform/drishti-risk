@@ -48,7 +48,7 @@ class SimmHandBuiltCasesTest {
     @BeforeAll
     static void load() throws IOException {
         toy = Files.readAllBytes(Path.of(TestRoots.module(), "src", "test", "resources", "simm", "simm-toy.yaml"));
-        params = SimmParams.parse(toy, Map.of());
+        params = SimmParams.parse(toy, Map.of(), com.ash.drishtiplatform.api.engine.text.StrictYaml::read);
     }
 
     static Simm.Result run(SimmInput in) {
@@ -61,10 +61,10 @@ class SimmHandBuiltCasesTest {
         assertThat(params.version).isEqualTo("TOY-1");
         assertThat(params.hash).hasSize(64);
         byte[] empty = Files.readAllBytes(com.ash.drishtiplatform.risk.ccr.ReferenceData.drishti().resolve("docs/architecture/capital-parameters/simm.yaml"));
-        assertThatThrownBy(() -> SimmParams.parse(empty, Map.of())).isInstanceOf(com.ash.drishtiplatform.quant.QuantException.class)
+        assertThatThrownBy(() -> SimmParams.parse(empty, Map.of(), com.ash.drishtiplatform.api.engine.text.StrictYaml::read)).isInstanceOf(com.ash.drishtiplatform.quant.QuantException.class)
                 .satisfies(e -> assertThat(com.ash.drishtiplatform.risk.kernel.QuantCodes.message((com.ash.drishtiplatform.quant.QuantException) e))
                         .startsWith("DRS-5333 SIMM (no version) is refused").contains("risk-class-correlation.InterestRate.CreditQ is missing"));
-        SimmParams lenient = SimmParams.lenient(empty);
+        SimmParams lenient = SimmParams.lenient(empty, com.ash.drishtiplatform.api.engine.text.StrictYaml::read);
         assertThat(lenient.complete()).isFalse();
         assertThat(params.values().keySet()).containsAll(lenient.values().keySet());   // the same structure (the groups are the licence's)
         assertThat(lenient.v("InterestRate.across-currencies")).isNaN();
@@ -115,7 +115,7 @@ class SimmHandBuiltCasesTest {
         Simm.Result post = Simm.run(SimmExamples.worked(), params, SimmChoices.defaults(), true);
         assertThat(post.total()).isCloseTo(r.total(), offset(1e-6));                 // delta only: collect = post
         // a USD threshold of 3,000 per bp: CR_USD = √(4,000 / 3,000), g(USD, EUR) = 1 / CR_USD
-        SimmParams usd = SimmParams.parse(toy, Map.of("InterestRate.concentration-thresholds.delta.1", "3000"));
+        SimmParams usd = SimmParams.parse(toy, Map.of("InterestRate.concentration-thresholds.delta.1", "3000"), com.ash.drishtiplatform.api.engine.text.StrictYaml::read);
         Simm.Result c = Simm.run(SimmExamples.worked(), usd, SimmChoices.defaults(), false);
         Simm.Charge irc = c.charge("RatesFX", "InterestRate", Simm.DELTA);
         assertThat(irc.buckets.get(1).cr).isCloseTo(1.154701, offset(1e-6));
@@ -171,7 +171,7 @@ class SimmHandBuiltCasesTest {
 
     @Test
     void anOverrideMustNameAParameterAndRefusalsAreCounted() {
-        assertThatThrownBy(() -> SimmParams.parse(toy, Map.of("InterestRate.no-such", "1"))).hasMessageContaining("no such SIMM parameter");
+        assertThatThrownBy(() -> SimmParams.parse(toy, Map.of("InterestRate.no-such", "1"), com.ash.drishtiplatform.api.engine.text.StrictYaml::read)).hasMessageContaining("no such SIMM parameter");
         SimmInput in = new SimmInput(List.of(new SimmInput.Trade("T", "RatesFX", Map.of())), List.of(
                 new SimmInput.Element(0, new SimmInput.Factor("EQ/REPO/X", "Equity", "REPO", "1", "X", null, null, null), "DELTA", 10, Double.NaN),
                 new SimmInput.Element(0, new SimmInput.Factor("IR/CURVE/USD/OIS/7Y", "InterestRate", "CURVE", "1", "USD", "7y", "OIS", null), "DV01", 10, Double.NaN),

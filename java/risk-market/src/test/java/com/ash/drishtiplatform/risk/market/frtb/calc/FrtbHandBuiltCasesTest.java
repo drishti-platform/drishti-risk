@@ -59,11 +59,11 @@ class FrtbHandBuiltCasesTest {
     static void read() throws Exception {
         sbm = Files.readAllBytes(capital().resolve("frtb-sa-sbm.yaml"));
         drc = Files.readAllBytes(capital().resolve("frtb-sa-drc-rrao.yaml"));
-        params = FrtbParams.parse(sbm, drc, Map.of());
+        params = FrtbParams.parse(sbm, drc, Map.of(), com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap);
     }
 
     static FrtbSa.Result run(FrtbInput in, FrtbChoices c) {
-        return FrtbSa.run(in, FrtbParams.parse(sbm, drc, c.overrides()), c);
+        return FrtbSa.run(in, FrtbParams.parse(sbm, drc, c.overrides(), com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap), c);
     }
 
     static FrtbChoices exact() {
@@ -295,10 +295,10 @@ class FrtbHandBuiltCasesTest {
         assertThat(r.params().girrGamma).isEqualTo(0.6);
         assertThat(r.params().hash).isEqualTo(params.hash);                     // the file is the same; the override is recorded beside it
         assertThat(r.params().overrides).containsEntry("GIRR.delta.across-buckets", "0.6");
-        assertThatThrownBy(() -> FrtbParams.parse(sbm, drc, Map.of("GIRR.delta.across-buckets", "1.7"))).hasMessageContaining("across-buckets");
-        assertThatThrownBy(() -> FrtbParams.parse(sbm, drc, Map.of("GIRR.nothing", "1"))).hasMessageContaining("no such");
+        assertThatThrownBy(() -> FrtbParams.parse(sbm, drc, Map.of("GIRR.delta.across-buckets", "1.7"), com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap)).hasMessageContaining("across-buckets");
+        assertThatThrownBy(() -> FrtbParams.parse(sbm, drc, Map.of("GIRR.nothing", "1"), com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap)).hasMessageContaining("no such");
         String broken = new String(sbm, java.nio.charset.StandardCharsets.UTF_8).replace("theta: 0.03", "theta: -1").replace("floor: 0.40", "floor: x");
-        assertThatThrownBy(() -> FrtbParams.parse(broken.getBytes(java.nio.charset.StandardCharsets.UTF_8), drc, Map.of()))
+        assertThatThrownBy(() -> FrtbParams.parse(broken.getBytes(java.nio.charset.StandardCharsets.UTF_8), drc, Map.of(), com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap))
                 .hasMessageContaining("theta").hasMessageContaining("floor");
         assertThat(params.hash).hasSize(64);
     }

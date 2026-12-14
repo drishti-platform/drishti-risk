@@ -353,7 +353,7 @@ class QuantGoldenCcrTest {
 
     static void simm(List<Case> cs) {
         byte[] toy = toy();
-        SimmParams p = SimmParams.parse(toy, Map.of());
+        SimmParams p = SimmParams.parse(toy, Map.of(), com.ash.drishtiplatform.api.engine.text.StrictYaml::read);
         add(cs, "simm-params", "SimmParams.parse SimmParams.lenient SimmParams.v SimmParams.has SimmParams.note SimmParams.values SimmParams.problems "
                 + "SimmParams.complete SimmParams.group SimmParams.groupMembers SimmParams.fxGroup SimmParams.vegaRiskWeightKey SimmParams.describe "
                 + "Simm.psi Simm.psiKey Simm.fxRiskWeightKey", () -> {
@@ -385,9 +385,9 @@ class QuantGoldenCcrTest {
             out.add(p.vegaRiskWeightKey("Equity", "3"));
             out.add(Simm.psi(p));
             out.add(Simm.psiKey(1, 2));
-            out.add(SimmParams.parse(toy, Map.of("InterestRate.across-currencies", "0.2")));
-            out.add(SimmParams.lenient(toy));
-            out.add(attempt(() -> SimmParams.parse("version: X\n".getBytes(java.nio.charset.StandardCharsets.UTF_8), Map.of())));
+            out.add(SimmParams.parse(toy, Map.of("InterestRate.across-currencies", "0.2"), com.ash.drishtiplatform.api.engine.text.StrictYaml::read));
+            out.add(SimmParams.lenient(toy, com.ash.drishtiplatform.api.engine.text.StrictYaml::read));
+            out.add(attempt(() -> SimmParams.parse("version: X\n".getBytes(java.nio.charset.StandardCharsets.UTF_8), Map.of(), com.ash.drishtiplatform.api.engine.text.StrictYaml::read)));
             return out;
         });
         for (Map.Entry<String, SimmInput> en : inputs().entrySet()) {

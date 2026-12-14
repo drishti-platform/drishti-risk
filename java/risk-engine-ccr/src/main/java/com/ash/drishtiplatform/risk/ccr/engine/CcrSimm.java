@@ -86,7 +86,7 @@ final class CcrSimm {
         Map<String, String> overrides = pairs(request.param("simm-overrides"), "simm-overrides");
         if (!overrides.isEmpty()) {
             try {
-                params = SimmParams.parse(files.get(version).getBytes(StandardCharsets.UTF_8), overrides);   // what-if parameters: never the regulatory figure
+                params = SimmParams.parse(files.get(version).getBytes(StandardCharsets.UTF_8), overrides, com.ash.drishtiplatform.api.engine.text.StrictYaml::read);   // what-if parameters: never the regulatory figure
             } catch (com.ash.drishtiplatform.quant.QuantException e) {
                 throw new EngineException("RSK-3164", Kind.REFUSED, com.ash.drishtiplatform.risk.kernel.QuantCodes.message(e));
             } catch (IllegalArgumentException e) {

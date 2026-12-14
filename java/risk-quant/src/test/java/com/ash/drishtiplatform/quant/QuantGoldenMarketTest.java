@@ -383,7 +383,7 @@ class QuantGoldenMarketTest {
     }
 
     static void frtb(List<Case> cs) {
-        FrtbParams p = FrtbParams.builtIn();
+        FrtbParams p = FrtbParams.builtIn(com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap);
         add(cs, "risk-only-frtb-params-builtin", "FrtbParams.builtIn FrtbParams.describe FrtbParams.girrTenorIndex FrtbParams.csrTenorIndex FrtbParams.csrSector "
                 + "FrtbParams.Scenarios.apply", () -> new Object[] {p, p.describe(), p.girrTenorIndex(0.5), p.girrTenorIndex(7), p.csrTenorIndex(2), p.csrSector(3),
                     p.scenarios.apply(0, 0.5), p.scenarios.apply(1, 0.5), p.scenarios.apply(2, 0.5)});
@@ -399,8 +399,8 @@ class QuantGoldenMarketTest {
                 throw new java.io.UncheckedIOException(e);
             }
             Map<String, String> ov = new java.util.TreeMap<>(Map.of("GIRR.delta.inflation-risk-weight", "0.0200", "drc.maturity.floor-years", "0.5"));
-            return new Object[] {FrtbParams.parse(sbm, drc, Map.of()), FrtbParams.parse(sbm, drc, ov), FrtbParams.withOverrides(sbm, drc, ov),
-                FrtbParams.read(dir.resolve("sbm.yaml"), dir.resolve("drc.yaml"), ov)};
+            return new Object[] {FrtbParams.parse(sbm, drc, Map.of(), com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap), FrtbParams.parse(sbm, drc, ov, com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap), FrtbParams.withOverrides(sbm, drc, ov, com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap),
+                FrtbParams.read(dir.resolve("sbm.yaml"), dir.resolve("drc.yaml"), ov, com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap)};
         });
         for (Map.Entry<String, FrtbInput> en : inputs(p).entrySet()) {
             for (FrtbChoices ch : choices()) {
@@ -408,7 +408,7 @@ class QuantGoldenMarketTest {
                 add(cs, id, "FrtbSa.run FrtbSa.Result.total FrtbSa.Result.complete FrtbSa.Result.contributions FrtbSa.Result.contributionsBy Sbm.Result.sbm "
                         + "Sbm.Result.charge Sbm.Result.classTotal Sbm.Result.classes Sbm.Result.classCharge Sbm.Result.contributions "
                         + "Drc.Result.contributionsByLine", () -> {
-                    FrtbSa.Result r = FrtbSa.run(en.getValue(), FrtbParams.builtIn(), ch);
+                    FrtbSa.Result r = FrtbSa.run(en.getValue(), FrtbParams.builtIn(com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap), ch);
                     List<Object> out = new ArrayList<>();
                     out.add(r);
                     out.add(r.total());
@@ -434,19 +434,19 @@ class QuantGoldenMarketTest {
             }
         }
         add(cs, "frtb-examples", "FrtbExamples.case1 FrtbExamples.case2 FrtbExamples.case3 FrtbExamples.case4 FrtbExamples.case5 FrtbExamples.case7 "
-                + "FrtbExamples.case9 FrtbExamples.case10 FrtbExamples.case3and10 FrtbExamples.together", () -> new Object[] {inputs(FrtbParams.builtIn())});
-        add(cs, "sbm-compute", "Sbm.compute", () -> Sbm.compute(new SbmModel(FrtbExamples.together(), FrtbParams.builtIn(), FrtbChoices.defaults())));
+                + "FrtbExamples.case9 FrtbExamples.case10 FrtbExamples.case3and10 FrtbExamples.together", () -> new Object[] {inputs(FrtbParams.builtIn(com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap))});
+        add(cs, "sbm-compute", "Sbm.compute", () -> Sbm.compute(new SbmModel(FrtbExamples.together(), FrtbParams.builtIn(com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap), FrtbChoices.defaults())));
         add(cs, "frtb-compare", "FrtbCompare.compare", () -> {
             FrtbInput in = FrtbExamples.together();
-            FrtbSa.Result base = FrtbSa.run(in, FrtbParams.builtIn(), FrtbChoices.defaults());
+            FrtbSa.Result base = FrtbSa.run(in, FrtbParams.builtIn(com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap), FrtbChoices.defaults());
             List<Object> out = new ArrayList<>();
             for (FrtbChoices alt : FrtbChoices.defaults().alternatives()) {
-                out.add(FrtbCompare.compare(base, FrtbSa.run(in, FrtbParams.builtIn(), alt), alt.key()));
+                out.add(FrtbCompare.compare(base, FrtbSa.run(in, FrtbParams.builtIn(com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap), alt), alt.key()));
             }
             return out;
         });
         add(cs, "frtb-missing", "Drc.missing Rrao.missing Drc.compute Rrao.compute", () -> new Object[] {Drc.missing(), Rrao.missing(),
-            Drc.compute(FrtbExamples.case4(), FrtbParams.builtIn()), Rrao.compute(FrtbExamples.case5(), FrtbParams.builtIn())});
+            Drc.compute(FrtbExamples.case4(), FrtbParams.builtIn(com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap)), Rrao.compute(FrtbExamples.case5(), FrtbParams.builtIn(com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap))});
         add(cs, "frtb-dictionary", "FactorDictionary.resolve FactorDictionary.factors FactorDictionary.size FactorDictionary.version "
                 + "FactorDictionary.search FactorDictionary.years FactorDictionary.Factor.whole FrtbExamples.dictionary", () -> {
             FactorDictionary d = FrtbExamples.dictionary();
@@ -467,7 +467,7 @@ class QuantGoldenMarketTest {
         add(cs, "frtb-correlations", "SbmCorrelations.girrTenor SbmCorrelations.girrExact SbmCorrelations.maturity SbmCorrelations.rho "
                 + "SbmCorrelations.curvatureRho SbmCorrelations.gamma SbmCorrelations.otherSector SbmModel.Risk.ws", () -> {
             List<Object> out = new ArrayList<>();
-            FrtbParams pp = FrtbParams.builtIn();
+            FrtbParams pp = FrtbParams.builtIn(com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap);
             for (FrtbChoices ch : List.of(FrtbChoices.defaults(), FrtbChoices.defaults().with("girr-correlation", "exact"))) {
                 SbmCorrelations sc = new SbmCorrelations(pp, ch);
                 for (double tk : new double[] {0.25, 1, 5, 10}) {

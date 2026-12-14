@@ -16,8 +16,6 @@
 package com.ash.drishtiplatform.quant.simm;
 
 import com.ash.drishtiplatform.quant.QuantException;
-import com.ash.drishtiplatform.tools.codec.Hashes;
-import com.ash.drishtiplatform.api.engine.text.StrictYaml;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.TreeMap;
 
 /**
@@ -166,26 +165,34 @@ public final class SimmParams {
     }
 
     /** One version's parameters from the file's bytes; refused (QuantException) when a needed number is missing. */
-    public static SimmParams parse(byte[] yaml, Map<String, String> overrides) {
-        return read(yaml, overrides, false);
+    public static SimmParams parse(byte[] yaml, Map<String, String> overrides, Function<String, Object> reader) {
+        return read(yaml, overrides, false, reader);
     }
 
     /** The structure with missing numbers as NaN, nothing refused (the shipped template's empty Config). */
-    public static SimmParams lenient(byte[] yaml) {
-        return read(yaml, Map.of(), true);
+    public static SimmParams lenient(byte[] yaml, Function<String, Object> reader) {
+        return read(yaml, Map.of(), true, reader);
     }
 
-    private static SimmParams read(byte[] yaml, Map<String, String> overrides, boolean lenient) {
+    private static SimmParams read(byte[] yaml, Map<String, String> overrides, boolean lenient, Function<String, Object> reader) {
         Object root;
         try {
-            root = StrictYaml.read(new String(yaml, StandardCharsets.UTF_8));
+            root = reader.apply(new String(yaml, StandardCharsets.UTF_8));
         } catch (RuntimeException e) {
             throw new QuantException(QuantException.Reason.SIMM_PARAMETERS, "the SIMM parameter file is not YAML: " + e.getMessage(), e);
         }
         if (!(root instanceof Map<?, ?>)) {
             throw new QuantException(QuantException.Reason.SIMM_PARAMETERS, "the SIMM parameter file is empty");
         }
-        return new SimmParams(new Node(root), Hashes.sha256Hex(yaml), overrides, lenient);
+        return new SimmParams(new Node(root), sha256(yaml), overrides, lenient);
+    }
+
+    private static String sha256(byte[] bytes) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is part of every JDK", e);
+        }
     }
 
     /** A read-only view of one parsed YAML value (a map, a list, a scalar or nothing) with a missing-safe path. */

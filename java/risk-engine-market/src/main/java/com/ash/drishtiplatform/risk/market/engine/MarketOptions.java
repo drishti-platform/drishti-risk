@@ -146,6 +146,6 @@ record MarketOptions(List<HierarchySpec> hierarchies, PositionRules positions, V
 
     /** The JAR's FRTB-SA parameters, checked at init (a missing or broken file refuses the engine's start in words). */
     private static FrtbParams builtInFrtb() {
-        return FrtbParams.builtIn();
+        return FrtbParams.builtIn(com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap);
     }
 }

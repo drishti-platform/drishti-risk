@@ -15,8 +15,6 @@
  */
 package com.ash.drishtiplatform.quant.frtb;
 
-import com.ash.drishtiplatform.tools.codec.Hashes;
-import com.ash.drishtiplatform.api.engine.text.StrictYaml;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -30,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 
 /**
  * The FRTB-SA parameters (docs/guides/FRTB_SA_GUIDE.md section 4): the two files of the market-risk parameter set ({@code capital/frtb-sa-sbm.yaml},
@@ -268,22 +267,25 @@ public final class FrtbParams {
     }
 
     /** The parameters the product carries, without overrides. */
-    public static FrtbParams builtIn() {
-        return parse(builtIn(SBM_RESOURCE), builtIn(DRC_RESOURCE), Map.of());
+    public static FrtbParams builtIn(Function<String, Map<String, Object>> yaml) {
+        return parse(builtIn(SBM_RESOURCE), builtIn(DRC_RESOURCE), Map.of(), yaml);
     }
 
-    public static FrtbParams read(Path sbm, Path drcRrao, Map<String, String> overrides) {
+    public static FrtbParams read(Path sbm, Path drcRrao, Map<String, String> overrides, Function<String, Map<String, Object>> yaml) {
         try {
-            return parse(Files.readAllBytes(sbm), Files.readAllBytes(drcRrao), overrides);
+            return parse(Files.readAllBytes(sbm), Files.readAllBytes(drcRrao), overrides, yaml);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
-    /** The same from the files' bytes (the platform's strict YAML reader: block and flow mappings and lists, comments). */
-    public static FrtbParams parse(byte[] sbm, byte[] drcRrao, Map<String, String> overrides) {
-        Map<String, Object> s = tree(sbm);
-        Map<String, Object> d = tree(drcRrao);
+    /**
+     * The same from the files' bytes. {@code yaml} reads one file's text into its mapping (block and flow mappings and lists, comments;
+     * the host passes its strict YAML reader, so this library carries no YAML code of its own).
+     */
+    public static FrtbParams parse(byte[] sbm, byte[] drcRrao, Map<String, String> overrides, Function<String, Map<String, Object>> yaml) {
+        Map<String, Object> s = tree(sbm, yaml);
+        Map<String, Object> d = tree(drcRrao, yaml);
         Map<String, String> applied = new LinkedHashMap<>();
         for (Map.Entry<String, String> o : (overrides == null ? Map.<String, String>of() : overrides).entrySet()) {
             String path = o.getKey();
@@ -291,7 +293,12 @@ public final class FrtbParams {
             set(root, path, o.getValue());
             applied.put(path, o.getValue());
         }
-        MessageDigest md = Hashes.digest("SHA-256");
+        MessageDigest md;
+        try {
+            md = MessageDigest.getInstance("SHA-256");
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is part of every JDK", e);
+        }
         md.update(sbm);
         md.update((byte) 0);
         md.update(drcRrao);
@@ -299,9 +306,9 @@ public final class FrtbParams {
     }
 
     /** A file's mapping, every mapping in it a copy the overrides may set. */
-    private static Map<String, Object> tree(byte[] yaml) {
+    private static Map<String, Object> tree(byte[] bytes, Function<String, Map<String, Object>> yaml) {
         try {
-            return copy(StrictYaml.readMap(new String(yaml, java.nio.charset.StandardCharsets.UTF_8)));
+            return copy(yaml.apply(new String(bytes, java.nio.charset.StandardCharsets.UTF_8)));
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("the FRTB-SA parameter files are not YAML: " + e.getMessage(), e);
         }
@@ -315,8 +322,8 @@ public final class FrtbParams {
     }
 
     /** The same parameters with {@code overrides} added (a playground run; the source trees re-read from the same bytes). */
-    public static FrtbParams withOverrides(byte[] sbm, byte[] drcRrao, Map<String, String> overrides) {
-        return parse(sbm, drcRrao, overrides);
+    public static FrtbParams withOverrides(byte[] sbm, byte[] drcRrao, Map<String, String> overrides, Function<String, Map<String, Object>> yaml) {
+        return parse(sbm, drcRrao, overrides, yaml);
     }
 
     @SuppressWarnings("unchecked")
