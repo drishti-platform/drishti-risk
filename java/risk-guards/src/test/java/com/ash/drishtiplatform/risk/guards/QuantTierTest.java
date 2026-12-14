@@ -71,6 +71,28 @@ class QuantTierTest {
         assertEquals(List.of(), bad);
     }
 
+    /**
+     * The import check cannot be bypassed by a fully qualified name in the body, and the tier names no platform code: a refusal is a
+     * neutral {@code QuantException.Reason}; the DRS- code table is the host's (risk-kernel {@code QuantCodes}).
+     */
+    @Test
+    void theTierNamesNoForeignPackageInlineAndNoPlatformCode() {
+        Pattern foreign = Pattern.compile("com\\.ash\\.drishtiplatform\\.(?!quant\\b|math\\b)\\w+");
+        Pattern code = Pattern.compile("DRS-");
+        List<String> bad = new ArrayList<>();
+        for (Path p : Repo.files(QUANT.resolve("src/main"), ".java")) {
+            String text = Repo.read(p);
+            Matcher f = foreign.matcher(text);
+            while (f.find()) {
+                bad.add(Repo.rel(p) + " names " + f.group());
+            }
+            if (code.matcher(text).find()) {
+                bad.add(Repo.rel(p) + " names a DRS- code");
+            }
+        }
+        assertEquals(List.of(), bad);
+    }
+
     /** No public name of the tier is a pricer, a payoff, a Greek, a curve bootstrap or an instrument: Drishti prices nothing. */
     @Test
     void noPublicNameOfTheTierPrices() {

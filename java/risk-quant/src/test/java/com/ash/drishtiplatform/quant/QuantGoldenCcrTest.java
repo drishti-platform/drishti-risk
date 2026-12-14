@@ -521,10 +521,8 @@ class QuantGoldenCcrTest {
             TenorBucket.class, Simm.class, SimmMath.class, SimmInput.class, SimmChoices.class, SimmCompare.class, SimmExamples.class, SimmParams.class);
 
     @Test
-    void everyPublicMethodIsNamedByACase() {
-        // ExposureMath.mean was package-private when the goldens were recorded (made public only for ExposureCalc); the recorded figures use it
-        // inside every ExposureMath case, so no case names it and no golden line is re-recorded for it.
-        assertThat(GoldenSupport.uncovered(CLASSES, cases())).as("public methods no golden case names").containsOnly("ExposureMath.mean");
+    void everyPublicMethodIsNamedByACase() throws Exception {
+        assertThat(GoldenSupport.uncovered(CLASSES, cases(), "quant-refusals.txt.gz")).as("public methods no golden case names").isEmpty();
     }
 
     @Test
@@ -537,7 +535,7 @@ class QuantGoldenCcrTest {
         List<String> got = GoldenSupport.lines(cs);
         assertThat(got).hasSameSizeAs(want);
         for (int i = 0; i < want.size(); i++) {
-            assertThat(got.get(i)).as("golden line %d (%s)", i, want.get(i).split("\t")[0]).isEqualTo(want.get(i));
+            assertThat(got.get(i)).as("golden line %d (%s)", i, want.get(i).split("\t")[0]).isEqualTo(GoldenSupport.withoutCode(want.get(i)));
         }
     }
 }

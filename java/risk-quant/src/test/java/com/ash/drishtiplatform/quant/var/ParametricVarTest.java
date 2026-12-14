@@ -13,11 +13,8 @@
  *
  * See the LICENSE file in the root of this repository for the full terms.
  */
-package com.ash.drishtiplatform.risk.market.calc;
+package com.ash.drishtiplatform.quant.var;
 
-
-import com.ash.drishtiplatform.quant.var.ParametricVar;
-import com.ash.drishtiplatform.quant.var.VarCalc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.data.Offset.offset;
@@ -215,7 +212,7 @@ class ParametricVarTest {
             parts.add(p);
         }
         List<ArrayBlas> las = new ArrayList<>(List.of(DrishtiMath.javaArrayBlas()));
-        ArrayBlas nb = com.ash.drishtiplatform.risk.kernel.linalg.NativeForTest.orNull();
+        ArrayBlas nb = DrishtiMath.arrayBlas().isNative() ? DrishtiMath.arrayBlas() : null;
         if (nb != null) {
             las.add(nb);
         }

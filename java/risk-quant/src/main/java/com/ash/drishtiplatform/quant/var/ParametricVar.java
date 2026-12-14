@@ -293,7 +293,7 @@ public final class ParametricVar {
     }
 
     /** cov(p, v) in index order: equal weights {@code Σ(p−μp)(v−μ)/(N−1)}, ewma {@code Σ w(p−μp)(v−μ)}. */
-    public static double cov(double[] p, double mp, double[] v, double mv, double[] w, Settings s) {
+    static double cov(double[] p, double mp, double[] v, double mv, double[] w, Settings s) {
         int n = v.length;
         double c = 0;
         if (s.weighting() == Weighting.EQUAL) {

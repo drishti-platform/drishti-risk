@@ -35,7 +35,6 @@
 - `static Fit fit(double[], Settings)`
 - `static double cdf(double)`
 - `static double cdf(double, boolean)`
-- `static double cov(double[], double, double[], double, double[], Settings)`
 - `static double esFactor(double)`
 - `static double inverse(double)`
 - `static double inverse(double, boolean)`

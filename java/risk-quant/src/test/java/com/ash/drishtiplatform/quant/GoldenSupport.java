@@ -145,25 +145,25 @@ final class GoldenSupport {
     }
 
     /**
-     * The goldens were recorded when the refusals were plain argument errors carrying the platform's DRS- code. Quant now throws its
-     * own neutral {@code QuantException}; the host maps it (risk-kernel QuantCodes). This test-side mirror gives the recorded class and
-     * text back, so the record stays byte for byte.
+     * The goldens were recorded when the refusals were plain argument errors carrying the platform's DRS- code. Quant throws its own
+     * neutral {@code QuantException} (no code: the code table is the host's, risk-kernel {@code QuantCodes}); this class gives the
+     * recorded exception class back and renders the text without a code, and {@link #withoutCode} drops the code from a recorded line, so
+     * the two meet. The codes themselves are proven in risk-ccr ({@code QuantRefusalsReplayTest}) through the real table, against
+     * vectors recorded on the unmoved code.
      */
     static String className(Throwable e) {
         return e instanceof com.ash.drishtiplatform.quant.QuantException ? "java.lang.IllegalArgumentException" : e.getClass().getName();
     }
 
     static String message(Throwable e) {
-        if (e instanceof com.ash.drishtiplatform.quant.QuantException q) {
-            String code = switch (q.reason()) {
-                case FACTOR_DICTIONARY -> "DRS-5322";
-                case SIMM_PARAMETERS -> "DRS-5333";
-                case SIMM_LEFT_OUT -> "DRS-5331";
-                case SIMM_NEEDS_IMPLIED_VOL -> "DRS-5336";
-            };
-            return code + " " + q.getMessage();
-        }
         return e.getMessage();
+    }
+
+    private static final java.util.regex.Pattern CODE = java.util.regex.Pattern.compile("DRS-\\d{4} ");
+
+    /** A recorded line with its platform codes dropped (the recorded refusal text starts with "DRS-nnnn "). */
+    static String withoutCode(String line) {
+        return CODE.matcher(line).replaceAll("");
     }
 
     static String line(Case c) {
@@ -256,9 +256,21 @@ final class GoldenSupport {
         }
     }
 
+    /** The methods named by the cases of a recorded file (column 2 of each line, joined by +). */
+    static java.util.Set<String> namedIn(String name) throws IOException {
+        java.util.Set<String> out = new TreeSet<>();
+        for (String l : read(name)) {
+            out.addAll(Arrays.asList(l.split("\t")[1].split("\\+")));
+        }
+        return out;
+    }
+
     /** The methods no case names. */
-    static List<String> uncovered(List<Class<?>> classes, List<Case> cases) {
+    static List<String> uncovered(List<Class<?>> classes, List<Case> cases, String... moreFiles) throws IOException {
         java.util.Set<String> named = new TreeSet<>();
+        for (String f : moreFiles) {
+            named.addAll(namedIn(f));
+        }
         for (Case c : cases) {
             named.addAll(c.methods());
         }

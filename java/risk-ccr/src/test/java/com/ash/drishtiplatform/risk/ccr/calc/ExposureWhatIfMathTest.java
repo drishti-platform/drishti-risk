@@ -159,19 +159,19 @@ class ExposureWhatIfMathTest {
                 c.get("margined").asBoolean(), c.get("held_today").asDouble(), c.get("im_held").asDouble());
     }
 
-    // the worked example of EXPOSURE_GUIDE.md section 2.1 (ExposureMathTest): trade A's set, trade B a candidate
-    private static final ExposureGrid GRID = ExposureMathTest.GRID;
-    private static final int P = ExposureMathTest.P;
+    // the worked example of EXPOSURE_GUIDE.md section 2.1 (Drishti Quant's ExposureMathTest, as WorkedExample): trade A's set, trade B a candidate
+    private static final ExposureGrid GRID = WorkedExample.GRID;
+    private static final int P = WorkedExample.P;
     private static final double[][] ZERO = new double[3][P];
-    private static final double[] V_A = ExposureMathTest.matrix(ExposureMathTest.L, ExposureMathTest.A);
-    private static final double[] M_B = ExposureMathTest.matrix(ZERO, ExposureMathTest.B);
+    private static final double[] V_A = WorkedExample.matrix(WorkedExample.L, WorkedExample.A);
+    private static final double[] M_B = WorkedExample.matrix(ZERO, WorkedExample.B);
 
     private static ExposureWhatIfMath.Result workedExample(String set) {
-        double[][] enc = ExposureMath.exposure(V_A, GRID, P, ExposureMathTest.CSA, ExposureMath.Model.LAGGED);
+        double[][] enc = ExposureMath.exposure(V_A, GRID, P, WorkedExample.CSA, ExposureMath.Model.LAGGED);
         Map<String, ExposureWhatIfMath.NettingSet> sets = Map.of("NS-X", new ExposureWhatIfMath.NettingSet("NS-X", V_A, enc[0], enc[1],
-                ExposureMathTest.CSA, 0, 0));
+                WorkedExample.CSA, 0, 0));
         return ExposureWhatIfMath.of(new ExposureWhatIfMath.Scope(enc[0], enc[1], 0, 1.0), sets,
-                List.of(new ExposureWhatIfMath.Candidate("B", "B", set, M_B, 0, 1.0)), GRID, P, ExposureMathTest.TIMES, 0.75,
+                List.of(new ExposureWhatIfMath.Candidate("B", "B", set, M_B, 0, 1.0)), GRID, P, WorkedExample.TIMES, 0.75,
                 ExposureMath.Model.LAGGED, ExposureMath.Rule.KTH, "NSET:NS-X");
     }
 
@@ -192,7 +192,7 @@ class ExposureWhatIfMathTest {
         ExposureWhatIfMath.Result r = workedExample("");
         for (int i = 0; i < 3; i++) {
             double pos = 0;
-            for (double x : ExposureMathTest.B[i]) {
+            for (double x : WorkedExample.B[i]) {
                 pos += Math.max(x, 0);
             }
             assertThat(r.after().ee[i] - r.before().ee[i]).isCloseTo(pos / P, within(1e-12));   // max(B, 0) path by path, no netting with A
@@ -202,9 +202,9 @@ class ExposureWhatIfMathTest {
     @Test
     void refusalsAreInWords() {
         assertThatThrownBy(() -> workedExample("NS-Y")).hasMessageContaining("joins the netting set NS-Y, which the scope NSET:NS-X does not cover whole");
-        double[][] enc = ExposureMath.exposure(V_A, GRID, P, ExposureMathTest.CSA, ExposureMath.Model.LAGGED);
+        double[][] enc = ExposureMath.exposure(V_A, GRID, P, WorkedExample.CSA, ExposureMath.Model.LAGGED);
         assertThatThrownBy(() -> ExposureWhatIfMath.of(new ExposureWhatIfMath.Scope(enc[0], enc[1], 0, 1.0), Map.of(),
-                List.of(new ExposureWhatIfMath.Candidate("S", "short", "", new double[] {1, 2, 3}, 0, 1.0)), GRID, P, ExposureMathTest.TIMES, 0.75,
+                List.of(new ExposureWhatIfMath.Candidate("S", "short", "", new double[] {1, 2, 3}, 0, 1.0)), GRID, P, WorkedExample.TIMES, 0.75,
                 ExposureMath.Model.LAGGED, ExposureMath.Rule.KTH, "NSET:NS-X"))
                 .hasMessage("the candidate short's paths are not of the run: 3 values, the run has 6 grid dates x 4 paths = 24");
     }

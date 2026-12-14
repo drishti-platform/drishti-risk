@@ -547,10 +547,8 @@ class QuantGoldenMarketTest {
             FactorDictionary.class, FrtbChoices.class, FrtbCompare.class, FrtbExamples.class, FrtbParams.class, MethodChoices.class);
 
     @Test
-    void everyPublicMethodIsNamedByACase() {
-        // ParametricVar.cov was package-private when the goldens were recorded (made public only for its kernel-helper test); the recorded
-        // ParametricVar figures run through it, so no case names it and no golden line is re-recorded for it.
-        assertThat(GoldenSupport.uncovered(CLASSES, cases())).as("public methods no golden case names").containsOnly("ParametricVar.cov");
+    void everyPublicMethodIsNamedByACase() throws Exception {
+        assertThat(GoldenSupport.uncovered(CLASSES, cases())).as("public methods no golden case names").isEmpty();
     }
 
     @Test

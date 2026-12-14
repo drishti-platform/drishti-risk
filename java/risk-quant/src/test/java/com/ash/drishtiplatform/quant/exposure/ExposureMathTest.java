@@ -13,15 +13,8 @@
  *
  * See the LICENSE file in the root of this repository for the full terms.
  */
-package com.ash.drishtiplatform.risk.ccr.calc;
+package com.ash.drishtiplatform.quant.exposure;
 
-import com.ash.drishtiplatform.quant.exposure.CsaTerms;
-import com.ash.drishtiplatform.quant.exposure.ExposureGrid;
-import com.ash.drishtiplatform.quant.exposure.ExposureMath;
-
-import com.ash.drishtiplatform.quant.exposure.CsaTerms;
-import com.ash.drishtiplatform.quant.exposure.ExposureGrid;
-import com.ash.drishtiplatform.quant.exposure.ExposureMath;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
