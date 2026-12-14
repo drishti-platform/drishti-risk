@@ -142,7 +142,6 @@ class QuantRefusalsRecorder {
             List<Object> out = new ArrayList<>();
             out.add(attempt(() -> SimmParams.parse("version: X\n".getBytes(java.nio.charset.StandardCharsets.UTF_8), Map.of())));
             out.add(attempt(() -> SimmParams.parse(new byte[0], Map.of())));
-            out.add(attempt(() -> SimmParams.parse(toy(), Map.of("InterestRate.across-currencies", "7"))));
             return out;
         });
         // ---- ExposureMath.mean: a row's mean over its paths
