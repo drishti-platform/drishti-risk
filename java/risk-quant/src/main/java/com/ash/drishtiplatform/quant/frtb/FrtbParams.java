@@ -251,9 +251,9 @@ public final class FrtbParams {
 
     /** Reads the two files; {@code overrides} ({@code path → value}, may be empty) are set on the trees before they are checked. */
     /** The SBM parameter file the product carries (Basel MAR21, the market-risk parameter set's capital/frtb-sa-sbm.yaml). */
-    public static final String SBM_RESOURCE = "/com/ash/drishtiplatform/risk/market/frtb/params/frtb-sa-sbm.yaml";
+    public static final String SBM_RESOURCE = "/com/ash/drishtiplatform/quant/frtb/params/frtb-sa-sbm.yaml";
     /** The DRC and RRAO parameter file the product carries (Basel MAR22 and MAR23). */
-    public static final String DRC_RESOURCE = "/com/ash/drishtiplatform/risk/market/frtb/params/frtb-sa-drc-rrao.yaml";
+    public static final String DRC_RESOURCE = "/com/ash/drishtiplatform/quant/frtb/params/frtb-sa-drc-rrao.yaml";
 
     /** A parameter file the product carries, as bytes. */
     public static byte[] builtIn(String resource) {
