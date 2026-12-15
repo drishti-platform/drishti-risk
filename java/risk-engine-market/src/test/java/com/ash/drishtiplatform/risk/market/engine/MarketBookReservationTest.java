@@ -51,6 +51,8 @@ class MarketBookReservationTest {
     static final int SCENARIOS = 509;
     static final long MB = 1L << 20;
     static final long ESTIMATE = 16 * MB + 16L * SCENARIOS * POSITIONS;
+    /** A kept book's build: its rows are the host's scratch, so it reserves what it holds per row beside them. */
+    static final long KEPT_ESTIMATE = 16 * MB + MarketSession.KEPT_ROW_BYTES * POSITIONS;
     static final List<String> CURRENCIES = List.of("USD", "EUR", "GBP", "JPY", "CAD");
 
     @TempDir
@@ -75,7 +77,8 @@ class MarketBookReservationTest {
             System.out.printf("market-risk book at %,d positions x %,d scenarios: build estimate %,d bytes (peak reserved %,d); held after"
                     + " the build %,d bytes (skeleton %,d; mapped rows %,d not counted); session memoryBytes %,d%n", POSITIONS, SCENARIOS,
                     ESTIMATE, budget.peak(), held, skeleton, b.book().vectorBytes(), s.memoryBytes());
-            assertThat(budget.peak()).as("the build reserved its transient while it built").isGreaterThanOrEqualTo(ESTIMATE);
+            assertThat(budget.peak()).as("the build reserved its transient while it built (a kept book's rows are the host's scratch)")
+                    .isGreaterThanOrEqualTo(KEPT_ESTIMATE).isLessThan(ESTIMATE);
             assertThat(skeleton).as("the mapped rows are the host's pages, not the session's heap").isEqualTo(b.book().heapBytes() - b.book().vectorBytes());
             assertThat(held).as("the ledger holds the book's held bytes").isBetween(skeleton, now);
             assertThat(held).as("the ledger holds the skeleton, not the build estimate").isLessThan(ESTIMATE / 4);
@@ -148,8 +151,13 @@ class MarketBookReservationTest {
 
     /** One scenario set of 509 business dates, {@code n} positions over 5 desks, FX for four currencies; every other input absent. */
     static Cases.Case given(KitHost host, String tier, int n, HostControl[] cancel) {
+        return given(host, tier, n, SCENARIOS, cancel);
+    }
+
+    /** The same with {@code scenarios} scenarios (the P&amp;L of a position computed on read, as ever). */
+    static Cases.Case given(KitHost host, String tier, int n, int scenarios, HostControl[] cancel) {
         List<String> dates = new ArrayList<>();
-        for (LocalDate d = LocalDate.parse("2024-01-02"); dates.size() < SCENARIOS; d = d.plusDays(1)) {
+        for (LocalDate d = LocalDate.parse("2024-01-02"); dates.size() < scenarios; d = d.plusDays(1)) {
             if (d.getDayOfWeek() != DayOfWeek.SATURDAY && d.getDayOfWeek() != DayOfWeek.SUNDAY) {
                 dates.add(d.toString());
             }
@@ -164,7 +172,7 @@ class MarketBookReservationTest {
             m.put("CURRENCY", "USD");
             m.put("DESK", "D" + (i % 5));
             m.put("TT_BOOK", "B" + (i % 37));
-            m.put("PNL", new Pnl(i, cancel));
+            m.put("PNL", new Pnl(i, scenarios, cancel));
             vectors.add(m);
         }
         List<Map<String, Object>> fx = new ArrayList<>();
@@ -174,7 +182,7 @@ class MarketBookReservationTest {
             fx.add(Map.of("FX_SCENARIO_ID", "FX-" + CURRENCIES.get(k), "SCENARIO_SET_ID", "HS-509", "CURRENCY", CURRENCIES.get(k), "RATE", rate,
                     "RATES", new AbstractList<Double>() {
                         @Override public Double get(int s) { return rate * (1 + 0.001 * ((s % 11) - 5)); }
-                        @Override public int size() { return SCENARIOS; }
+                        @Override public int size() { return scenarios; }
                     }));
         }
         Map<String, List<Map<String, Object>>> rows = new TreeMap<>();
@@ -186,7 +194,7 @@ class MarketBookReservationTest {
         options.put("vector-tier", tier);
         options.put("hierarchies", List.of(Map.of("id", "MGMT", "title", "Management", "levels", "DESK", "level-names", "desk", "ids", "leaf",
                 "root-id", "BANK", "root-name", "Bank")));
-        return new Cases.Case("market-risk/book-reservation", "market-risk", null, "book-reservation-" + tier + "-" + n, "a unit test", false,
+        return new Cases.Case("market-risk/book-reservation", "market-risk", null, "book-reservation-" + tier + "-" + n + (scenarios == SCENARIOS ? "" : "-" + scenarios), "a unit test", false,
                 new Cases.Given(Map.of("date", "2026-01-13"), options, rows, Map.of(), Map.of()),
                 new Cases.Ask(List.of("headline"), Map.of(), "all", 0), Map.of("status", "complete"), null, List.of(),
                 new Cases.Laws(null, Set.of(), null), null);
@@ -195,10 +203,12 @@ class MarketBookReservationTest {
     /** A position's scenario P&amp;L, computed on read (nothing stored); its first read cancels {@code cancel[0]} when set. */
     static final class Pnl extends AbstractList<Double> implements java.util.RandomAccess {
         private final int row;
+        private final int size;
         private final HostControl[] cancel;
 
-        Pnl(int row, HostControl[] cancel) {
+        Pnl(int row, int size, HostControl[] cancel) {
             this.row = row;
+            this.size = size;
             this.cancel = cancel;
         }
 
@@ -212,7 +222,7 @@ class MarketBookReservationTest {
 
         @Override
         public int size() {
-            return SCENARIOS;
+            return size;
         }
     }
 }

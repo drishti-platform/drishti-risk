@@ -26,7 +26,7 @@ import java.util.List;
  *
  * <p>Immutable once built ({@link Builder}), so any number of readers sum at once without locks. Knows vectors, not VaR.
  */
-public final class VectorStore implements Vectors {
+public final class VectorStore implements RowStore.Cuttable {
 
     private final int width;
     private final int rows;
@@ -131,7 +131,7 @@ public final class VectorStore implements Vectors {
     }
 
     /** Builds a store row by row, within a memory budget; the chunks are allocated as rows arrive (no pre-sizing needed). */
-    public static final class Builder {
+    public static final class Builder implements RowStore {
         private final int width;
         private final int rowsPerChunk;
         private final long budgetBytes;
@@ -155,15 +155,23 @@ public final class VectorStore implements Vectors {
             this.budgetBytes = budgetBytes;
         }
 
+        @Override
         public int width() {
             return width;
         }
 
+        @Override
         public int rows() {
             return rows;
         }
 
+        @Override
+        public Vectors ordered(int[] order, boolean sorted) {
+            return sorted ? build() : permuted(order);
+        }
+
         /** Adds a row ({@code values[0..width)}; a shorter vector is padded with NaN); returns its ordinal. */
+        @Override
         public int add(double[] values, int length) {
             long need = (long) (rows + 1) * width * Double.BYTES;
             if (need > budgetBytes) {

@@ -22,11 +22,13 @@ import com.ash.drishtiplatform.api.engine.Image;
 import com.ash.drishtiplatform.api.engine.ImageWriter;
 import com.ash.drishtiplatform.api.engine.RowSet;
 import com.ash.drishtiplatform.risk.kernel.vector.MappedMatrix;
+import com.ash.drishtiplatform.risk.kernel.vector.RowStore;
 import com.ash.drishtiplatform.risk.kernel.vector.Vectors;
 import com.ash.drishtiplatform.risk.market.calc.VarHotFile;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.util.function.IntFunction;
 
 /**
  * A book in the host's kept image (ENGINE_SPEC 18 rule 8; R2 speed design 2.3): the hot layout Drishti's VaR keeps a date in
@@ -90,8 +92,50 @@ final class MarketImage {
         };
     }
 
+    /**
+     * The rows of a book built into this image: each store the host's scratch rows ({@link ImageWriter#scratch}), never the heap. The
+     * writer's {@code ENG-5003} (the disk's bound) reaches the builder as a {@link Refused}, which the session turns back.
+     */
+    static IntFunction<RowStore> rows(ImageWriter w) {
+        return width -> {
+            try {
+                return new ScratchStore(w.scratch("rows", width));
+            } catch (EngineException e) {
+                throw new Refused(e);
+            }
+        };
+    }
+
+    /** An engine refusal inside a build step that declares none (a row added to the scratch): carried out as is. */
+    static final class Refused extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        private final transient EngineException refusal;
+
+        Refused(EngineException refusal) {
+            super(refusal.getMessage(), refusal);
+            this.refusal = refusal;
+        }
+
+        EngineException refusal() {
+            return refusal;
+        }
+
+        /** The refusal anywhere in {@code e}'s causes (a build may wrap what a step throws), else null. */
+        static EngineException in(Throwable e) {
+            for (Throwable t = e; t != null; t = t.getCause()) {
+                if (t instanceof Refused r) {
+                    return r.refusal;
+                }
+                if (t instanceof EngineException x && t != e) {
+                    return x;
+                }
+            }
+            return null;
+        }
+    }
+
     /** The pieces a mapped matrix of this shape is cut into ({@link MappedMatrix#open}): a sum splits by them, so the same bits. */
-    private static int pieces(int rows, int width, int bytes) {
+    static int pieces(int rows, int width, int bytes) {
         long rowBytes = (long) Math.max(1, width) * bytes;
         int per = (int) Math.max(1, (Integer.MAX_VALUE - 4096L) / rowBytes);
         return rows == 0 ? 1 : Math.max(1, (rows + per - 1) / per);

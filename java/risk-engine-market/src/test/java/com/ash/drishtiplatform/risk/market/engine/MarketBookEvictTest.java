@@ -34,7 +34,8 @@ import org.junit.jupiter.api.io.TempDir;
 class MarketBookEvictTest {
 
     static final int POSITIONS = 2_000;
-    static final long NEED = 16L * MarketBookReservationTest.MB + 16L * MarketBookReservationTest.SCENARIOS * POSITIONS;
+    /** A kept book's build transient (its rows are the host's scratch): what the session reserves while it builds. */
+    static final long NEED = 16L * MarketBookReservationTest.MB + MarketSession.KEPT_ROW_BYTES * POSITIONS;
 
     @TempDir
     Path work;

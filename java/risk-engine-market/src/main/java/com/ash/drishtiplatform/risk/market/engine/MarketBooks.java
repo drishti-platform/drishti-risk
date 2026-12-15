@@ -22,6 +22,8 @@ import com.ash.drishtiplatform.api.engine.Filter;
 import com.ash.drishtiplatform.api.engine.InputTable;
 import com.ash.drishtiplatform.risk.kernel.scope.PositionRules;
 import com.ash.drishtiplatform.risk.kernel.vector.ParallelSums;
+import com.ash.drishtiplatform.risk.kernel.vector.RowStore;
+import com.ash.drishtiplatform.risk.kernel.vector.VectorStore;
 import com.ash.drishtiplatform.risk.market.calc.CurrencyBook;
 import com.ash.drishtiplatform.risk.market.calc.CurrencyTotals;
 import com.ash.drishtiplatform.risk.market.calc.ScenarioFx;
@@ -31,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
 
 /**
  * Builds one book: the date's rows of one scenario set, cut to the newest N scenarios, in USD or converted to the reporting currency,
@@ -88,8 +91,8 @@ final class MarketBooks {
         }
         ScenarioFx wfx = new ScenarioFx(w, cutRates);
         String label = set.id() + (w == scen.size() ? "" : "/" + w);
-        HeapBook heap = () -> {
-            VarBook.Builder b = new VarBook.Builder(day.date, label, cut, MarketOptions.ROWS_PER_CHUNK, Long.MAX_VALUE).clock(clock);
+        BookBuild heap = store -> {
+            VarBook.Builder b = new VarBook.Builder(day.date, label, cut, store.apply(cut.size())).clock(clock);
             b.columnHierarchies(o.hierarchies(), matured ? java.util.Map.of() : day.nodeLimits);
             b.currencyRates(c -> wfx.rates(c).orElse(null));
             PositionRules rules = o.positions();
@@ -126,12 +129,12 @@ final class MarketBooks {
             control.progress(0.9, "building the book of " + label);
             return b.build(sums);
         };
-        // the mapped tier: the book's rows and aggregates in the host's kept image (found, or built once from the heap book and written)
+        // the mapped tier: the book's rows and aggregates in the host's kept image (found, or built once, its rows in the host's scratch, and written)
         String tag = "|" + label + "|" + visibility;
         if (matured) {
-            return new Built(heap.build(), cut, wfx, o.calc());           // USD, on the heap (VarLoader.maturedBook)
+            return new Built(heap.build(HEAP), cut, wfx, o.calc());       // USD, on the heap (VarLoader.maturedBook)
         }
-        VarBook usd = o.float32Rows() ? images.book("book|USD" + tag, heap) : heap.build();
+        VarBook usd = o.float32Rows() ? images.book("book|USD" + tag, heap) : heap.build(HEAP);
         if (currency == null || currency.isBlank() || "USD".equalsIgnoreCase(currency)) {
             return new Built(usd, cut, wfx, o.calc());
         }
@@ -141,9 +144,9 @@ final class MarketBooks {
             return null;
         }
         // converted from the USD book's float32 rows (as the host's mapped tier converts), kept as its own image
-        HeapBook convert = () -> CurrencyBook.convert(usd, rep, new VarBook.Builder(day.date, label, cut, MarketOptions.ROWS_PER_CHUNK,
-                Long.MAX_VALUE).clock(clock), sums).book();
-        VarBook converted = o.float32Rows() ? images.book("book|" + currency.toUpperCase(java.util.Locale.ROOT) + tag, convert) : convert.build();
+        BookBuild convert = store -> CurrencyBook.convert(usd, rep, new VarBook.Builder(day.date, label, cut, store.apply(cut.size())).clock(clock),
+                sums).book();
+        VarBook converted = o.float32Rows() ? images.book("book|" + currency.toUpperCase(java.util.Locale.ROOT) + tag, convert) : convert.build(HEAP);
         usd.close();
         return new Built(converted, cut, wfx, o.calc());
     }
@@ -171,16 +174,22 @@ final class MarketBooks {
                 && s.id().startsWith(prefix);
     }
 
-    /** Builds a book on the heap (its rows read from the inputs, or converted from another book). */
+    /** The rows of a heap book: float64 chunks on the heap, as the heap tier and the matured book have always held them. */
+    static final IntFunction<RowStore> HEAP = w -> new VectorStore.Builder(w, MarketOptions.ROWS_PER_CHUNK, Long.MAX_VALUE);
+
+    /**
+     * Builds a book (its rows read from the inputs, or converted from another book) gathering its rows in the store {@code rows} makes
+     * for a width: the heap ({@link #HEAP}), or the host's scratch rows when the book goes into a kept image ({@link MarketImage#rows}).
+     */
     @FunctionalInterface
-    interface HeapBook {
-        VarBook build() throws EngineException;
+    interface BookBuild {
+        VarBook build(IntFunction<RowStore> rows) throws EngineException;
     }
 
-    /** The session's kept books: the image of {@code name} found, or built once from {@code heap} and written; the book read from it. */
+    /** The session's kept books: the image of {@code name} found, or built once (its rows in the host's scratch) and written; the book read from it. */
     @FunctionalInterface
     interface Images {
-        VarBook book(String name, HeapBook heap) throws EngineException;
+        VarBook book(String name, BookBuild build) throws EngineException;
     }
 
     /**
