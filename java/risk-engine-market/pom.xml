@@ -26,6 +26,10 @@
   <description>The market-risk engine against engine-api (product id drishti-risk-market, separately licensable): a descriptor and a thin Engine over risk-market. The package phase writes the one engine JAR a host copies into lib/engines: this module, risk-api, risk-kernel and risk-market, with the private libraries merged in; the platform packages (engine-api, drishti-tools, Lake, Rachana) are the host's and never inside.</description>
   <properties>
     <automatic.module.name>com.ash.drishtiplatform.risk.market.engine</automatic.module.name>
+    <!-- the market-risk engine asks the host for scratch rows (ImageWriter.scratch, API 0.1.10) -->
+    <engine.api.built>0.1.10</engine.api.built>
+    <!-- tags the default test run leaves out: load (benches, profiles: run by name) and heap-ceiling (its own JVM below); -Dsurefire.excluded= runs them -->
+    <surefire.excluded>load,heap-ceiling</surefire.excluded>
   </properties>
   <dependencies>
     <dependency><groupId>com.ash.drishtiplatform.risk</groupId><artifactId>risk-market</artifactId></dependency>
@@ -46,6 +50,25 @@
             <path><groupId>com.ash.drishtiplatform.api.engine</groupId><artifactId>engine-processor</artifactId><version>${drishti.engine.version}</version></path>
           </annotationProcessorPaths>
         </configuration>
+      </plugin>
+      <plugin>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <excludedGroups>${surefire.excluded}</excludedGroups>
+        </configuration>
+        <executions>
+          <!-- a kept book's build in a heap of 128 MB: rows ten times the heap stream to the host's scratch (KeptBuildHeapCeilingTest) -->
+          <execution>
+            <id>heap-ceiling</id>
+            <phase>test</phase>
+            <goals><goal>test</goal></goals>
+            <configuration>
+              <groups>heap-ceiling</groups>
+              <excludedGroups>load</excludedGroups>
+              <argLine>-Xmx128m -Djava.io.tmpdir=${project.build.directory}/tmp</argLine>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
       <plugin>
         <artifactId>maven-jar-plugin</artifactId>

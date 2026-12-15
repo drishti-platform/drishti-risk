@@ -107,6 +107,8 @@ public final class MarketSession implements Session, Explaining {
     /** The calling thread's in-flight ask: how deep it is entered and the books it has pinned (released when it leaves). */
     private final ThreadLocal<Scope> scope = new ThreadLocal<>();
     /** The book being built now (guarded by {@code books}); null between builds. */
+    /** What a kept build holds per row beside the host's scratch rows (its ids, columns and row texts), measured by KeptBuildHeapProfile, rounded up. */
+    static final long KEPT_ROW_BYTES = 1_536;
     private Building building;
     /** The session's books whose rows are the host's mapped pages (identity). */
     private final Set<com.ash.drishtiplatform.risk.market.calc.VarBook> mapped = java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
@@ -696,7 +698,9 @@ public final class MarketSession implements Session, Explaining {
             // the build's transient (the heap book's float64 rows and the builder's scratch), reserved only while a book is built on the
             // heap; a found image builds nothing. Once built the reservation is the book's held bytes (a mapped book: its skeleton)
             long need = 16L * 1024 * 1024 + 2L * 8 * (long) set.dates().size() * Math.max(0, day.vectorRows());
-            building = new Building(need, "market-risk book " + key, key);
+            // a kept book's rows are the host's scratch, never the heap: its transient is what the builder holds per row beside them
+            long keptNeed = 16L * 1024 * 1024 + KEPT_ROW_BYTES * (long) Math.max(0, day.vectorRows());
+            building = new Building(need, keptNeed, "market-risk book " + key, key);
             try {
                 if (!engine.options().float32Rows() || matured) {
                     building.take();                                    // the heap tier and the matured book: built on the heap here
@@ -727,6 +731,7 @@ public final class MarketSession implements Session, Explaining {
     /** The reservation of the book being built (under the books' lock): taken at its first heap build, then sized to what is held. */
     private final class Building {
         private final long need;
+        private final long keptNeed;
         private final String what;
         private MemoryBudget.Reservation hold;
         /** The books this build read from a host-leased image (their rows mapped). */
@@ -734,8 +739,9 @@ public final class MarketSession implements Session, Explaining {
 
         private final MarketBooks.Key key;
 
-        Building(long need, String what, MarketBooks.Key key) {
+        Building(long need, long keptNeed, String what, MarketBooks.Key key) {
             this.need = need;
+            this.keptNeed = keptNeed;
             this.what = what;
             this.key = key;
         }
@@ -744,6 +750,13 @@ public final class MarketSession implements Session, Explaining {
         void take() throws EngineException {
             if (hold == null) {
                 hold = reserveOrEvict(need, what);
+            }
+        }
+
+        /** Reserves the transient of a kept book's build (its rows are the host's scratch: the builder's per-row bookkeeping only). */
+        void takeKept() throws EngineException {
+            if (hold == null) {
+                hold = reserveOrEvict(keptNeed, what);
             }
         }
 
@@ -797,21 +810,33 @@ public final class MarketSession implements Session, Explaining {
      * nothing read), else built on the heap once, written through the host's writer and read back from the image; the heap book is then
      * released, so the session's heap holds the book's skeleton only.
      */
-    private com.ash.drishtiplatform.risk.market.calc.VarBook kept(String name, MarketBooks.HeapBook heap) throws EngineException {
+    private com.ash.drishtiplatform.risk.market.calc.VarBook kept(String name, MarketBooks.BookBuild build) throws EngineException {
         com.ash.drishtiplatform.api.engine.Kept kept = engine.context().kept();
         long t0 = engine.context().clock().millis();
         java.util.Optional<com.ash.drishtiplatform.api.engine.Image> found = kept.find(this, name);
-        com.ash.drishtiplatform.api.engine.Image image = found.isPresent() ? found.get() : kept.build(this, name, w -> {
-            building.take();
-            com.ash.drishtiplatform.risk.market.calc.VarBook h = heap.build();
-            try {
-                com.ash.drishtiplatform.risk.market.calc.VarHotFile.write(MarketImage.sink(w), h, null, engine.context().clock());
-            } catch (IOException e) {
-                throw MarketImage.failed(name, e);
-            } finally {
-                h.close();
+        com.ash.drishtiplatform.api.engine.Image image;
+        try {
+            image = found.isPresent() ? found.get() : kept.build(this, name, w -> {
+                building.takeKept();
+                com.ash.drishtiplatform.risk.market.calc.VarBook h = build.build(MarketImage.rows(w));
+                try {
+                    com.ash.drishtiplatform.risk.market.calc.VarHotFile.write(MarketImage.sink(w), h, null, engine.context().clock());
+                } catch (IOException e) {
+                    if (e.getCause() instanceof EngineException refused) {
+                        throw refused;                                  // the host's refusal (its disk bound), in its own words
+                    }
+                    throw MarketImage.failed(name, e);
+                } finally {
+                    h.close();
+                }
+            });
+        } catch (RuntimeException e) {
+            EngineException refused = MarketImage.Refused.in(e);
+            if (refused == null) {
+                throw e;
             }
-        });
+            throw refused;                                              // a row the host's scratch refused: ENG-5003, not a fault
+        }
         try {
             com.ash.drishtiplatform.risk.market.calc.VarBook book = com.ash.drishtiplatform.risk.market.calc.VarHotFile.open(MarketImage.parts(image),
                     engine.context().clock().millis() - t0);

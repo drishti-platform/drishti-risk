@@ -135,7 +135,7 @@ public final class MultiSums {
         if (store instanceof SetSums ss && ss.sumsSets()) {
             return 0;
         }
-        if (store instanceof VectorStore || store instanceof MappedMatrix) {
+        if (store instanceof VectorStore || store instanceof MappedMatrix || store instanceof RowStore.Cuttable) {
             return 1;
         }
         if (store instanceof PermutedVectors p) {

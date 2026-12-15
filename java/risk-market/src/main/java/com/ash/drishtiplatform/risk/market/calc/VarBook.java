@@ -23,6 +23,7 @@ import com.ash.drishtiplatform.risk.kernel.vector.MappedMatrix;
 import com.ash.drishtiplatform.risk.kernel.vector.OrdinalSet;
 import com.ash.drishtiplatform.risk.kernel.vector.MultiSums;
 import com.ash.drishtiplatform.risk.kernel.vector.ParallelSums;
+import com.ash.drishtiplatform.risk.kernel.vector.RowStore;
 import com.ash.drishtiplatform.risk.kernel.vector.VectorStore;
 import com.ash.drishtiplatform.risk.kernel.vector.Vectors;
 import java.nio.file.Path;
@@ -1055,7 +1056,7 @@ public final class VarBook {
         private final LocalDate businessDate;
         private final String scenarioSet;
         private final List<LocalDate> scenarioDates;
-        private final VectorStore.Builder vectors;
+        private final RowStore vectors;
         private final java.util.concurrent.locks.ReentrantLock lock = new java.util.concurrent.locks.ReentrantLock();
         private final List<String> ids = new ArrayList<>();
         private Columns.Builder tradeCols = new Columns.Builder(TRADE_TEXTS, TRADE_NUMBERS);
@@ -1073,10 +1074,18 @@ public final class VarBook {
 
         /** A date held on the heap, in float64 chunks of {@code rowsPerChunk} rows, within {@code budgetBytes} (8 bytes a value). */
         public Builder(LocalDate businessDate, String scenarioSet, List<LocalDate> scenarioDates, int rowsPerChunk, long budgetBytes) {
+            this(businessDate, scenarioSet, scenarioDates, new VectorStore.Builder(scenarioDates.size(), rowsPerChunk, budgetBytes));
+        }
+
+        /**
+         * A date whose rows gather in {@code rows} (the host's scratch rows, or a heap store): the book built from it is the same book,
+         * bit for bit, as the heap one.
+         */
+        public Builder(LocalDate businessDate, String scenarioSet, List<LocalDate> scenarioDates, RowStore rows) {
             this.businessDate = businessDate;
             this.scenarioSet = scenarioSet;
             this.scenarioDates = scenarioDates;
-            this.vectors = new VectorStore.Builder(scenarioDates.size(), rowsPerChunk, budgetBytes);
+            this.vectors = rows;
         }
 
         public int width() {
@@ -1217,7 +1226,7 @@ public final class VarBook {
             Map<String, Node> nodes = nodes(rows, units, limits, books);
             String[] positionIds = pids.toArray(new String[0]);
             Columns pcols = pc.build();
-            VectorStore store = sorted ? vectors.build() : vectors.permuted(order);
+            Vectors store = vectors.ordered(order, sorted);
             Map<String, double[]> agg = aggregates(store, books, nodes, sums);
             CurrencyTotals ct = currencyRates == null ? null : CurrencyTotals.build(store, tcols, books, nodes, currencyRates);
             long ms = clock == null ? 0 : clock.millis() - t0;
