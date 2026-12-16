@@ -11,7 +11,7 @@ about: >-
 publisher: { id: com.ash.drishtiplatform.risk, name: Drishti Risk }
 product: drishti-risk-market
 api: "0.1.10"
-platform: { tools: "1.1", math: "0.1" }
+platform: { tools: "1.1", math: "0.2" }
 codes: RSK
 snapshot:
   dimensions: [ { name: date, type: date, label: Business date } ]

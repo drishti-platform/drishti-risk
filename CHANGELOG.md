@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-15)
 
 **Streamed kept-book builds (Drishti i11 V2).** Kept books are built by streaming: the scenario rows go to the host's scratch (engine API 0.1.10, a file beside the image) and never sit on the heap; the image is byte-identical to the one built from rows on the heap (eight golden cases and an end-to-end ask, by SHA-256). The kept build reserves 16 MB plus 1,536 bytes a position instead of the rows times their values; a disk too full for the rows refuses the ask with `ENG-5003` in words. New in the kernel: `RowStore` (and the marker `RowStore.Cuttable`, so a scratch-backed book sums with the same BLAS path as a heap book). A 10,000-trade, 17,000-scenario book (1.36 GB of rows) builds under `-Xmx128m`.
 
