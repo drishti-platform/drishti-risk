@@ -4,8 +4,9 @@ name: Drishti Risk
 summary: >-
   Market risk and counterparty credit risk as engines: historical and parametric VaR, ES, backtesting, stress windows, intraday, what-if,
   FRTB-SA, SIMM, exposure (EE, EPE, PFE), pre-deal checks and limits, each figure explained and with its formula workbook. Delivered to a
-  host as one JAR that registers the engines market-risk and ccr on the engine API; usable by an embedder through its own facade.
+  host as two engine JARs that register the engines market-risk and ccr on the engine API; usable by an embedder through its own facade.
 status: the market-risk and ccr engines are built, proven by the engine kit and by recorded cases of Drishti's own figures; the liquidity and climate lines are modules with no registered engine
+docs: [README.md, docs/quant/README.md, docs/quant/MEASURES.md, java/SPLIT_EXEMPTIONS.md]
 coordinates: {groupId: com.ash.drishtiplatform.risk, package: com.ash.drishtiplatform.risk (+ .spi, .contract, .table, .explain, .workbook), bom: com.ash.drishtiplatform.risk:risk-bom}
 java: 21
 modules: [risk-api, risk-quant, risk-kernel, risk-market, risk-ccr, risk-liquidity, risk-climate, risk-engine-market, risk-engine-ccr, risk-engine-liquidity, risk-engine-climate, risk-bom, risk-guards]
@@ -21,31 +22,55 @@ licence: proprietary (LICENSE)
 
 Author: Ashutosh Sinha. Proprietary. All rights reserved (see [LICENSE](LICENSE)).
 
-The product is built and proven without any host: it compiles against the engine API (`com.ash.drishtiplatform.api.engine:engine-api`, JDK only) and, as
-provided platform libraries, drishti-tools' `tools-xlsx`, `tools-codec` and `tools-files`, Lake's contract model and Rachana core. A host receives
-**two files**, `drishti-risk-market-<version>.jar` and `drishti-risk-ccr-<version>.jar`, copied into its engine lib folder; each registers one engine
-(`market-risk`, `ccr`) over the shared risk kernel, and each has its own product id (`drishti-risk-market`, `drishti-risk-ccr`) that a host's licence
-must grant. The Drishti Banking application pins this repository (`drishti.risk.version`) and installs the two JARs into its own folder.
+Drishti Risk computes the figures a risk desk and its regulators ask for, from the numbers a customer's systems supply, and shows the work.
+It never prices: scenario P&L, simulated exposure paths and sensitivities come in; every figure, its explanation and its formula workbook go out.
 
-Drishti Risk builds on Drishti API (`drishti.engine.version`), Drishti Tools and Drishti Lake (`java/pom.xml`); the versions that go together are in the index repository's [COMPATIBILITY.md](https://github.com/drishti-platform/drishti-platform/blob/main/COMPATIBILITY.md).
+| Line | Engine id (product id) | What it answers |
+|---|---|---|
+| Market risk | `market-risk` (`drishti-risk-market`) | historical and parametric VaR and ES on any scope of a hierarchy (headline, components, marginal and incremental figures, horizons, confidence levels), stress windows, backtests and the regulatory traffic light, the official history and statistics, the intraday overlay, what-if on supplied vectors, system baskets, currencies and scenario FX, sensitivity ladders, FRTB-SA, the regulatory report, limits |
+| Counterparty credit risk | `ccr` (`drishti-risk-ccr`) | exposure profiles from supplied simulator paths (EE, EPE, EEPE, PFE), contributions by netting set, counterparty and trade, netting and collateral (CSA terms), the official exposure, what-if on the paths, the pre-deal check, SIMM (totals, products, risk classes, buckets, factors, add-ons, versions), the SA-CCR and FVA playgrounds |
+| Liquidity, climate | none yet | modules with no engine registered; their engine JARs carry no descriptor |
+
+Every engine here is built on the engine API (`com.ash.drishtiplatform.api.engine:engine-api`, JDK only) and proven without any host by the API's kit. Both
+declare `explain` and `workbook`: a figure carries the rows and formula steps that made it, and a workbook recomputes it with live formulas. The exact
+inputs, outputs, parameters and refusal codes of each engine are in its descriptor (`java/risk-engine-market/src/main/resources/META-INF/drishti-engine/market-risk.engine.yaml`,
+`java/risk-engine-ccr/src/main/resources/META-INF/drishti-engine/ccr.engine.yaml`); a host shows them.
+
+## How a host or an application uses it
+
+A host receives **two files**, `drishti-risk-market-<version>.jar` and `drishti-risk-ccr-<version>.jar`, built by the `package` phase of `risk-engine-market` and
+`risk-engine-ccr` into their `target/` folders. Copy them into the host's engine lib folder: each registers one engine over the shared kernel, checks the versions it
+was built against, and needs the product id (`drishti-risk-market`, `drishti-risk-ccr`) in the host's licence. The platform libraries (engine API, Drishti Tools, Lake, Rachana, Drishti Math with its OpenBLAS natives)
+are the host's and are never inside the JARs; Drishti Quant and the risk kernel are. The Drishti Banking application pins this repository (`drishti.risk.version`) and
+installs the two JARs into its own engines folder; it is never a Maven dependency of a host. An embedder with no host calls the facade of `risk-api` (`RiskRuntime`, `RiskDay`, `MeasureQuery`).
 
 ## Modules
 
 | Module | What it holds |
 |---|---|
-| `risk-api` | the embedder's facade (`RiskRuntime`, `RiskDay`, `MeasureQuery`), the module SPI (`RiskModule`, `Measure`, `Explainer`, `Playground`, `LimitRule`, `ReportDefinition`), contract names and `RiskException`; depends on engine-api only |
+| `risk-api` | the embedder's facade (`RiskRuntime`, `RiskDay`, `MeasureQuery`, `Scope`, `Lens`), the module SPI (`RiskModule`, `Measure`, `Explainer`, `Playground`, `LimitRule`, `ReportDefinition`, `Book`), contract names and `RiskException`; depends on engine-api only |
 | `risk-quant` | Drishti Quant, the one home of finance formulas: VaR, ES, backtests, stress windows, exposure, SIMM and FRTB-SA maths as pure functions over arrays; depends on Drishti Math and the JDK only, never prices, bundled into each engine JAR ([docs/quant](docs/quant/README.md)) |
-| `risk-kernel` | what every line of business shares: scenario-vector stores and deterministic sums, linear algebra (pure Java always, OpenBLAS when it loads), scopes and hierarchies from promoted columns, limits, method choices, the playground workbook framework |
-| `risk-market` | historical and parametric VaR and ES (the ranked tail rule and an optional smoothed tail rule), backtesting, stressed windows, 10-day, currencies and scenario FX, intraday overlay, what-if on supplied vectors, system baskets, period statistics, regulatory reports, sensitivities, the MR cube, FRTB-SA |
-| `risk-ccr` | exposure from supplied simulator paths (EE, EPE, EEPE, PFE), netting and collateral, pre-deal check, what-if paths, the official exposure, SIMM, the SA-CCR and FVA playgrounds |
+| `risk-kernel` | what every line of business shares: scenario-vector stores and deterministic sums, linear algebra (pure Java always, OpenBLAS when it loads), scopes and hierarchies from promoted columns, limits, the playground workbook framework; `hostcompat` holds the few host-shaped types the move left ([java/SPLIT_EXEMPTIONS.md](java/SPLIT_EXEMPTIONS.md)) |
+| `risk-market` | the market-risk line: sessions and days over the vector stores, VaR and ES by historical and parametric methods, horizons, backtests, stress windows, intraday overlay, what-if, system baskets, period statistics, sensitivities, FRTB-SA scoping, the workbooks |
+| `risk-ccr` | the counterparty line: exposure from supplied paths, collateral, pre-deal check, what-if paths, the official exposure, SIMM |
 | `risk-liquidity`, `risk-climate` | the liquidity and climate lines of business (modules with no engine registered) |
-| `risk-engine-market`, `risk-engine-ccr` | a descriptor (`META-INF/drishti-engine/<id>.engine.yaml`) and a thin engine over the line; the package phase shades the line's JAR a host copies (platform packages stay the host's) |
+| `risk-engine-market`, `risk-engine-ccr` | a descriptor (`META-INF/drishti-engine/<id>.engine.yaml`) and a thin engine over the line; the package phase shades the JAR a host copies; the engine kit runs on that JAR in the build |
 | `risk-engine-liquidity`, `risk-engine-climate` | no descriptor and no registered engine |
 | `risk-bom` | one version for every module (for an embedder; a host receives the engine JARs) |
 | `risk-guards` | the repository's rules, as tests |
 
-A line of business depends on `risk-api`, `risk-kernel` and Drishti Quant (`risk-quant`, a library tier, not a line) only, never on another line. `tck/` holds the engine kit's cases (`cases/`, written by hand), the
-recorded results of Drishti's own figures (`recorded/`, with their data under `data/`) and `harvested/` (one folder per engine).
+A line of business depends on `risk-api`, `risk-kernel` and Drishti Quant (`risk-quant`, a library tier, not a line) only, never on another line.
+Java packages are under `com.ash.drishtiplatform.risk` (and `com.ash.drishtiplatform.quant` for Quant).
+
+## Folders
+
+| Folder | What |
+|---|---|
+| `java/` | the Maven reactor and its wrapper (`mvnw`, `mvnw.cmd`), the modules above, `SPLIT_EXEMPTIONS.md` (the list of what the code still owes its first host; it only shrinks) |
+| `tck/` | the engine kit's data: `cases/` (written by hand, per engine), `recorded/` (answers recorded from Drishti's own figures, data under `data/`), `harvested/` (one folder per engine) |
+| `docs/quant/` | Drishti Quant: the line between Math, Quant and the engines, the measures and the generated per-class reference |
+| `tools/` | `samples/pvgen` (stand-in pricing-system scripts that write sample scenario rows as JSON Lines; see their docstrings), `split/` (the recorder and the move's tools) |
+| `run-configs/`, `drishti-risk.code-workspace` | the IDE launchers (below) |
 
 ## The rules (risk-guards)
 
@@ -56,19 +81,38 @@ recorded results of Drishti's own figures (`recorded/`, with their data under `d
 | `LaunchersTest` | the IDE launchers follow the platform launcher standard and the workspace mirrors them |
 | `LineOfBusinessIsolationTest` | a line of business depends on `risk-api`, `risk-kernel` and `risk-quant` only, never on another line |
 | `WorkbookNamesOneHomeTest` | the workbook answer-row names (`OUT_`, `KEY_`) are written in one place only |
+| `QuantTierTest` | Quant imports the JDK, itself and Drishti Math only, names no price, payoff or instrument, and no engine class repeats a Quant class name |
 
-The reactor bans Drishti artifacts, Spring and Jackson in any scope (enforcer).
+The reactor bans Drishti framework artifacts, Spring and Jackson in any scope (enforcer).
 
 ## Install and build
 
-The family installs in this order: **Drishti Tools (tag) -> Rachana (tag) -> Drishti Lake (tag) -> Drishti API (tag) -> Drishti Risk**.
+JDK 21 or later. The family installs in this order, each from its release tag: **Drishti Tools, Rachana, Drishti Lake, Drishti Math and Drishti API, then Drishti Risk**
+(the platform's `build_all.py` builds them in order; the versions that go together are in the index repository's
+[COMPATIBILITY.md](https://github.com/drishti-platform/drishti-platform/blob/main/COMPATIBILITY.md)). The pins are in `java/pom.xml`.
 
 ```text
-cd java && ./mvnw clean verify                          # JDK 21 or later
+cd java && ./mvnw clean verify                                         # every module, the engine kit on both engine JARs, the guards (Windows: mvnw.cmd)
+./mvnw clean verify -pl risk-quant -am                                 # one module and what it needs
 git checkout vX.Y.Z && cd java && ./mvnw clean install -DskipTests     # install a release (tag only)
 ```
 
+Never `install` from a working tree into `~/.m2`. Tests write under each module's `target/`; the build never needs Docker or a network beyond what the Maven repository holds.
+
 ## Build and run in the IDE
 
-Launchers live in `run-configs/` (IntelliJ: open the repository root and link `java/pom.xml`; VS Code: open `drishti-risk.code-workspace`):
-`Risk: build all`, `Risk: test`, `Risk: check guards`, `Risk: install release (tag only)`.
+| IDE | How |
+|---|---|
+| IntelliJ IDEA | open the repository root and link `java/pom.xml` (JDK 21 as the project SDK; Maven runner JRE: Use Project JDK); the launchers in `run-configs/` are `Risk: build all`, `Risk: test`, `Risk: check guards`, `Risk: install release (tag only)` |
+| VS Code | open `drishti-risk.code-workspace`: tasks of the same four names, JDK 21 in `java.configuration.runtimes` |
+| PyCharm | only for `tools/` (standard library Python, no environment to create); there are no Python tests to run here |
+
+## Documents
+
+| Document | What |
+|---|---|
+| [docs/quant/README.md](docs/quant/README.md) | Drishti Quant: the line, the rules, the packages |
+| [docs/quant/MEASURES.md](docs/quant/MEASURES.md) | each measure and the class that is its one home |
+| [docs/quant/reference/](docs/quant/reference/quant.var.md) | per-class reference, generated (`-Dquant.docs.write=true` on `QuantReferenceTest`; the build checks it) |
+| [java/SPLIT_EXEMPTIONS.md](java/SPLIT_EXEMPTIONS.md) | what the code still owes its first host |
+| [CHANGELOG.md](CHANGELOG.md) | what changed when |

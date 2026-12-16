@@ -45,7 +45,7 @@ licence: proprietary (LICENSE)
 | `quant.frtb` | `FrtbSa`, `Sbm`, `SbmModel`, `SbmCorrelations`, `Drc`, `Rrao`, `FrtbInput`, `FactorDictionary`, `FrtbChoices`, `FrtbCompare`, `FrtbExamples`, `FrtbParams` (+ the parameter files under `resources/.../frtb/params/`) |
 | `quant.method` | `MethodChoices` (named switches of a measure's method choices) |
 
-The signatures are the generated [reference](reference/README.md) (`QuantReferenceTest` writes and checks it); the measures' narratives are [MEASURES.md](MEASURES.md) (weighted and parametric forms), Banking's `VAR_GUIDE.md`, `EXPOSURE_GUIDE.md` and `FRTB_SA_GUIDE.md` (the rest, one home each).
+The signatures are the generated reference ([quant.var](reference/quant.var.md), [quant.exposure](reference/quant.exposure.md), [quant.simm](reference/quant.simm.md), [quant.frtb](reference/quant.frtb.md), [quant.method](reference/quant.method.md)) (`QuantReferenceTest` writes and checks it); the measures' narratives are [MEASURES.md](MEASURES.md) (weighted and parametric forms), Banking's `VAR_GUIDE.md`, `EXPOSURE_GUIDE.md` and `FRTB_SA_GUIDE.md` (the rest, one home each).
 
 ## Its own repository, later
 
