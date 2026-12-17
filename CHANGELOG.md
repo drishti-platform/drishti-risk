@@ -1,6 +1,10 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
+## Unreleased
+
+**ISDA SIMM removed (owner decision 2026-12-17).** The `ccr` engine no longer computes SIMM: the outputs `simm`, `simm-total`, `simm-product`, `simm-version`, `simm-charge`, `simm-bucket`, `simm-factor`, `simm-group`, `simm-addon`, `simm-versions` and `simm-index`, the inputs `sensitivity-element`, `risk-factor`, `simm-parameters` and `fx-spot`, the options `simm-product-classes` and `simm-default-product-class` and the SIMM params are gone, with `quant.simm`, the SIMM playground template and engine settings, and the SIMM cases of the kit; the market engine's `risk-factor` input no longer reads `SIMM_BUCKET`; the code RSK-3165 is withdrawn (a what-if the exposure method refuses after the engine's own checks is RSK-3161). Exposure, pre-deal, what-if and FRTB-SA are unchanged.
+
 ## 0.3.0 (2026-12-15)
 
 **Streamed kept-book builds (Drishti i11 V2).** Kept books are built by streaming: the scenario rows go to the host's scratch (engine API 0.1.10, a file beside the image) and never sit on the heap; the image is byte-identical to the one built from rows on the heap (eight golden cases and an end-to-end ask, by SHA-256). The kept build reserves 16 MB plus 1,536 bytes a position instead of the rows times their values; a disk too full for the rows refuses the ask with `ENG-5003` in words. New in the kernel: `RowStore` (and the marker `RowStore.Cuttable`, so a scratch-backed book sums with the same BLAS path as a heap book). A 10,000-trade, 17,000-scenario book (1.36 GB of rows) builds under `-Xmx128m`.

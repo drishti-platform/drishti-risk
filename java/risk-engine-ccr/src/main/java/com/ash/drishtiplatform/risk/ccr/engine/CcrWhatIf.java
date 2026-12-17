@@ -207,8 +207,8 @@ final class CcrWhatIf {
         try {
             w = ExposureWhatIfMath.of(new ExposureWhatIfMath.Scope(base.e, base.n, base.stats.ce, life), sets, items, g, b.paths(), times, prm.q(),
                     prm.model(), prm.rule(), canonical);
-        } catch (IllegalArgumentException e) {
-            throw new EngineException("RSK-3165", Kind.REFUSED, e.getMessage());
+        } catch (IllegalArgumentException e) {                         // the checks above refuse first (RSK-3161, RSK-3166); the method's own words else
+            throw new EngineException("RSK-3161", Kind.REFUSED, e.getMessage());
         }
         ExposureMath.Stats s0 = w.before();
         ExposureMath.Stats s1 = w.after();

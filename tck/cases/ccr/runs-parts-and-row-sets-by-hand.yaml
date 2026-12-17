@@ -49,10 +49,6 @@ given:
         - { TRADE_ID: T3, MTM: 10 }
     credit-limit: absent
     credit-limit-bucket: absent
-    sensitivity-element: absent
-    risk-factor: absent
-    simm-parameters: absent
-    fx-spot: absent
 cases:
   - id: the-dates-run-is-its-newest-complete-one
     source: "by hand: XR-3 is newer but running, so XR-2 answers: the whole book of exposure-outputs-by-hand (its GROUP:G-1 figures, the bank's); its rows name its own batch, no run flag"

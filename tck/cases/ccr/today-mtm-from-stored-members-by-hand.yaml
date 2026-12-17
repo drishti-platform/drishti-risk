@@ -38,10 +38,6 @@ given:
     trade-valuation: absent
     credit-limit: absent
     credit-limit-bucket: absent
-    sensitivity-element: absent
-    risk-factor: absent
-    simm-parameters: absent
-    fx-spot: absent
 cases:
   - id: ce-and-eepe-from-the-stored-members
     source: "by hand: NS-1 CE 50 - 20 = 30 (not the paths' mean 20), EEE max(30, EE) = 30 at every point, EEPE 30 x (91 + 91 + 183)/365 = 30; EPE 25 as before; NS-2 CE max(6, 0) = 6 (the paths' mean 10), EEE 10, 12.5, 12.5: EEPE 11.876712328767123 as before; the bank adds the sets: CE 36 (the paths' means give 30), EE 30, 42.5, 35, EPE (30 + 42.5) x 91/365 + 35 x 183/365, EEE 36, 42.5, 42.5 and EEPE (36 + 42.5) x 91/365 + 42.5 x 183/365, peak EE 42.5, peak PFE 60 on 2026-07-14"

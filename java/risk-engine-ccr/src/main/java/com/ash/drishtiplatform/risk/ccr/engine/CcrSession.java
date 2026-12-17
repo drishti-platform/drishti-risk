@@ -136,18 +136,7 @@ final class CcrSession implements Session, Explaining {
     /** The inputs each output cannot be answered without, beyond the run and the paths. */
     static final Map<String, List<String>> NEEDS = Map.ofEntries(
             Map.entry("pre-deal", List.of(CcrExtras.LIMIT, CcrExtras.BUCKET)),
-            Map.entry("pre-deal-buckets", List.of(CcrExtras.LIMIT, CcrExtras.BUCKET)),
-            Map.entry("simm", List.of(CcrExtras.SENSITIVITY, CcrExtras.FACTOR, CcrExtras.SIMM)),
-            Map.entry("simm-total", List.of(CcrExtras.SENSITIVITY, CcrExtras.FACTOR, CcrExtras.SIMM)),
-            Map.entry("simm-product", List.of(CcrExtras.SENSITIVITY, CcrExtras.FACTOR, CcrExtras.SIMM)),
-            Map.entry("simm-version", List.of(CcrExtras.SENSITIVITY, CcrExtras.FACTOR, CcrExtras.SIMM)),
-            Map.entry("simm-charge", List.of(CcrExtras.SENSITIVITY, CcrExtras.FACTOR, CcrExtras.SIMM)),
-            Map.entry("simm-bucket", List.of(CcrExtras.SENSITIVITY, CcrExtras.FACTOR, CcrExtras.SIMM)),
-            Map.entry("simm-factor", List.of(CcrExtras.SENSITIVITY, CcrExtras.FACTOR, CcrExtras.SIMM)),
-            Map.entry("simm-group", List.of(CcrExtras.SENSITIVITY, CcrExtras.FACTOR, CcrExtras.SIMM)),
-            Map.entry("simm-addon", List.of(CcrExtras.SENSITIVITY, CcrExtras.FACTOR, CcrExtras.SIMM)),
-            Map.entry("simm-versions", List.of(CcrExtras.SIMM)),
-            Map.entry("simm-index", List.of(CcrExtras.SENSITIVITY)));
+            Map.entry("pre-deal-buckets", List.of(CcrExtras.LIMIT, CcrExtras.BUCKET)));
 
     /** What the outputs asked need and the date does not have, one per input, naming every output it stops. */
     private List<Missing> missing(Request request, Control control) throws EngineException {
@@ -181,7 +170,6 @@ final class CcrSession implements Session, Explaining {
         final Request request;
         final Control control;
         CcrPreDeal.Check check;
-        List<CcrSimm.Run> simm;
         List<CcrCollateral.View> collateral;
         List<TreeNode> tree;
         Evaluated evaluated;
@@ -251,13 +239,6 @@ final class CcrSession implements Session, Explaining {
                 }, control);
             }
             return check;
-        }
-
-        List<CcrSimm.Run> simm() throws EngineException {
-            if (simm == null) {
-                simm = new CcrSimm(engine.descriptor(), engine.options(), day).runs(request, see(request, CcrExtras.SENSITIVITY), control);
-            }
-            return simm;
         }
 
         Evaluated evaluated() throws EngineException {
@@ -375,17 +356,6 @@ final class CcrSession implements Session, Explaining {
                 case "netting-set-collateral" -> new CcrCollateral(engine.descriptor(), engine.options()).table(c.collateral());
                 case "pre-deal" -> new CcrPreDeal(engine.descriptor(), engine.options(), day).table(c.check());
                 case "pre-deal-buckets" -> new CcrPreDeal(engine.descriptor(), engine.options(), day).buckets(c.check());
-                case "simm" -> new CcrSimm(engine.descriptor(), engine.options(), day).classes(c.simm());
-                case "simm-total" -> new CcrSimm(engine.descriptor(), engine.options(), day).totals(c.simm());
-                case "simm-product" -> new CcrSimm(engine.descriptor(), engine.options(), day).products(c.simm());
-                case "simm-version" -> new CcrSimm(engine.descriptor(), engine.options(), day).versions(c.simm());
-                case "simm-charge" -> new CcrSimm(engine.descriptor(), engine.options(), day).charges(c.simm());
-                case "simm-bucket" -> new CcrSimm(engine.descriptor(), engine.options(), day).buckets(c.simm());
-                case "simm-factor" -> new CcrSimm(engine.descriptor(), engine.options(), day).factors(c.simm());
-                case "simm-group" -> new CcrSimm(engine.descriptor(), engine.options(), day).groups(c.simm());
-                case "simm-addon" -> new CcrSimm(engine.descriptor(), engine.options(), day).addOnLines(c.simm());
-                case "simm-versions" -> new CcrSimm(engine.descriptor(), engine.options(), day).versionList(control);
-                case "simm-index" -> new CcrSimm(engine.descriptor(), engine.options(), day).index(request, see(request, CcrExtras.SENSITIVITY), control);
                 default -> throw new EngineException("ENG-3003", Kind.REFUSED, "ccr has no output " + out);
             });
         }
@@ -1075,9 +1045,6 @@ final class CcrSession implements Session, Explaining {
             case "pre-deal", "pre-deal-buckets" -> {
                 return new CcrPreDeal(engine.descriptor(), engine.options(), day).explain(c.check(), cell);
             }
-            case "simm", "simm-total" -> {
-                return new CcrSimm(engine.descriptor(), engine.options(), day).explain(c.simm(), cell);
-            }
             default -> {
             }
         }
@@ -1119,8 +1086,6 @@ final class CcrSession implements Session, Explaining {
     private static final Map<String, Set<String>> DEFINED = Map.of(
             "exposure-summary", Set.of("PEAK_EE", "PEAK_PFE"),
             "netting-set-collateral", Set.of("PEAK_PFE_UNCOLLATERALISED", "PEAK_PFE", "COLLATERAL_BENEFIT"),
-            "simm", Set.of("IM"),
-            "simm-total", Set.of("SIMM", "TOTAL"),
             "pre-deal", Set.of("BEFORE", "AFTER", "INCREMENT", "USE_AFTER"),
             "pre-deal-buckets", Set.of("BEFORE", "AFTER", "USE_AFTER"));
 
@@ -1179,7 +1144,6 @@ final class CcrSession implements Session, Explaining {
         List<AnswerBook.Part> parts = new ArrayList<>();
         boolean exposure = false;
         boolean preDeal = false;
-        boolean simm = false;
         for (String name : request.outputs()) {
             if (a.table(name) == null) {
                 continue;
@@ -1196,12 +1160,6 @@ final class CcrSession implements Session, Explaining {
                     if (!preDeal) {
                         preDeal = true;
                         parts.add(new CcrPreDeal(engine.descriptor(), engine.options(), day).part(c.check()));
-                    }
-                }
-                case "simm", "simm-total" -> {
-                    if (!simm) {
-                        simm = true;
-                        parts.add(new CcrSimm(engine.descriptor(), engine.options(), day).part(c.simm()));
                     }
                 }
                 default -> {

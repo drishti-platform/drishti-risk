@@ -33,10 +33,6 @@ given:
       rows:
         - { LIMIT_ID: L1, BUCKET: 0-1Y, LIMIT: 100 }
         - { LIMIT_ID: L1, BUCKET: 1Y+, LIMIT: 1000 }
-    sensitivity-element: absent
-    risk-factor: absent
-    simm-parameters: absent
-    fx-spot: absent
 cases:
   - id: approve-near-a-bucket
     source: "by hand after ExposurePreDealLimitTest.aBucketNearItsLimitMakesTheCheckNear: half of T1 (factor 0.5) in NS-1 makes the profile 60, 90, 45: peak 90 of 1,000 (9%) within, the 0-1Y bucket 90 of 100 (90%) near: approve, near; EEPE 55.0137 before and 82.5205 after, EAD 1.4 x EEPE"

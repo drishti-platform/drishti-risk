@@ -71,10 +71,6 @@ given:
     trade-valuation: absent
     credit-limit: absent
     credit-limit-bucket: absent
-    sensitivity-element: absent
-    risk-factor: absent
-    simm-parameters: absent
-    fx-spot: absent
 cases:
   - id: candidates-in-more-than-fifty-netting-sets
     source: "by hand: the 51 candidates join 51 different netting sets of the scope BANK, which covers every one whole; the what-if joins at most 50: refused at the 51st"

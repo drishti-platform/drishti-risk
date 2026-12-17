@@ -17,12 +17,11 @@
 package com.ash.drishtiplatform.risk.kernel;
 
 import com.ash.drishtiplatform.quant.QuantException;
-import com.ash.drishtiplatform.quant.simm.Simm;
 
 /**
  * The one place where Drishti Quant's neutral refusals meet the platform's code catalogue (DRS-). Quant names a cause
  * ({@link QuantException.Reason}); this class gives it its code and builds the text the engines and the guides have always shown:
- * "DRS-5333 " followed by the detail, byte for byte.
+ * "DRS-5322 " followed by the detail, byte for byte.
  */
 public final class QuantCodes {
 
@@ -32,9 +31,6 @@ public final class QuantCodes {
     public static String code(QuantException.Reason r) {
         return switch (r) {
             case FACTOR_DICTIONARY -> "DRS-5322";
-            case SIMM_PARAMETERS -> "DRS-5333";
-            case SIMM_LEFT_OUT -> "DRS-5331";
-            case SIMM_NEEDS_IMPLIED_VOL -> "DRS-5336";
         };
     }
 
@@ -46,10 +42,5 @@ public final class QuantCodes {
     /** The same refusal as the plain argument error the engines have always thrown, with the coded text. */
     public static IllegalArgumentException coded(QuantException e) {
         return new IllegalArgumentException(message(e), e);
-    }
-
-    /** The text of an element SIMM left out. */
-    public static String text(Simm.Refusal r) {
-        return code(r.kind()) + " " + r.reason();
     }
 }

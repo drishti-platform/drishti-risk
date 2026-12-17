@@ -26,13 +26,7 @@ public final class QuantException extends IllegalArgumentException {
     /** What was refused. */
     public enum Reason {
         /** A risk-factor dictionary with a clash (names or source names). */
-        FACTOR_DICTIONARY,
-        /** A SIMM parameter file that is not YAML, is empty, or lacks or misstates numbers. */
-        SIMM_PARAMETERS,
-        /** A SIMM sensitivity left out of the figure (carried by {@code Simm.Refusal}, not thrown). */
-        SIMM_LEFT_OUT,
-        /** A SIMM vega sensitivity without the implied volatility it needs (carried by {@code Simm.Refusal}). */
-        SIMM_NEEDS_IMPLIED_VOL
+        FACTOR_DICTIONARY
     }
 
     private final Reason reason;

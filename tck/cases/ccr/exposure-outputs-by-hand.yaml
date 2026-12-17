@@ -41,10 +41,6 @@ given:
         - { TRADE_ID: T3, MTM: 10 }
     credit-limit: absent
     credit-limit-bucket: absent
-    sensitivity-element: absent
-    risk-factor: absent
-    simm-parameters: absent
-    fx-spot: absent
 cases:
   - id: the-tree-its-ee-lines-and-the-run
     source: "by hand: every netting set, counterparty, the bank and every legal entity; NS-1 EPE (20 + 30) x 91/365 + 25 x 183/365 = 25, EEPE (20 + 30) x 91/365 + 30 x 183/365, peak EE 30, peak PFE 60 at the second point; NS-2 EPE 3877.5/365, peak EE 12.5, peak PFE 25; the bank EPE 13002.5/365, peak EE 42.5, peak PFE 60 (first at the second point)"

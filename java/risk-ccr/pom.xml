@@ -23,7 +23,7 @@
   </parent>
   <artifactId>risk-ccr</artifactId>
   <name>Drishti Risk: risk-ccr</name>
-  <description>Counterparty credit risk: exposure from supplied simulator paths (EE, EPE, EEPE, PFE), netting and collateral as built, pre-deal check, what-if paths, the official exposure, SIMM, the SA-CCR and FVA playgrounds as they stand. Moved with history from Drishti (K3). Depends on risk-api and risk-kernel only, never on another line of business (LineOfBusinessIsolationTest).</description>
+  <description>Counterparty credit risk: exposure from supplied simulator paths (EE, EPE, EEPE, PFE), netting and collateral as built, pre-deal check, what-if paths, the official exposure, the SA-CCR and FVA playgrounds as they stand. Moved with history from Drishti (K3). Depends on risk-api and risk-kernel only, never on another line of business (LineOfBusinessIsolationTest).</description>
   <properties>
     <automatic.module.name>com.ash.drishtiplatform.risk.ccr</automatic.module.name>
   </properties>

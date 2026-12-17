@@ -43,10 +43,6 @@ given:
       rows:
         - { LIMIT_ID: L1, COUNTERPARTY: CP-1, MEASURE: "PFE 95 peak", LIMIT: 100 }
     credit-limit-bucket: absent
-    sensitivity-element: absent
-    risk-factor: absent
-    simm-parameters: absent
-    fx-spot: absent
 cases:
   - id: every-optional-input-changes-what-reads-it
     source: "by hand: NS-1 nets T1 and T2 (paths A: 30, 60, 50 and B: 10, 0, 0 at the three dates), NS-2 holds T3. Today's MtM is the valuations': T1 15, T2 10, T3 10: NS-1 CE 25 (the paths' means give 20) and the bank's CE 35 (30). The CSA of NS-1 has no threshold and no minimum transfer, so it calls every positive exposure and its balance holds 5 and 2 of initial margin: the collateralised exposure of NS-1 is below its uncollateralised one. CP-1 has the credit limit L1 of 100 (counterparty-summary shows it). The collateral held (5) and the initial margin (2) stay on every path, no look-back point being on the grid, so the exposure of NS-1 is max(V - 5 - 2, 0): paths A 23, 53, 43 and B 3, 0, 0, EE 13, 26.5, 21.5 (20, 30, 25 uncollateralised), CE max(25 - 7, 0) = 18, PEAK_PFE 53; NS-2 has no CSA: EE 10, 12.5, 10, CE 10. The bank adds the sets path by path: A 28, 53, 53 and B 18, 25, 10: EE 23, 39, 31.5, PFE (the larger of the two paths) 28, 53, 53, ENE 0, -10, -7.5, CE 18 + 10 = 28, EEE 28, 39, 39; EPE = (23 + 39) x 91/365 + 31.5 x 183/365 and EEPE = (28 + 39) x 91/365 + 39 x 183/365. Without the netting sets, the CSA, the balance, the valuations or the limit, each output that reads it answers from what is left"

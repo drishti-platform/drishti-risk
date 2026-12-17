@@ -25,16 +25,6 @@ import static com.ash.drishtiplatform.quant.GoldenSupport.c;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ash.drishtiplatform.quant.GoldenSupport.Case;
-import com.ash.drishtiplatform.quant.simm.Simm;
-import com.ash.drishtiplatform.quant.simm.SimmChoices;
-import com.ash.drishtiplatform.quant.simm.SimmCompare;
-import com.ash.drishtiplatform.quant.simm.SimmExamples;
-import com.ash.drishtiplatform.quant.simm.SimmInput;
-import com.ash.drishtiplatform.quant.simm.SimmMath;
-import com.ash.drishtiplatform.quant.simm.SimmParams;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -46,8 +36,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The golden vectors of the counterparty half of Drishti Quant (M5, R0), recorded on the code BEFORE it moved into {@code risk-quant}: the
- * exposure statistics (grid, CSA terms, exposure, EE/PFE/EPE/EEPE, trade shares, the what-if arithmetic, limit measures, tenor buckets) and
- * SIMM (parameters, the run, the comparison, the maths, the choices). After the move the same cases must give the same bits
+ * exposure statistics (grid, CSA terms, exposure, EE/PFE/EPE/EEPE, trade shares, the what-if arithmetic, limit measures, tenor buckets).
+ * After the move the same cases must give the same bits
  * ({@code -Dquant.golden.record=true} records, anything else replays). Every public method of those classes is named by at least one case.
  */
 public class QuantGoldenCcrTest {
@@ -100,7 +90,6 @@ public class QuantGoldenCcrTest {
         exposure(cs);
         whatIf(cs);
         small(cs);
-        simm(cs);
         return cs;
     }
 
@@ -290,235 +279,10 @@ public class QuantGoldenCcrTest {
         });
     }
 
-    // ---- SIMM ----------------------------------------------------------------------------------------------------------------------
-
-    static byte[] toy() {
-        try {
-            Path here = Path.of(System.getProperty("user.dir"), "src", "test", "resources", "simm", "simm-toy.yaml");
-            Path other = Path.of(System.getProperty("user.dir")).resolveSibling("risk-ccr").resolve("src/test/resources/simm/simm-toy.yaml");
-            return Files.readAllBytes(Files.exists(here) ? here : other);
-        } catch (IOException e) {
-            throw new java.io.UncheckedIOException(e);
-        }
-    }
-
-    static SimmInput random() {
-        SplittableRandom r = new SplittableRandom(20261214L);
-        List<SimmInput.Trade> ts = new ArrayList<>();
-        List<SimmInput.Element> es = new ArrayList<>();
-        String[] ccys = {"USD", "EUR", "JPY"};
-        String[] tenors = {"3m", "1y", "2y", "5y", "10y"};
-        for (int i = 0; i < 6; i++) {
-            ts.add(new SimmInput.Trade("RND-" + i, i % 2 == 0 ? "RatesFX" : "Credit", Map.of("PRODUCT_GROUP", i % 2 == 0 ? "RatesFX" : "Credit")));
-            for (String c : ccys) {
-                for (String tn : tenors) {
-                    if (r.nextInt(3) == 0) {
-                        es.add(new SimmInput.Element(i, SimmExamples.irCurve(c, tn, "1"), "DV01", (r.nextDouble() - 0.5) * 2e4, Double.NaN));
-                    }
-                }
-                if (r.nextInt(2) == 0) {
-                    es.add(new SimmInput.Element(i, SimmExamples.fxSpot(c), "DELTA", (r.nextDouble() - 0.5) * 4e4, Double.NaN));
-                }
-                if (r.nextInt(2) == 0) {
-                    es.add(new SimmInput.Element(i, SimmExamples.irVol(c, "1y"), "VEGA", (r.nextDouble() - 0.5) * 3e3, 0.1 + r.nextDouble() * 0.2));
-                }
-            }
-            for (String iss : new String[] {"ISS-A", "ISS-B"}) {
-                es.add(new SimmInput.Element(i, SimmExamples.credit(iss, "1", "5y"), "CS01", (r.nextDouble() - 0.5) * 6e3, Double.NaN));
-            }
-        }
-        SimmInput.AddOns add = new SimmInput.AddOns(1000, Map.of("RatesFX", 1.2, "Credit", 1.1), Map.of("RatesFX", 0.001),
-                List.of(new SimmInput.Line("RND-0", "RatesFX", 5e6)));
-        return new SimmInput(ts, es, "USD", add, 1e6);
-    }
-
-    static Map<String, SimmInput> inputs() {
-        Map<String, SimmInput> m = new LinkedHashMap<>();
-        m.put("worked", SimmExamples.worked());
-        m.put("case6Bucket", SimmExamples.case6Bucket());
-        m.put("case6Product", SimmExamples.case6Product());
-        m.put("case11", SimmExamples.case11());
-        m.put("swaption", SimmExamples.swaption());
-        m.put("together", SimmExamples.together());
-        m.put("random", random());
-        return m;
-    }
-
-    static List<SimmChoices> choices() {
-        List<SimmChoices> out = new ArrayList<>();
-        out.add(SimmChoices.defaults());
-        out.addAll(SimmChoices.defaults().alternatives());
-        return out;
-    }
-
-    static void simm(List<Case> cs) {
-        byte[] toy = toy();
-        SimmParams p = SimmParams.parse(toy, Map.of(), com.ash.drishtiplatform.api.engine.text.StrictYaml::read);
-        add(cs, "simm-params", "SimmParams.parse SimmParams.lenient SimmParams.v SimmParams.has SimmParams.note SimmParams.values SimmParams.problems "
-                + "SimmParams.complete SimmParams.group SimmParams.groupMembers SimmParams.fxGroup SimmParams.vegaRiskWeightKey SimmParams.describe "
-                + "Simm.psi Simm.psiKey Simm.fxRiskWeightKey", () -> {
-            List<Object> out = new ArrayList<>();
-            out.add(p);
-            out.add(p.values());
-            out.add(p.problems());
-            out.add(p.complete());
-            out.add(p.describe());
-            out.add(p.v(SimmParams.ONE));
-            for (String k : p.values().keySet()) {
-                out.add(p.v(k));
-                out.add(p.has(k));
-                out.add(p.note(k));
-            }
-            out.add(p.has("nope"));
-            out.add(attempt(() -> p.v("nope")));
-            for (String cls : new String[] {"InterestRate", "FX", "Equity"}) {
-                out.add(p.groupMembers(cls));
-                for (String ccy : new String[] {"USD", "EUR", "JPY", "xyz", null}) {
-                    out.add(p.group(cls, ccy));
-                }
-            }
-            for (String ccy : new String[] {"USD", "BRL", null}) {
-                out.add(p.fxGroup(ccy));
-                out.add(Simm.fxRiskWeightKey(p, ccy, "USD"));
-            }
-            out.add(p.vegaRiskWeightKey("InterestRate", "1"));
-            out.add(p.vegaRiskWeightKey("Equity", "3"));
-            out.add(Simm.psi(p));
-            out.add(Simm.psiKey(1, 2));
-            out.add(SimmParams.parse(toy, Map.of("InterestRate.across-currencies", "0.2"), com.ash.drishtiplatform.api.engine.text.StrictYaml::read));
-            out.add(SimmParams.lenient(toy, com.ash.drishtiplatform.api.engine.text.StrictYaml::read));
-            out.add(attempt(() -> SimmParams.parse("version: X\n".getBytes(java.nio.charset.StandardCharsets.UTF_8), Map.of(), com.ash.drishtiplatform.api.engine.text.StrictYaml::read)));
-            return out;
-        });
-        for (Map.Entry<String, SimmInput> en : inputs().entrySet()) {
-            for (SimmChoices ch : choices()) {
-                for (boolean post : new boolean[] {false, true}) {
-                    String id = "simm-" + en.getKey() + "-" + ch.concentration() + ch.hvr() + "-" + (post ? "post" : "collect");
-                    add(cs, id, "Simm.run Simm.Result.regulatory Simm.Result.charge Simm.Result.product Simm.Risk.id Simm.Charge.core Simm.Charge.residualBucket "
-                            + "Simm.ClassIm.im Simm.AddOn.total Simm.Corr.value SimmInput.AddOns.none SimmInput.Factor.issuer SimmInput.Factor.years", () -> {
-                        Simm.Result r = Simm.run(en.getValue(), p, ch, post);
-                        List<Object> out = new ArrayList<>();
-                        out.add(r);
-                        out.add(r.regulatory());
-                        for (Simm.Charge c : r.charges()) {
-                            out.add(r.charge(c.productClass, c.riskClass, c.measure));
-                            out.add(c.core());
-                            out.add(c.residualBucket());
-                        }
-                        out.add(r.charge("Nope", "Nope", "Nope"));
-                        for (Simm.ProductIm pi : r.products()) {
-                            out.add(r.product(pi.productClass()));
-                        }
-                        out.add(r.product("Nope"));
-                        for (Simm.Risk k : r.risks()) {
-                            out.add(k.id());
-                        }
-                        for (Simm.ClassIm ci : r.classes()) {
-                            out.add(ci.im());
-                        }
-                        out.add(r.addOn().total());
-                        out.add(r.input().addOns().none());
-                        for (SimmInput.Element e : r.input().elements()) {
-                            if (e.factor() != null) {
-                                out.add(e.factor().issuer());
-                                out.add(e.factor().years());
-                            }
-                        }
-                        for (Simm.Corr cr : List.of(new Simm.Corr(SimmParams.ONE, SimmParams.ONE, false), new Simm.Corr(SimmParams.ONE, SimmParams.ONE, true))) {
-                            out.add(cr.value(p));
-                        }
-                        return out;
-                    });
-                }
-            }
-        }
-        add(cs, "simm-examples", "SimmExamples.irCurve SimmExamples.irVol SimmExamples.fxSpot SimmExamples.credit SimmExamples.worked "
-                + "SimmExamples.case6Bucket SimmExamples.case6Product SimmExamples.case11 SimmExamples.swaption SimmExamples.together",
-                () -> new Object[] {SimmExamples.irCurve("USD", "5y", "1"), SimmExamples.irVol("EUR", "1y"), SimmExamples.fxSpot("JPY"),
-                    SimmExamples.credit("ISS-Q", "3", "10y"), inputs()});
-        add(cs, "simm-factor-years", "SimmInput.Factor.years", () -> {
-            List<Object> out = new ArrayList<>();
-            for (String l : new String[] {"5y", "6m", "2w", "30d", "x", "", null, "10Y"}) {
-                out.add(SimmInput.Factor.years(l));
-            }
-            return out;
-        });
-        add(cs, "simm-compare", "SimmCompare.compare", () -> {
-            List<Object> out = new ArrayList<>();
-            SimmInput in = SimmExamples.together();
-            Simm.Result base = Simm.run(in, p, SimmChoices.defaults(), false);
-            for (SimmChoices alt : SimmChoices.defaults().alternatives()) {
-                out.add(SimmCompare.compare(base, Simm.run(in, p, alt, false), alt.key()));
-            }
-            return out;
-        });
-        add(cs, "simm-math", "SimmMath.concentration SimmMath.bucketK SimmMath.productClass SimmMath.capped SimmMath.acrossBuckets SimmMath.ratio "
-                + "SimmMath.scaling SimmMath.theta SimmMath.lambda SimmMath.curvature", () -> {
-            List<Object> out = new ArrayList<>();
-            double[] ws = {-4e5, 1e5, 2.5e5};
-            double[] cr = {1.2, 1.0, 1.5};
-            double[][] rho = {{1, 0.4, 0.2}, {0.4, 1, 0.3}, {0.2, 0.3, 1}};
-            out.add(SimmMath.concentration(-3000, 1000));
-            out.add(SimmMath.concentration(500, 1000));
-            out.add(SimmMath.concentration(5, 0));
-            out.add(SimmMath.bucketK(ws, cr, rho, false));
-            out.add(SimmMath.bucketK(ws, cr, rho, true));
-            out.add(SimmMath.productClass(new double[] {50_000, 30_000}, new double[][] {{1, 0.3}, {0.3, 1}}));
-            out.add(SimmMath.capped(5e5, 3e5));
-            out.add(SimmMath.capped(-5e5, 3e5));
-            out.add(SimmMath.acrossBuckets(new double[] {3e5, 2e5, 1e5}, new double[] {2e5, -1e5, 4e4}, rho, new double[][] {{1, 0.5, 0.5}, {0.5, 1, 0.5}, {0.5, 0.5, 1}}));
-            out.add(SimmMath.ratio(3, 4));
-            out.add(SimmMath.ratio(3, 0));
-            for (double y : new double[] {0.25, 1, 5, 30}) {
-                out.add(SimmMath.scaling(y));
-            }
-            for (double[] x : new double[][] {{10, 100}, {-10, 100}, {0, 0}, {50, 50}}) {
-                double th = SimmMath.theta(x[0], x[1]);
-                out.add(th);
-                double l = SimmMath.lambda(th);
-                out.add(l);
-                out.add(SimmMath.curvature(x[0], l, 40));
-            }
-            return out;
-        });
-        add(cs, "simm-choices", "SimmChoices.defaults SimmChoices.concentrationOn SimmChoices.hvrOn SimmChoices.get SimmChoices.with SimmChoices.of "
-                + "SimmChoices.switches MethodChoices.asMap MethodChoices.changed MethodChoices.regulatory MethodChoices.alternatives MethodChoices.key "
-                + "MethodChoices.pick", () -> {
-            List<Object> out = new ArrayList<>();
-            SimmChoices d = SimmChoices.defaults();
-            out.add(d.switches());
-            for (com.ash.drishtiplatform.quant.method.MethodChoices.Switch s : d.switches()) {
-                out.add(d.get(s.name()));
-            }
-            out.add(d.concentrationOn());
-            out.add(d.hvrOn());
-            out.add(d.regulatory());
-            out.add(d.asMap());
-            out.add(d.changed());
-            out.add(d.key());
-            SimmChoices e = d.with("concentration", "off").with("hvr", "off");
-            out.add(e.concentrationOn());
-            out.add(e.hvrOn());
-            out.add(e.changed());
-            out.add(e.regulatory());
-            out.add(e.key());
-            out.add(e.alternatives());
-            SimmChoices o = SimmChoices.of(Map.of("hvr", "off"), Map.of("InterestRate.across-currencies", "0.3"));
-            out.add(o.key());
-            out.add(o.regulatory());
-            out.add(o.asMap());
-            out.add(attempt(() -> d.with("hvr", "bogus")));
-            out.add(attempt(() -> d.with("nope", "x")));
-            out.add(attempt(() -> d.get("nope")));
-            out.add(attempt(() -> com.ash.drishtiplatform.quant.method.MethodChoices.pick(d.switches(), "hvr", "OFF")));
-            return out;
-        });
-    }
-
     // ---- the test ------------------------------------------------------------------------------------------------------------------
 
     static final List<Class<?>> CLASSES = List.of(ExposureMath.class, ExposureWhatIfMath.class, ExposureGrid.class, CsaTerms.class, LimitMeasure.class,
-            TenorBucket.class, Simm.class, SimmMath.class, SimmInput.class, SimmChoices.class, SimmCompare.class, SimmExamples.class, SimmParams.class);
+            TenorBucket.class);
 
     @Test
     void everyPublicMethodIsNamedByACase() throws Exception {
@@ -527,7 +291,7 @@ public class QuantGoldenCcrTest {
 
     /**
      * The replay of every recorded line, byte for byte. It runs from risk-ccr ({@code QuantGoldenCcrReplayTest}), which sees the platform's
-     * code table: one recorded line holds a DRS- refusal text. {@code -Dquant.golden.record=true} records.
+     * code table. {@code -Dquant.golden.record=true} records.
      */
     public static void replay() throws Exception {
         List<Case> cs = cases();

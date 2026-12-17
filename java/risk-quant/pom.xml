@@ -23,7 +23,7 @@
   </parent>
   <artifactId>risk-quant</artifactId>
   <name>Drishti Risk: risk-quant (Drishti Quant)</name>
-  <description>Drishti Quant, the one home of finance formulas: VaR and ES measures and rules, components, parametric and weighted forms, horizons, backtests, what-if arithmetic, exposure statistics, SIMM and FRTB-SA, as stateless pure functions on supplied numbers. Depends on Drishti Math and the JDK only; never prices (QuantTierTest). Bundled into each engine JAR and into Banking, never host-provided.</description>
+  <description>Drishti Quant, the one home of finance formulas: VaR and ES measures and rules, components, parametric and weighted forms, horizons, backtests, what-if arithmetic, exposure statistics and FRTB-SA, as stateless pure functions on supplied numbers. Depends on Drishti Math and the JDK only; never prices (QuantTierTest). Bundled into each engine JAR and into Banking, never host-provided.</description>
   <properties>
     <automatic.module.name>com.ash.drishtiplatform.quant</automatic.module.name>
   </properties>

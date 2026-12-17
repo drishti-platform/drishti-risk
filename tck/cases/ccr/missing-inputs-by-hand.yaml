@@ -23,10 +23,6 @@ given:
     trade-valuation: absent
     credit-limit: absent
     credit-limit-bucket: absent
-    sensitivity-element: absent
-    risk-factor: absent
-    simm-parameters: absent
-    fx-spot: absent
 cases:
   - id: no-simulation-run
     source: "ENGINE_SPEC 8.2: a missing required input is an answer that names it; the run is where the grid and the paths' number are"

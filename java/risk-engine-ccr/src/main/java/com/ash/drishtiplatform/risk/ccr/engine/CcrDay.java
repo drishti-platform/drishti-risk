@@ -45,7 +45,7 @@ import java.util.TreeMap;
  * <p>The paths are read at the first output that needs them (a session that finds its book in the host's kept image reads none to answer a
  * scope), in one pass each: the columns by batch into one array a column, each delivered vector copied once from the host's buffer into its
  * row; no map a row, no second copy. They are the session's one copy of the trades' paths (a set cut by a scope, a trade's share and a
- * what-if copy read them by trade through an index built once), counted in the session's memory. The limits and SIMM's inputs are read at
+ * what-if copy read them by trade through an index built once), counted in the session's memory. The limits are read at
  * the first output that needs them ({@link CcrExtras}).
  *
  * <p>Runs (i9a, X1): the date may hold several simulation runs; a path row belongs to the run its {@code RUN_ID} names (a row without one,
@@ -92,7 +92,6 @@ final class CcrDay {
     private final Map<String, ExposureGrid> grids = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<String, List<String>> runFlags = new java.util.concurrent.ConcurrentHashMap<>();
     private volatile CcrExtras.Limits limits;
-    private volatile CcrExtras.SimmInputs simm;
 
     private CcrDay(Snapshot snapshot, Inputs inputs, Map<String, Object> run, Map<String, Map<String, Object>> runs, InputTable pathTable,
             List<String> pathColumns, Map<String, Map<String, Object>> sets, Map<String, Map<String, Object>> csas,
@@ -265,13 +264,10 @@ final class CcrDay {
         return out;
     }
 
-    /** What the date does not have of one input (null when it has it): the limits and SIMM's inputs read at this first question about them. */
+    /** What the date does not have of one input (null when it has it): the limits read at this first question about them. */
     Missing missing(String input, Control control) throws EngineException {
         if (CcrExtras.LIMIT_INPUTS.contains(input)) {
             return limits(control).missing().get(input);
-        }
-        if (CcrExtras.SIMM_INPUTS.contains(input)) {
-            return simm(control).missing.get(input);
         }
         return missing.get(input);
     }
@@ -289,21 +285,6 @@ final class CcrDay {
             }
         }
         return l;
-    }
-
-    /** SIMM's inputs, read at the first output that needs them. */
-    CcrExtras.SimmInputs simm(Control control) throws EngineException {
-        CcrExtras.SimmInputs s = simm;
-        if (s == null) {
-            synchronized (this) {
-                s = simm;
-                if (s == null) {
-                    s = CcrExtras.SimmInputs.read(snapshot, inputs, control);
-                    simm = s;
-                }
-            }
-        }
-        return s;
     }
 
     private static Map<String, Map<String, Object>> byKey(List<Map<String, Object>> rows, String key) {
@@ -635,12 +616,11 @@ final class CcrDay {
         return Double.isNaN(d) ? 0 : d;
     }
 
-    /** The bytes the date holds: its reference rows, and its paths, the limits and SIMM's inputs once read. */
+    /** The bytes the date holds: its reference rows, and its paths and the limits once read. */
     long bytes() {
         PathRows p = paths;
         CcrExtras.Limits l = limits;
-        CcrExtras.SimmInputs s = simm;
-        return bytes + (p == null ? 0 : p.bytes()) + (l == null ? 0 : l.bytes()) + (s == null ? 0 : s.bytes());
+        return bytes + (p == null ? 0 : p.bytes()) + (l == null ? 0 : l.bytes());
     }
 
     /**

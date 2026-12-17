@@ -14,7 +14,6 @@ Every measure is a pure function over supplied numbers; none prices. The per-met
 | Parametric VaR and ES (normal, Student t, weighting) | `quant.var.ParametricVar`, `ParametricForms` | forms with no twin came from Drishti Math |
 | Weighted-scenario VaR and ES, age weights, volatility scaling | `quant.var.WeightedVar` | came from Drishti Math |
 | Exposure EE, EPE, EEPE, PFE; collateral models; limits; tenor buckets | `quant.exposure.*` | |
-| ISDA SIMM margin from sensitivities and supplied parameters | `quant.simm.*` | |
 | FRTB-SA: sensitivities-based method, default risk charge, residual risk add-on | `quant.frtb.*` | |
 
 Refusals are `QuantException` (a cause and a detail); the engines map the cause to the platform's code.

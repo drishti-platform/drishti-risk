@@ -44,10 +44,6 @@ given:
         - { TRADE_ID: T3, MTM: 10 }
     credit-limit: absent
     credit-limit-bucket: absent
-    sensitivity-element: absent
-    risk-factor: absent
-    simm-parameters: absent
-    fx-spot: absent
 cases:
   - id: the-banks-profile-at-every-grid-date
     source: "by hand: whole sets; the look-back point NS-1 10|30 (20), NS-2 18|2 (10): 30; the primary points as exposure-outputs-by-hand: the bank 35|25, 60|25, 60|10 (EE 30, 42.5, 35; PFE 95 the larger path 35, 60, 60), ENE 0, (-5 - 10) / 2, -10 / 2, EEE 30, 42.5, 42.5"

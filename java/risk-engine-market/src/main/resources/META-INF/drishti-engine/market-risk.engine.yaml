@@ -97,7 +97,7 @@ inputs:
     about: The factor dictionary (risk class, type, qualifier, curve, underlying, tenor, FRTB bucket) the sensitivity elements name.
     required: false
     key: [ RISK_FACTOR ]
-    columns: [ RISK_FACTOR, RISK_CLASS, FACTOR_TYPE, QUALIFIER, CURVE, UNDERLYING, TENOR, UNDERLYING_TENOR, FRTB_BUCKET, SIMM_BUCKET ]
+    columns: [ RISK_FACTOR, RISK_CLASS, FACTOR_TYPE, QUALIFIER, CURVE, UNDERLYING, TENOR, UNDERLYING_TENOR, FRTB_BUCKET ]
   default-risk:
     contract: risk/default-risk@1
     about: The default-risk positions of the DRC (obligor, bucket, seniority, credit quality, notional, market value); a row counts when its position or trade is one the request sees. Absent, the DRC is missing, never 0.

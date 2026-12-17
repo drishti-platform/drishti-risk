@@ -24,10 +24,6 @@ given:
     trade-valuation: absent
     credit-limit: absent
     credit-limit-bucket: absent
-    sensitivity-element: absent
-    risk-factor: absent
-    simm-parameters: absent
-    fx-spot: absent
 cases:
   - id: a-scope-the-date-does-not-hold
     source: "by hand: the netting set NS-9 is not one of the date's (it holds NS-1): the scope names what the date does not hold and covers no trade: refused"

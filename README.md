@@ -3,7 +3,7 @@
 name: Drishti Risk
 summary: >-
   Market risk and counterparty credit risk as engines: historical and parametric VaR, ES, backtesting, stress windows, intraday, what-if,
-  FRTB-SA, SIMM, exposure (EE, EPE, PFE), pre-deal checks and limits, each figure explained and with its formula workbook. Delivered to a
+  FRTB-SA, exposure (EE, EPE, PFE), pre-deal checks and limits, each figure explained and with its formula workbook. Delivered to a
   host as two engine JARs that register the engines market-risk and ccr on the engine API; usable by an embedder through its own facade.
 status: the market-risk and ccr engines are built, proven by the engine kit and by recorded cases of Drishti's own figures; the liquidity and climate lines are modules with no registered engine
 docs: [README.md, docs/quant/README.md, docs/quant/MEASURES.md, java/SPLIT_EXEMPTIONS.md]
@@ -28,7 +28,7 @@ It never prices: scenario P&L, simulated exposure paths and sensitivities come i
 | Line | Engine id (product id) | What it answers |
 |---|---|---|
 | Market risk | `market-risk` (`drishti-risk-market`) | historical and parametric VaR and ES on any scope of a hierarchy (headline, components, marginal and incremental figures, horizons, confidence levels), stress windows, backtests and the regulatory traffic light, the official history and statistics, the intraday overlay, what-if on supplied vectors, system baskets, currencies and scenario FX, sensitivity ladders, FRTB-SA, the regulatory report, limits |
-| Counterparty credit risk | `ccr` (`drishti-risk-ccr`) | exposure profiles from supplied simulator paths (EE, EPE, EEPE, PFE), contributions by netting set, counterparty and trade, netting and collateral (CSA terms), the official exposure, what-if on the paths, the pre-deal check, SIMM (totals, products, risk classes, buckets, factors, add-ons, versions), the SA-CCR and FVA playgrounds |
+| Counterparty credit risk | `ccr` (`drishti-risk-ccr`) | exposure profiles from supplied simulator paths (EE, EPE, EEPE, PFE), contributions by netting set, counterparty and trade, netting and collateral (CSA terms), the official exposure, what-if on the paths, the pre-deal check, the SA-CCR and FVA playgrounds |
 | Liquidity, climate | none yet | modules with no engine registered; their engine JARs carry no descriptor |
 
 Every engine here is built on the engine API (`com.ash.drishtiplatform.api.engine:engine-api`, JDK only) and proven without any host by the API's kit. Both
@@ -49,10 +49,10 @@ installs the two JARs into its own engines folder; it is never a Maven dependenc
 | Module | What it holds |
 |---|---|
 | `risk-api` | the embedder's facade (`RiskRuntime`, `RiskDay`, `MeasureQuery`, `Scope`, `Lens`), the module SPI (`RiskModule`, `Measure`, `Explainer`, `Playground`, `LimitRule`, `ReportDefinition`, `Book`), contract names and `RiskException`; depends on engine-api only |
-| `risk-quant` | Drishti Quant, the one home of finance formulas: VaR, ES, backtests, stress windows, exposure, SIMM and FRTB-SA maths as pure functions over arrays; depends on Drishti Math and the JDK only, never prices, bundled into each engine JAR ([docs/quant](docs/quant/README.md)) |
+| `risk-quant` | Drishti Quant, the one home of finance formulas: VaR, ES, backtests, stress windows, exposure and FRTB-SA maths as pure functions over arrays; depends on Drishti Math and the JDK only, never prices, bundled into each engine JAR ([docs/quant](docs/quant/README.md)) |
 | `risk-kernel` | what every line of business shares: scenario-vector stores and deterministic sums, linear algebra (pure Java always, OpenBLAS when it loads), scopes and hierarchies from promoted columns, limits, the playground workbook framework; `hostcompat` holds the few host-shaped types the move left ([java/SPLIT_EXEMPTIONS.md](java/SPLIT_EXEMPTIONS.md)) |
 | `risk-market` | the market-risk line: sessions and days over the vector stores, VaR and ES by historical and parametric methods, horizons, backtests, stress windows, intraday overlay, what-if, system baskets, period statistics, sensitivities, FRTB-SA scoping, the workbooks |
-| `risk-ccr` | the counterparty line: exposure from supplied paths, collateral, pre-deal check, what-if paths, the official exposure, SIMM |
+| `risk-ccr` | the counterparty line: exposure from supplied paths, collateral, pre-deal check, what-if paths, the official exposure |
 | `risk-liquidity`, `risk-climate` | the liquidity and climate lines of business (modules with no engine registered) |
 | `risk-engine-market`, `risk-engine-ccr` | a descriptor (`META-INF/drishti-engine/<id>.engine.yaml`) and a thin engine over the line; the package phase shades the JAR a host copies; the engine kit runs on that JAR in the build |
 | `risk-engine-liquidity`, `risk-engine-climate` | no descriptor and no registered engine |

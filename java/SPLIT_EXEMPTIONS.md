@@ -111,6 +111,6 @@ The moved code that names them does not compile until the step named cuts it ont
 |---|---|---|
 | "Names no host": the moved code still names `drishti.` settings and pack words in text and keys | risk-kernel, risk-market, risk-ccr (the guard reads this list: the three moved modules are reported, not failed, until K4) | K4 |
 | Kernel candidates still in risk-market: `Cells`, `Columns`, `ScopeResolver`, `Hierarchies`, `MembershipLines` (they name `VarBook`, `VarHotFile`, `CurrencyTotals`) | risk-market | K6 |
-| Tests that read Drishti's committed test data (`data/testdata/market-risk`, `counterparty-risk`) through `TestRoots` | `TestDataBook`, `VarTestDataPrecisionTest`, `ExposureParityTest`, `FrtbTestData`, `SimmTestData`, the hand-built FRTB and SIMM cases | K10 (the sample day in `tools/samples`) |
+| Tests that read Drishti's committed test data (`data/testdata/market-risk`, `counterparty-risk`) through `TestRoots` | `TestDataBook`, `VarTestDataPrecisionTest`, `ExposureParityTest`, `FrtbTestData`, the hand-built FRTB cases | K10 (the sample day in `tools/samples`) |
 | Static mutable state: the native-library holder | risk-market, risk-kernel | K6 |
 | `hostcompat.testkit.FeedFiles` is test support parked in main | risk-kernel | K9 |

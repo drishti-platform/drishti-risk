@@ -42,10 +42,6 @@ given:
         - { TRADE_ID: T3, MTM: 10 }
     credit-limit: absent
     credit-limit-bucket: absent
-    sensitivity-element: absent
-    risk-factor: absent
-    simm-parameters: absent
-    fx-spot: absent
 cases:
   - id: a-csa-no-exposure-reaches
     source: "by hand: the thresholds of 1,000,000 are never reached by an exposure of at most 60 and the balance holds nothing: no collateral is called (the lagged model), so the bank's figures are the uncollateralised ones of exposure-outputs-by-hand: 3 trades, CE 30, EEPE (30 + 42.5) x 91/365 + 42.5 x 183/365, peak EE 42.5, peak PFE 60 on 2026-07-14"

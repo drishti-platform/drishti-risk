@@ -119,7 +119,7 @@ final class MarketSensitivities {
         for (Map<String, Object> r : day.extras().factors()) {
             fs.add(new FactorDictionary.Factor(InputRows.text(r, "RISK_FACTOR"), InputRows.text(r, "RISK_CLASS"), InputRows.text(r, "FACTOR_TYPE"),
                     InputRows.text(r, "QUALIFIER"), InputRows.text(r, "CURVE"), InputRows.text(r, "UNDERLYING"), InputRows.text(r, "TENOR"),
-                    InputRows.text(r, "UNDERLYING_TENOR"), InputRows.text(r, "FRTB_BUCKET"), InputRows.text(r, "SIMM_BUCKET"), List.of()));
+                    InputRows.text(r, "UNDERLYING_TENOR"), InputRows.text(r, "FRTB_BUCKET"), null, List.of()));
         }
         try {
             return new FactorDictionary(fs, "risk-factor@" + day.date);

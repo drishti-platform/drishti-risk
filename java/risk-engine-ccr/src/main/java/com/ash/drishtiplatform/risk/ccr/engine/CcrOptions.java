@@ -19,18 +19,15 @@ import com.ash.drishtiplatform.api.engine.Options;
 import com.ash.drishtiplatform.risk.ccr.calc.ExposureCalc;
 import com.ash.drishtiplatform.quant.exposure.ExposureMath;
 import com.ash.drishtiplatform.risk.kernel.limits.RiskLimits;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 
 /**
  * The engine's options, read once at init into the moved code's own method parameters: the exposure method, the pre-deal check's alpha
- * and limit rule, SIMM's product classes by product group, and the element type of the netting-set matrices ({@code vector-tier}: float64
+ * and limit rule, and the element type of the netting-set matrices ({@code vector-tier}: float64
  * on {@code heap}, float32 rows as a host's mapped exposure tier keeps them on {@code mapped}).
  */
 record CcrOptions(ExposureMath.Model model, ExposureMath.Rule rule, double[] confidences, double pfeConfidence, int window, boolean im, double alpha,
-        RiskLimits limits, Map<String, String> productClasses, String defaultProductClass, boolean float32) {
+        RiskLimits limits, boolean float32) {
 
     @SuppressWarnings("unchecked")
     static CcrOptions read(Options o) {
@@ -39,21 +36,10 @@ record CcrOptions(ExposureMath.Model model, ExposureMath.Rule rule, double[] con
         for (int i = 0; i < c.length; i++) {
             c[i] = ((Number) cs.get(i)).doubleValue();
         }
-        Map<String, String> pc = new LinkedHashMap<>();
-        for (Object r : (List<Object>) o.value("simm-product-classes")) {
-            Map<String, Object> m = (Map<String, Object>) r;
-            pc.put(String.valueOf(m.get("group")).strip().toUpperCase(Locale.ROOT), String.valueOf(m.get("class")).strip());
-        }
         return new CcrOptions(ExposureMath.Model.of(o.text("model")),
                 "interpolated".equals(o.text("rule")) ? ExposureMath.Rule.INTERPOLATED : ExposureMath.Rule.KTH, c, o.number("pfe-confidence"),
                 (int) o.integer("pfe-window"), !"none".equals(o.text("im-model")), o.number("alpha"), new RiskLimits(o.number("limit-near")),
-                Map.copyOf(pc), o.text("simm-default-product-class"), "mapped".equals(o.text("vector-tier")));
-    }
-
-    /** The SIMM product class of a record's product group (the bank's mapping, SIMM paragraph 6). */
-    String productClass(String group) {
-        String v = group == null ? null : productClasses.get(group.strip().toUpperCase(Locale.ROOT));
-        return v == null ? defaultProductClass : v;
+                "mapped".equals(o.text("vector-tier")));
     }
 
     /** The parameters with another collateral model (the uncollateralised view: {@code none}). */
