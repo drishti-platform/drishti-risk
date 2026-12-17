@@ -77,7 +77,8 @@ public enum RiskCode {
     PROPOSAL_CONFLICT("RSK-2006", Kind.REFUSED),
     /** No proposal of that id exists. */
     PROPOSAL_NOT_FOUND("RSK-2005", Kind.REFUSED),
-    /** SIMM: the version asked for (or the default) has no installed ISDA parameter file, or its file is refused (SIMM_GUIDE.md section 4): a setup the person can fix, not a source failure. */
+    /** Retired 2026-12-17: never raised, removed in i12 (Drishti Risk no longer computes SIMM). */
+    @Deprecated
     SIMM_NOT_INSTALLED("RSK-5333", Kind.REFUSED),
     /** A source failed while answering a read. */
     SOURCE_FAILED("RSK-1003", Kind.UNAVAILABLE),
