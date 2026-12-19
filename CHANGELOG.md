@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- **JUnit 6.1.3 (i12).** Jupiter and Platform share one number (6.1.3) in every build; test sources changed only where the compiler or a test said so.
+
 - **Java 25 (i12).** The build level, the enforcer rule and the compiler plugin move to Java 25 (`[25,26)`, plugin 3.14.1); Java 21 is retired.
 
 **Retired SIMM names removed (Drishti API 1.0, owner 2026-12-17/18).** `RiskCode.SIMM_NOT_INSTALLED` (`RSK-5333`, never raised since
