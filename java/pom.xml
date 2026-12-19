@@ -53,8 +53,8 @@
     <engine.api.built>0.1.4</engine.api.built>
     <!-- the private libraries merged into the engine JARs, at the versions Drishti used at the freeze commit (bit-exact) -->
     <arrow.version>19.0.0</arrow.version>
-    <javacpp.version>1.5.10</javacpp.version>
-    <openblas.version>0.3.26-${javacpp.version}</openblas.version>
+    <javacpp.version>1.5.14</javacpp.version>
+    <openblas.version>0.3.34-${javacpp.version}</openblas.version>
     <slf4j.version>2.0.20</slf4j.version>
     <!-- K3 exemption (java/SPLIT_EXEMPTIONS.md): the moved code still reads YAML and JSON with Jackson; K4/K5 replace it -->
     <jackson.version>2.23.1</jackson.version>
