@@ -29,7 +29,7 @@ public final class FrtbExamples {
     private FrtbExamples() {}
 
     private static FactorDictionary.Factor f(String name, String cls, String type, String q, String curve, String tenor, String und, String bucket) {
-        return new FactorDictionary.Factor(name, cls, type, q, curve, q, tenor, und, bucket, null, List.of());
+        return new FactorDictionary.Factor(name, cls, type, q, curve, q, tenor, und, bucket, List.of());
     }
 
     /** The dictionary of the cases' factors. */

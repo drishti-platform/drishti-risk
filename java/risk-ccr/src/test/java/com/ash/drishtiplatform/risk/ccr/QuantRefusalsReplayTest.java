@@ -46,7 +46,7 @@ class QuantRefusalsReplayTest {
     static final String MARKET_FILE = "quant-refusals-market.txt.gz";
 
     private static FactorDictionary.Factor fa(String name, String... sources) {
-        return new FactorDictionary.Factor(name, "GIRR", "CURVE", "USD", "OIS", null, "5Y", null, "USD", "1", List.of(sources));
+        return new FactorDictionary.Factor(name, "GIRR", "CURVE", "USD", "OIS", null, "5Y", null, "USD", List.of(sources));
     }
 
     private static Object attempt(Supplier<Object> s) {

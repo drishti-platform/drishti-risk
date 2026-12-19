@@ -42,11 +42,10 @@ public final class FactorDictionary {
      * @param tenor the tenor or option expiry ({@code 10Y}, {@code 3M}); null for the whole curve or a spot
      * @param underlyingTenor the swap tenor of a GIRR volatility; else null
      * @param frtbBucket the FRTB bucket (a currency for GIRR and FX, a number for the others)
-     * @param simmBucket retired 2026-12-17: always null from the engine, removed in i12; kept so Drishti Banking 1.3.x still compiles
      * @param sourceNames the source systems' names
      */
     public record Factor(String name, String riskClass, String type, String qualifier, String curve, String underlying, String tenor,
-            String underlyingTenor, String frtbBucket, String simmBucket, List<String> sourceNames) {
+            String underlyingTenor, String frtbBucket, List<String> sourceNames) {
 
         public Factor {
             sourceNames = sourceNames == null ? List.of() : List.copyOf(sourceNames);
