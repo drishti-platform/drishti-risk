@@ -2,14 +2,14 @@
 // Drishti Risk. Proprietary: see LICENSE.
 //
 // Risk in VS Code: File, Open Workspace from File. The tasks carry the SAME names as the JetBrains run configurations in run-configs/
-// (the launcher standard: docs/plans/LAUNCHER_STANDARD.md in the Drishti repository). JDK 21: change the Java path below (Windows:
-// C:\\jdk-21). Build and run in the IDE: README.md#build-and-run-in-the-ide.
+// (the launcher standard: docs/plans/LAUNCHER_STANDARD.md in the Drishti repository). JDK 25: change the Java path below (Windows:
+// C:\\jdk-25). Build and run in the IDE: README.md#build-and-run-in-the-ide.
 {
   "folders": [{"name": "risk", "path": "."}],
   "extensions": {"recommendations": ["vscjava.vscode-java-pack", "redhat.vscode-xml"]},
   "settings": {
-    "java.configuration.runtimes": [{"name": "JavaSE-21", "path": "/usr/lib/jvm/java-21-openjdk-amd64", "default": true}],
-    "java.jdt.ls.java.home": "/usr/lib/jvm/java-21-openjdk-amd64",
+    "java.configuration.runtimes": [{"name": "JavaSE-25", "path": "/usr/lib/jvm/java-25-openjdk-amd64", "default": true}],
+    "java.jdt.ls.java.home": "/usr/lib/jvm/java-25-openjdk-amd64",
     "java.import.maven.enabled": true,
     "java.configuration.updateBuildConfiguration": "automatic"
   },

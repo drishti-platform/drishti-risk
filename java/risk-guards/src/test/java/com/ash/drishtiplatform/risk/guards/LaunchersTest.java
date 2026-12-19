@@ -132,7 +132,7 @@ class LaunchersTest {
                 errs.add("drishti-risk.code-workspace: the launcher '" + n + "' has no VS Code task of that name");
             }
         }
-        assertTrue(ws.contains("JavaSE-21"), "JavaSE-21 is configured in the workspace");
+        assertTrue(ws.contains("JavaSE-25"), "JavaSE-25 is configured in the workspace");
         assertEquals(List.of(), errs);
     }
 }

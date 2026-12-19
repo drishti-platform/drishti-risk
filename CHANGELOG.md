@@ -3,6 +3,8 @@
 
 ## Unreleased
 
+- **Java 25 (i12).** The build level, the enforcer rule and the compiler plugin move to Java 25 (`[25,26)`, plugin 3.14.1); Java 21 is retired.
+
 **Retired SIMM names removed (Drishti API 1.0, owner 2026-12-17/18).** `RiskCode.SIMM_NOT_INSTALLED` (`RSK-5333`, never raised since
 0.4.0) is gone, and `quant.frtb.FactorDictionary.Factor` loses its `simmBucket` component (always null since 0.4.0): a `Factor` is
 `(name, riskClass, type, qualifier, curve, underlying, tenor, underlyingTenor, frtbBucket, sourceNames)`. A breaking change for a caller
