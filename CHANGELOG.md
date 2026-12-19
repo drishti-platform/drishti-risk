@@ -3,6 +3,7 @@
 
 ## Unreleased
 
+- **Arrow 20.0.0 (i12).** `arrow.version` 19.0.0 to 20.0.0 (one Arrow version across the platform libraries).
 - **Java 25 (i12).** The build level, the enforcer rule and the compiler plugin move to Java 25 (`[25,26)`, plugin 3.14.1); Java 21 is retired.
 
 **Retired SIMM names removed (Drishti API 1.0, owner 2026-12-17/18).** `RiskCode.SIMM_NOT_INSTALLED` (`RSK-5333`, never raised since
