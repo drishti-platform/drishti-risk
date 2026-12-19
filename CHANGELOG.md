@@ -1,6 +1,14 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
+## Unreleased
+
+**Retired SIMM names removed (Drishti API 1.0, owner 2026-12-17/18).** `RiskCode.SIMM_NOT_INSTALLED` (`RSK-5333`, never raised since
+0.4.0) is gone, and `quant.frtb.FactorDictionary.Factor` loses its `simmBucket` component (always null since 0.4.0): a `Factor` is
+`(name, riskClass, type, qualifier, curve, underlying, tenor, underlyingTenor, frtbBucket, sourceNames)`. A breaking change for a caller
+that builds a `Factor` (Drishti Banking's `FrtbController` reads `simmBucket` for its `/api/v1/risk/risk-factors` answer and must drop
+that field when it moves to this Risk).
+
 ## 0.4.0 (2026-12-17)
 
 **ISDA SIMM removed (owner decision 2026-12-17).** The `ccr` engine no longer computes SIMM: the outputs `simm`, `simm-total`, `simm-product`, `simm-version`, `simm-charge`, `simm-bucket`, `simm-factor`, `simm-group`, `simm-addon`, `simm-versions` and `simm-index`, the inputs `sensitivity-element`, `risk-factor`, `simm-parameters` and `fx-spot`, the options `simm-product-classes` and `simm-default-product-class` and the SIMM params are gone, with `quant.simm`, the SIMM playground template and engine settings, and the SIMM cases of the kit; the market engine's `risk-factor` input no longer reads `SIMM_BUCKET`; the code RSK-3165 is withdrawn (a what-if the exposure method refuses after the engine's own checks is RSK-3161). Exposure, pre-deal, what-if and FRTB-SA are unchanged. Engine descriptors: `ccr` 0.3.0 (breaking: the outputs, inputs, options and the code RSK-3165 above are gone), `market-risk` 0.2.7 (one input column gone). Retired, kept for compatibility and removed in i12: the error code `RSK-5333` (`RiskCode.SIMM_NOT_INSTALLED`, never raised) and the record component `FactorDictionary.Factor.simmBucket` (always null from the engine). Drishti Banking 1.4.0 requires this version.

@@ -306,8 +306,8 @@ class FrtbHandBuiltCasesTest {
     @Test
     void fxCurvatureDivisorAndUnknownFactorsAreRefusedAndCounted() {
         FactorDictionary d = new FactorDictionary(List.of(
-                new FactorDictionary.Factor("FX/SPOT/EUR", "FX", "SPOT", "EUR", null, "EURUSD", null, null, "EUR", null, List.of("MX:FX:EUR")),
-                new FactorDictionary.Factor("FX/SPOT/JPY", "FX", "SPOT", "JPY", null, "JPYUSD", null, null, "JPY", null, List.of())), "t");
+                new FactorDictionary.Factor("FX/SPOT/EUR", "FX", "SPOT", "EUR", null, "EURUSD", null, null, "EUR", List.of("MX:FX:EUR")),
+                new FactorDictionary.Factor("FX/SPOT/JPY", "FX", "SPOT", "JPY", null, "JPYUSD", null, null, "JPY", List.of())), "t");
         assertThat(d.resolve("MX:FX:EUR").name()).isEqualTo("FX/SPOT/EUR");
         List<FrtbInput.Element> els = List.of(new FrtbInput.Element(0, d.resolve("FX/SPOT/EUR"), "CURVATURE_UP", -3_000, 0.15, Double.NaN),
                 new FrtbInput.Element(0, d.resolve("FX/SPOT/EUR"), "CURVATURE_DOWN", -3_000, 0.15, Double.NaN),
@@ -328,8 +328,8 @@ class FrtbHandBuiltCasesTest {
         FrtbSa.Result all = run(in, FrtbChoices.defaults().with("fx-curvature-divisor", "all"));
         assertThat(all.sbm().model.curvs.stream().filter(c -> c.name.equals("EUR")).findFirst().orElseThrow().cvrUp).isCloseTo(2_400, offset(CENT));
         assertThatThrownBy(() -> new FactorDictionary(List.of(
-                new FactorDictionary.Factor("A", "FX", "SPOT", "EUR", null, null, null, null, "EUR", null, List.of("X")),
-                new FactorDictionary.Factor("B", "FX", "SPOT", "JPY", null, null, null, null, "JPY", null, List.of("X"))), "t"))
+                new FactorDictionary.Factor("A", "FX", "SPOT", "EUR", null, null, null, null, "EUR", List.of("X")),
+                new FactorDictionary.Factor("B", "FX", "SPOT", "JPY", null, null, null, null, "JPY", List.of("X"))), "t"))
                 .hasMessageContaining("the source name X maps to A and B");
     }
 
