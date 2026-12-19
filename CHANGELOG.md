@@ -7,6 +7,7 @@
 - **JUnit 6.1.3 (i12).** Jupiter and Platform share one number (6.1.3) in every build; test sources changed only where the compiler or a test said so.
 
 - **Arrow 20.0.0 (i12).** `arrow.version` 19.0.0 to 20.0.0 (one Arrow version across the platform libraries).
+- **JavaCPP 1.5.14 and OpenBLAS 0.3.34 (i12).** `javacpp.version` and `openblas.version` follow Drishti Math; classifiers stay linux and windows x86-64.
 - **Java 25 (i12).** The build level, the enforcer rule and the compiler plugin move to Java 25 (`[25,26)`, plugin 3.14.1); Java 21 is retired.
 
 **Retired SIMM names removed (Drishti API 1.0, owner 2026-12-17/18).** `RiskCode.SIMM_NOT_INSTALLED` (`RSK-5333`, never raised since

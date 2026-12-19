@@ -74,7 +74,7 @@ public final class LinearAlgebraBinding {
             return h.reasons().isEmpty() ? "OpenBLAS not bound" : String.join("; ", h.reasons());
         }
 
-        /** {@code OpenBLAS 0.3.26} or {@code Java (reason)}: the log line and the engine's note. */
+        /** {@code OpenBLAS 0.3.34} or {@code Java (reason)}: the log line and the engine's note. */
         public String summary() {
             return isNative() ? "OpenBLAS" + (version() == null ? "" : " " + version()) : "Java (" + reason() + ")";
         }
