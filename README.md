@@ -8,7 +8,7 @@ summary: >-
 status: the market-risk and ccr engines are built, proven by the engine kit and by recorded cases of Drishti's own figures; the liquidity and climate lines are modules with no registered engine
 docs: [README.md, docs/quant/README.md, docs/quant/MEASURES.md, java/SPLIT_EXEMPTIONS.md]
 coordinates: {groupId: com.ash.drishtiplatform.risk, package: com.ash.drishtiplatform.risk (+ .spi, .contract, .table, .explain, .workbook), bom: com.ash.drishtiplatform.risk:risk-bom}
-java: 21
+java: 25
 modules: [risk-api, risk-quant, risk-kernel, risk-market, risk-ccr, risk-liquidity, risk-climate, risk-engine-market, risk-engine-ccr, risk-engine-liquidity, risk-engine-climate, risk-bom, risk-guards]
 depends-on: [engine-api (com.ash.drishtiplatform.api.engine), drishti-tools (tools-xlsx, tools-codec, tools-files), Drishti Lake (contract model), Rachana core; all provided by the host]
 commands: {build: "cd java && ./mvnw clean verify"}
@@ -87,7 +87,7 @@ The reactor bans Drishti framework artifacts, Spring and Jackson in any scope (e
 
 ## Install and build
 
-JDK 21 or later. The family installs in this order, each from its release tag: **Drishti Tools, Rachana, Drishti Lake, Drishti Math and Drishti API, then Drishti Risk**
+JDK 25. The family installs in this order, each from its release tag: **Drishti Tools, Rachana, Drishti Lake, Drishti Math and Drishti API, then Drishti Risk**
 (the platform's `build_all.py` builds them in order; the versions that go together are in the index repository's
 [COMPATIBILITY.md](https://github.com/drishti-platform/drishti-platform/blob/main/COMPATIBILITY.md)). The pins are in `java/pom.xml`.
 
@@ -103,8 +103,8 @@ Never `install` from a working tree into `~/.m2`. Tests write under each module'
 
 | IDE | How |
 |---|---|
-| IntelliJ IDEA | open the repository root and link `java/pom.xml` (JDK 21 as the project SDK; Maven runner JRE: Use Project JDK); the launchers in `run-configs/` are `Risk: build all`, `Risk: test`, `Risk: check guards`, `Risk: install release (tag only)` |
-| VS Code | open `drishti-risk.code-workspace`: tasks of the same four names, JDK 21 in `java.configuration.runtimes` |
+| IntelliJ IDEA | open the repository root and link `java/pom.xml` (JDK 25 as the project SDK; Maven runner JRE: Use Project JDK); the launchers in `run-configs/` are `Risk: build all`, `Risk: test`, `Risk: check guards`, `Risk: install release (tag only)` |
+| VS Code | open `drishti-risk.code-workspace`: tasks of the same four names, JDK 25 in `java.configuration.runtimes` |
 | PyCharm | only for `tools/` (standard library Python, no environment to create); there are no Python tests to run here |
 
 ## Documents

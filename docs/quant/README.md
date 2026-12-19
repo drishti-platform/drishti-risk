@@ -7,7 +7,7 @@ summary: >-
   FRTB-SA. Stateless pure functions on supplied numbers; depends on Drishti Math and the JDK only; never prices.
 status: built in drishti-risk as the module risk-quant; its own repository (drishti-quant) later, on a trigger (below)
 coordinates: {groupId: com.ash.drishtiplatform.risk, artifactId: risk-quant, package: com.ash.drishtiplatform.quant}
-java: 21
+java: 25
 depends-on: [Drishti Math (math-core, provided by the host, exact version)]
 consumers: [the Risk engines (shaded into each engine JAR), the Drishti Banking module (exact pin, carried in its .dmod), future source-system and finance modules]
 licence: proprietary (LICENSE)
