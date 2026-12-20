@@ -40,7 +40,7 @@ inputs:
     scope-columns: [ LEGAL_ENTITY, DIVISION, DESK, TT_BOOK, LIMIT_LETTER, PORTFOLIO ]
   scenario-set:
     contract: risk/scenario-set@1
-    about: The date's scenario sets; SCENARIO_DATES lists the scenario dates oldest first. DESCRIPTION (what the set says of itself) and SYNTHETIC (true when the set is made up, as a demo's stress set) are optional and only said back (scope-scenarios). SET_TYPE STRESS or STRESSED makes a stress set; BUSINESS_DATE is optional, and a normal set of another date is ignored. Two normal or two stress sets (RSK-3176) and a set with no days, days out of order or not before the date (RSK-3177) are refused.
+    about: The date's scenario sets; SCENARIO_DATES lists the scenario dates oldest first. DESCRIPTION (what the set says of itself) and SYNTHETIC (true when the set is made up, as a demo's stress set) are optional and only said back (scope-scenarios). SET_TYPE STRESS or STRESSED makes a stress set; BUSINESS_DATE is optional, and a normal set of another date is ignored. Two normal or two stress sets (RSK-3176) and a set with no days or with days out of order (RSK-3177) are refused.
     key: [ SCENARIO_SET_ID ]
     columns: [ SCENARIO_SET_ID, SET_TYPE, SCENARIO_DATES, DESCRIPTION, SYNTHETIC, BUSINESS_DATE ]
   fx-scenario:

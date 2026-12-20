@@ -56,7 +56,7 @@ final class MarketRunChecks {
     static final String TWICE = "RSK-3175";
     /** Two normal, or two stress, scenario sets on the date ({@link MarketDay#usable(MarketDay.ScenarioSet, boolean)}). */
     static final String SETS = "RSK-3176";
-    /** A set without days, with days out of order, or with one not before the business date. */
+    /** A set without days, or with days out of order. */
     static final String DAYS = "RSK-3177";
     /**
      * The codes that refuse a date for what its rows are: the session remembers the refusal, so no later ask reads them again. A refusal of

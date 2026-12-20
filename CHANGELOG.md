@@ -12,7 +12,7 @@
   nothing. A column the host does not deliver is not checked, and a blank is never a refusal: a table or a sender older than these columns
   is answered as before.
 - **Fixed: the scenario set of a date is chosen as Drishti's own route chooses it (i12).** Two normal or two stress sets (`RSK-3176`) and
-  a set with no days, days out of order or not before the business date (`RSK-3177`) are refused; before, the first set was taken. SET_TYPE
+  a set with no days or with days out of order (`RSK-3177`) are refused; before, the first set was taken. SET_TYPE
   `STRESSED` is a stress set, a set with no SET_TYPE and the stress prefix is never the normal set, and a normal set of another BUSINESS_DATE is ignored.
 - Engine descriptor `market-risk` 0.2.9: nine input columns more. Kept images of 0.2.8 and before are not used; each is built again once.
 - **The ccr engine refuses a path row it cannot use (i12).** A vector shorter or longer than the run's PATHS, a value that is not a finite

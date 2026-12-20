@@ -435,9 +435,12 @@ class MarketUnanswerableDateTest {
     }
 
     @Test
-    void scenarioDayNotBeforeTheDateRefusesTheDate() throws Exception {
-        refused("RSK-3177", "the scenario day " + DATE + " of HS-4 is not before the business date " + DATE,
-                sets(null, set("HS-4", "HISTORICAL", "2026-01-07,2026-01-08,2026-01-09," + DATE, DATE)));
+    void scenarioDayOnOrAfterTheDateIsAnsweredAsADayEarlier() throws Exception {
+        String earlier = ask(sets(null, set("HS-4", "HISTORICAL", "2026-01-07,2026-01-08,2026-01-09,2026-01-12", DATE)));
+        assertThat(earlier).isEqualTo("VaR 30.0");
+        for (String last : List.of(DATE, "2026-01-14")) {
+            assertThat(ask(sets(null, set("HS-4", "HISTORICAL", "2026-01-07,2026-01-08,2026-01-09," + last, DATE)))).as(last).isEqualTo(earlier);
+        }
     }
 
     @Test

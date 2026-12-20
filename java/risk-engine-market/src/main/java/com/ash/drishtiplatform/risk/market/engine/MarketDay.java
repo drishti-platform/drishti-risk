@@ -324,7 +324,8 @@ final class MarketDay {
 
     /**
      * Refuses a book over {@code set} when the date does not say which set is meant ({@code named} false: the date has two of its kind,
-     * RSK-3176), or the set has no days, or days that are not strictly increasing and before the business date (RSK-3177).
+     * RSK-3176), or the set has no days, or days that are not strictly increasing (RSK-3177): the window, the overlapping days and the
+     * weights are taken in that order. A day on or after the business date changes no figure and is not refused.
      */
     void usable(ScenarioSet set, boolean named) throws EngineException {
         List<String> same = sets.stream().filter(s -> s.stress() == set.stress()).map(ScenarioSet::id).toList();
@@ -339,9 +340,6 @@ final class MarketDay {
         for (LocalDate d : set.dates()) {
             if (before != null && !d.isAfter(before)) {
                 throw days(set, "the scenario days of " + set.id() + " are not in order at " + d);
-            }
-            if (!d.isBefore(date)) {
-                throw days(set, "the scenario day " + d + " of " + set.id() + " is not before the business date " + date);
             }
             before = d;
         }
