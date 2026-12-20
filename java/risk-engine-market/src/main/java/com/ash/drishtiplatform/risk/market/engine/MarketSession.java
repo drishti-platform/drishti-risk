@@ -430,7 +430,23 @@ public final class MarketSession implements Session, Explaining {
         }
         Answer answer = named.isEmpty() ? Answers.complete(engine.context(), this, request, tables)
                 : Answers.of(engine.context(), this, request, tables, named);
-        return Answers.withoutOptional(answer, engine.descriptor(), absentOptional(request, control));
+        return Answers.withNotes(Answers.withoutOptional(answer, engine.descriptor(), absentOptional(request, control)), failedNotes());
+    }
+
+    /** One note a scenario set whose book, read by this ask, left failed trades out: how many, 0 said too (no note: not counted). */
+    private List<String> failedNotes() {
+        Map<String, Integer> bySet = new java.util.TreeMap<>();
+        Scope sc = scope.get();
+        for (MarketBooks.Key k : sc == null ? List.<MarketBooks.Key>of() : sc.keys) {
+            MarketBooks.Built b = k.matured() ? null : books.get(k);
+            if (b != null) {
+                bySet.merge(k.set(), b.book().failed(), Math::max);     // the same rows whatever the window and the currency
+            }
+        }
+        List<String> out = new ArrayList<>();
+        bySet.forEach((set, n) -> out.add("FAILED_TRADES " + n + ": trades of the scenario set " + set
+                + " whose pricer says they failed (STATUS failed, no vector); they are in no figure"));
+        return out;
     }
 
     /** The inputs an output asked declares optional (ENGINE_SPEC 6.2.2) that the date does not have: the answer says it was given without them. */

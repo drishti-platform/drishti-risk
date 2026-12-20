@@ -5,7 +5,7 @@ codes:
   - { code: RSK-3102, kind: REFUSED, meaning: "the PFE confidence is not above 0.5 and at most 0.9999, or the collateral model is not lagged, current or none" }
   - { code: RSK-3103, kind: REFUSED, meaning: "the parts, the figure, the point or the number of bins of a contribution or a distribution is not one the engine reads" }
   - { code: RSK-3104, kind: REFUSED, meaning: "the run asked by name is not one of the date" }
-  - { code: RSK-3105, kind: REFUSED, meaning: "the run is not consistent (strict), its rows are not one run, or a path row has no grid index of the run's grid or not one finite number a path" }
+  - { code: RSK-3105, kind: REFUSED, meaning: "the run is not consistent (strict), its rows are not one run, or a path row has no trade, no grid index of the run's grid or not one finite number a path" }
   - { code: RSK-3106, kind: REFUSED, meaning: "a row set (member-rows) names a row the index does not hold, or is not ended by -1 as many times as it has scopes" }
   - { code: RSK-3150, kind: REFUSED, meaning: "a pre-deal check does not name its counterparty and its template trade" }
   - { code: RSK-3151, kind: REFUSED, meaning: "the template of a pre-deal check is not a trade of the run the request sees" }

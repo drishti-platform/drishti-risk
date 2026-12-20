@@ -651,7 +651,13 @@ public final class ExposureBook implements AutoCloseable {
      */
     public static ExposureBook of(ExposureGrid grid, int paths, String runId, String batchId, List<SetInfo> sets, List<TradeInfo> trades, Vectors v,
             Vectors e, Vectors n, ExposureMath.Model model, String tier) {
-        return new ExposureBook(grid, paths, runId, batchId, Map.of(), sets, trades, v, e, n, model, tier, Map.of());
+        return of(grid, paths, runId, batchId, sets, trades, v, e, n, model, tier, Map.of());
+    }
+
+    /** The same, with what its load counted ({@link #intake}). */
+    public static ExposureBook of(ExposureGrid grid, int paths, String runId, String batchId, List<SetInfo> sets, List<TradeInfo> trades, Vectors v,
+            Vectors e, Vectors n, ExposureMath.Model model, String tier, Map<String, Object> intake) {
+        return new ExposureBook(grid, paths, runId, batchId, Map.of(), sets, trades, v, e, n, model, tier, intake);
     }
 
     /** The value rows ({@code set * G + k}, P wide), as kept. */

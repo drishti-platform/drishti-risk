@@ -2,7 +2,7 @@
 # The market-risk engine of Drishti Risk: historical VaR and ES over supplied scenario P&L, by hierarchy node and by system basket.
 engine: 1
 id: market-risk
-version: 0.2.7
+version: 0.2.8
 title: Market risk
 about: >-
   Historical VaR and expected shortfall over supplied valuations (scenario PVs or P&L vectors), for every node of any number of
@@ -23,17 +23,17 @@ inputs:
     key: [ SCENARIO_PV_ID ]
     columns: [ SCENARIO_PV_ID, SCENARIO_SET_ID, TRADE_ID, POSITION_ID, TRADE_STATUS, CURRENCY, TRADE_CURRENCY, BASE_PV, QUANTITY,
                LEGAL_ENTITY, DIVISION, DESK, TT_BOOK, LIMIT_LETTER, PORTFOLIO, STRATEGY, PRODUCT_GROUP, PRODUCT_TYPE, COUNTERPARTY,
-               DIRECTION, SECURITY_ID, INSTRUMENT, INSTRUMENT_ID, ISIN, TICKER, CONTRACT, TAGS, MATURITY_DATE, SCENARIO_PV ]
+               DIRECTION, SECURITY_ID, INSTRUMENT, INSTRUMENT_ID, ISIN, TICKER, CONTRACT, TAGS, MATURITY_DATE, STATUS, SCENARIO_PV ]
     vector: SCENARIO_PV
     scope-columns: [ LEGAL_ENTITY, DIVISION, DESK, TT_BOOK, LIMIT_LETTER, PORTFOLIO ]
   pnl-vector:
     contract: risk/pnl-vector@1
-    about: One row per position or trade and scenario set; its scenario P&L in USD (PNL), computed by the supplier.
+    about: One row per position or trade and scenario set; its scenario P&L (PNL) in CURRENCY, computed by the supplier; another currency than USD is converted at each scenario's rate (fx-scenario).
     required: false
     key: [ VECTOR_ID ]
     columns: [ VECTOR_ID, SCENARIO_SET_ID, TRADE_ID, POSITION_ID, TRADE_STATUS, CURRENCY, TRADE_CURRENCY, PV, QUANTITY,
                LEGAL_ENTITY, DIVISION, DESK, TT_BOOK, LIMIT_LETTER, PORTFOLIO, STRATEGY, PRODUCT_GROUP, PRODUCT_TYPE, COUNTERPARTY,
-               DIRECTION, SECURITY_ID, INSTRUMENT, INSTRUMENT_ID, ISIN, TICKER, CONTRACT, TAGS, MATURITY_DATE, PNL ]
+               DIRECTION, SECURITY_ID, INSTRUMENT, INSTRUMENT_ID, ISIN, TICKER, CONTRACT, TAGS, MATURITY_DATE, STATUS, PNL ]
     vector: PNL
     scope-columns: [ LEGAL_ENTITY, DIVISION, DESK, TT_BOOK, LIMIT_LETTER, PORTFOLIO ]
   scenario-set:

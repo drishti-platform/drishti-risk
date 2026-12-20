@@ -2,7 +2,7 @@
 # The counterparty-credit engine of Drishti Risk: exposure from supplied simulator paths (EE, EPE, EEPE, PFE), netting and collateral.
 engine: 1
 id: ccr
-version: 0.3.0
+version: 0.3.1
 title: Counterparty credit exposure
 about: >-
   Exposure profiles and figures (current exposure, EE, ENE, effective EE, EPE, effective EPE, PFE at each confidence and its peak) for
@@ -27,7 +27,7 @@ inputs:
     about: "One row per trade and grid point of a run; the trade's MtM on every path (MTM). RUN_ID: the run the row is of (absent: every run); BATCH_ID: the batch that wrote it (another than its run's is flagged run-batch)."
     key: [ TRADE_ID, GRID_INDEX ]
     columns: [ TRADE_ID, GRID_INDEX, NETTING_SET, COUNTERPARTY, LEGAL_ENTITY, DESK, TT_BOOK, ASSET_CLASS, PRODUCT, SOURCE_SYSTEM,
-               MATURITY_DATE, NOTIONAL, MTM, RUN_ID, BATCH_ID ]
+               MATURITY_DATE, NOTIONAL, MTM, RUN_ID, BATCH_ID, STATUS ]
     vector: MTM
     scope-columns: [ COUNTERPARTY, LEGAL_ENTITY, DESK, TT_BOOK, NETTING_SET ]
   netting-set:

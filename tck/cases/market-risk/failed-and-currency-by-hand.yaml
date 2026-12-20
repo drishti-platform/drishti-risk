@@ -1,0 +1,64 @@
+# Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE.
+# Hand cases of the market-risk engine's vector rows: a row its pricer says failed (STATUS failed, no vector) is in no figure, in both inputs,
+# and a P&L vector in another currency than USD is converted at each scenario's rate. With N = 4, VaR and ES are both minus the worst scenario.
+suite: market-risk/failed-and-currency-by-hand
+engine: market-risk
+since: "0.2.8"
+description: Failed rows left out; a P&L vector in EUR converted at each scenario's rate; a currency without rates refused.
+given:
+  snapshot: { date: "2026-01-13" }
+  options:
+    hierarchies:
+      - { id: MGMT, title: Management, levels: DESK, level-names: desk, ids: leaf, root-id: BANK, root-name: Bank }
+  inputs:
+    scenario-pv: absent
+    pnl-vector: absent
+    scenario-set:
+      rows:
+        - { SCENARIO_SET_ID: HS-4, SET_TYPE: HISTORICAL, SCENARIO_DATES: "2026-01-07,2026-01-08,2026-01-09,2026-01-12" }
+    fx-scenario:
+      rows:
+        - { FX_SCENARIO_ID: FX-EUR, SCENARIO_SET_ID: HS-4, CURRENCY: EUR, RATE: 1.25, RATES: [ 1.5, 1.25, 1.25, 1.25 ] }
+    var-limit: absent
+    system-basket: absent
+cases:
+  - id: scenario-pvs-without-the-failed-trade
+    source: "by hand: T1 is [-10, 5, 3, -2]: VaR 10, ES 10; T2 failed and is in no figure"
+    reference: true
+    given:
+      inputs:
+        scenario-pv:
+          rows:
+            - { SCENARIO_PV_ID: S1, SCENARIO_SET_ID: HS-4, TRADE_ID: T1, TRADE_STATUS: NEW, STATUS: ok, CURRENCY: USD, DESK: A, TT_BOOK: A1, BASE_PV: 100, SCENARIO_PV: [ 90, 105, 103, 98 ] }
+            - { SCENARIO_PV_ID: S2, SCENARIO_SET_ID: HS-4, TRADE_ID: T2, TRADE_STATUS: NEW, STATUS: failed, CURRENCY: USD, DESK: A, TT_BOOK: A1, BASE_PV: 100 }
+    request: { outputs: [ headline ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables: { headline: { columns: [ HIERARCHY, NODE_ID, VAR, ES, VAR_UNITS, ES_UNITS ], rows: [ [ MGMT, "MGMT~BANK", 10, 10, 10, 10 ] ] } }
+
+  - id: a-pnl-vector-in-euros-without-the-failed-trade
+    source: "by hand: T3 in USD is [-16 x 1.5, 10 x 1.25, 0, 0] = [-24, 12.5, 0, 0]: VaR 24, ES 24; T4 failed and is in no figure"
+    given:
+      inputs:
+        pnl-vector:
+          rows:
+            - { VECTOR_ID: V3, SCENARIO_SET_ID: HS-4, TRADE_ID: T3, TRADE_STATUS: NEW, STATUS: ok, CURRENCY: EUR, DESK: B, TT_BOOK: B1, PV: 100, PNL: [ -16, 10, 0, 0 ] }
+            - { VECTOR_ID: V4, SCENARIO_SET_ID: HS-4, TRADE_ID: T4, TRADE_STATUS: NEW, STATUS: failed, CURRENCY: EUR, DESK: B, TT_BOOK: B1, PV: 100 }
+    request: { outputs: [ headline ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables: { headline: { columns: [ HIERARCHY, NODE_ID, VAR, ES, VAR_UNITS, ES_UNITS ], rows: [ [ MGMT, "MGMT~BANK", 24, 24, 24, 24 ] ] } }
+
+  - id: a-pnl-currency-without-rates-is-refused
+    source: "by hand: T3 is in EUR and the set has rates for GBP only: its P&L in USD is unknown"
+    given:
+      inputs:
+        pnl-vector:
+          rows:
+            - { VECTOR_ID: V3, SCENARIO_SET_ID: HS-4, TRADE_ID: T3, TRADE_STATUS: NEW, STATUS: ok, CURRENCY: EUR, DESK: B, TT_BOOK: B1, PV: 100, PNL: [ -16, 10, 0, 0 ] }
+            - { VECTOR_ID: V4, SCENARIO_SET_ID: HS-4, TRADE_ID: T4, TRADE_STATUS: NEW, STATUS: failed, CURRENCY: EUR, DESK: B, TT_BOOK: B1, PV: 100 }
+        fx-scenario:
+          rows:
+            - { FX_SCENARIO_ID: FX-GBP, SCENARIO_SET_ID: HS-4, CURRENCY: GBP, RATE: 1.25, RATES: [ 1.25, 1.25, 1.25, 1.25 ] }
+    request: { outputs: [ headline ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect: { refused: ENG-3006 }

@@ -559,10 +559,17 @@ final class CcrDay {
         String runId = text(runRow, "RUN_ID");
         ExposureBook.Builder b = new ExposureBook.Builder(g, p, runId, text(runRow, "BATCH_ID"), Map.of(), o.model(), 0).float32(o.float32());
         PathRows r = paths(control);
+        Set<String> failed = new java.util.HashSet<>();                 // the whole trade, never one of its points
+        for (int i = 0; i < r.size(); i++) {
+            final int row = i;
+            if (failed(r, i) && ofRun(r, i, runId) && (see == Filter.ALL || see.test(c -> r.text(c, row)))) {
+                failed.add(r.trade[i]);
+            }
+        }
         try {
             for (int i = 0; i < r.size(); i++) {
                 final int row = i;
-                if (r.mtm[i] == null || !ofRun(r, i, runId) || see != Filter.ALL && !see.test(c -> r.text(c, row))) {
+                if (failed.contains(r.trade[i]) || !ofRun(r, i, runId) || see != Filter.ALL && !see.test(c -> r.text(c, row))) {
                     continue;
                 }
                 b.row(r.trade[i], r.text("NETTING_SET", i), new String[] {r.text("COUNTERPARTY", i), r.text("LEGAL_ENTITY", i), r.text("DESK", i),
@@ -586,10 +593,22 @@ final class CcrDay {
             }
         };
         try {
-            return b.build(ref, "engine", Map.of());
+            return b.build(ref, "engine", failed.isEmpty() ? Map.of() : Map.of(FAILED_TRADES, failed.size()));
         } catch (java.io.IOException e) {
             throw new EngineException("ENG-9000", EngineException.Kind.FAILED, "the exposure book could not be built: " + e.getMessage());
         }
+    }
+
+    /** The count in {@link ExposureBook#intake} of the trades a row of which the simulator says failed: in no figure. */
+    static final String FAILED_TRADES = "FAILED_TRADES";
+
+    static int failedTrades(ExposureBook b) {
+        return b.intake().get(FAILED_TRADES) instanceof Number n ? n.intValue() : 0;
+    }
+
+    /** A row the simulator says it could not value ({@code STATUS} failed). */
+    private static boolean failed(PathRows r, int i) {
+        return "failed".equalsIgnoreCase(r.text("STATUS", i));
     }
 
     /**
@@ -601,13 +620,17 @@ final class CcrDay {
         double at = r.number("GRID_INDEX", i);
         double[] v = r.mtm[i];
         String why = null;
-        if (Double.isNaN(at)) {
+        if (r.text("TRADE_ID", i) == null) {
+            why = "a row has no TRADE_ID and every row needs one";
+        } else if (Double.isNaN(at)) {
             why = "a row has no GRID_INDEX";
         } else if (at != r.k[i] || at < 0 || at >= g.size()) {
             why = "a row has GRID_INDEX " + (at == Math.rint(at) ? String.valueOf((long) at) : String.valueOf(at));
         }
         if (why != null) {
-            why += " and the run's grid needs one of 0 to " + (g.size() - 1);
+            why += r.text("TRADE_ID", i) == null ? "" : " and the run's grid needs one of 0 to " + (g.size() - 1);
+        } else if (v == null) {
+            why = "its row at grid index " + r.k[i] + " has no vector (MTM) and the run's PATHS needs " + p + " values, or the STATUS failed";
         } else if (v.length != p) {
             why = "its vector at grid index " + r.k[i] + " holds " + v.length + " values and the run's PATHS needs " + p;
         } else {
@@ -682,8 +705,12 @@ final class CcrDay {
             if (at == null) {
                 continue;
             }
+            boolean failed = false;                                     // a trade with a failed row is in no figure, whole
             for (int i = at[0]; i < at[1]; i++) {
-                if (paths.mtm[i] != null && ofRun(paths, i, runId)) {
+                failed |= failed(paths, i) && ofRun(paths, i, runId);
+            }
+            for (int i = at[0]; i < at[1] && !failed; i++) {
+                if (ofRun(paths, i, runId)) {
                     double[] tp = out.computeIfAbsent(id, x -> new double[g.size() * p]);
                     System.arraycopy(values(paths, i, g, p, runId), 0, tp, paths.k[i] * p, p);
                 }

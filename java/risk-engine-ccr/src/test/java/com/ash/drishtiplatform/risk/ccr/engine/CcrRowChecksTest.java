@@ -17,6 +17,7 @@ package com.ash.drishtiplatform.risk.ccr.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ash.drishtiplatform.api.engine.Answer;
 import com.ash.drishtiplatform.api.engine.EngineException;
 import com.ash.drishtiplatform.api.engine.Table;
 import com.ash.drishtiplatform.api.engine.tck.EngineHarness;
@@ -62,11 +63,13 @@ class CcrRowChecksTest {
 
     static String ask(EngineHarness h) {
         try (EngineHarness.Opened s = h.open()) {
-            Table t = s.ask(List.of("exposure-profile"), Map.of("scope", "BANK")).table("exposure-profile");
+            Answer a = s.ask(List.of("exposure-profile"), Map.of("scope", "BANK"));
+            Table t = a.table("exposure-profile");
             StringBuilder b = new StringBuilder("answered:");
             for (int r = 0; r < t.rows(); r++) {
                 b.append(' ').append(t.value("EE", r));
             }
+            a.notes().stream().filter(n -> !n.startsWith("answered without ") && !n.startsWith("FAILED_TRADES 0:")).forEach(n -> b.append(" [").append(n).append(']'));
             return b.toString();
         } catch (EngineException e) {
             return e.code() + " " + e.getMessage();
@@ -117,5 +120,41 @@ class CcrRowChecksTest {
         refused(ask(date(2, m -> m.put("GRID_INDEX", 3))), "a row has GRID_INDEX 3 and the run's grid needs one of 0 to 2");
         refused(ask(date(0, m -> m.put("GRID_INDEX", -1))), "a row has GRID_INDEX -1 and the run's grid needs one of 0 to 2");
         refused(ask(date(1, m -> m.put("GRID_INDEX", 1.5))), "a row has GRID_INDEX 1.5 and the run's grid needs one of 0 to 2");
+    }
+
+    @Test
+    void aRowWithoutItsVectorOrItsTradeIsRefused() {
+        // without T2's row at the second point: EE 20 35 25 for 20 30 25
+        refused(ask(date(1, m -> m.remove("MTM"))), "its row at grid index 1 has no vector (MTM) and the run's PATHS needs 2 values, or the STATUS failed");
+        assertThat(ask(date(1, m -> m.remove("TRADE_ID")))).startsWith("RSK-3105").contains("a row has no TRADE_ID and every row needs one");
+    }
+
+    @Test
+    void aFailedRowTakesItsWholeTradeOutCounted() {
+        Consumer<Map<String, Object>> failed = m -> {
+            m.remove("MTM");
+            m.put("STATUS", "failed");
+        };
+        // T1 alone: (40, -20), (60, 10), (30, -10); with T2 at two of its three points it would read 20 35 25
+        String counted = "answered: 20.0 35.0 15.0 [FAILED_TRADES 1: trades of the run XR-2 whose simulator says they failed (STATUS failed); they are in no figure]";
+        assertThat(ask(date(1, failed))).isEqualTo(counted);
+        assertThat(ask(date(1, failed).option("vector-tier", "mapped"))).isEqualTo(counted);
+    }
+
+    @Test
+    void everyAnswerSaysTheCountNoneToo() throws Exception {
+        for (int failed : new int[] {0, 1}) {
+            try (EngineHarness.Opened s = date(1, m -> {
+                if (failed == 1) {
+                    m.remove("MTM");
+                    m.put("STATUS", "failed");
+                }
+            }).open()) {
+                for (int i = 0; i < 2; i++) {
+                    assertThat(s.ask(List.of("exposure-profile"), Map.of("scope", "BANK")).notes()).filteredOn(n -> n.startsWith("FAILED_TRADES "))
+                            .singleElement().asString().startsWith("FAILED_TRADES " + failed + ": trades of the run XR-2");
+                }
+            }
+        }
     }
 }
