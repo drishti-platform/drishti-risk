@@ -3,6 +3,13 @@
 
 ## Unreleased
 
+- **The ccr engine refuses a path row it cannot use (i12).** A vector shorter or longer than the run's PATHS, a value that is not a finite
+  number, and a GRID_INDEX that is missing or not a point of the run's grid refuse the date with `RSK-3105`, naming the trade, its netting set,
+  what the row has and what is needed. Before, a longer vector was cut, a row without an index was added to the first grid point, and the
+  others ended in a bare exception. Clean data gives the same figures.
+- **VaR is never answered without a trade whose currency has no scenario rates (i12).** A scenario-PV row in a currency that `fx-scenario`
+  does not hold for the set (or with no CURRENCY) refuses the date with `ENG-3006`, naming the row, the trade, its currency and the set.
+  Before, the trade was left out of the book without a word. The matured records' book still leaves such a record out.
 - **Build plugins (i12).** maven-compiler-plugin 3.16.0, shade 3.6.2.
 - **JUnit 6.1.3 (i12).** Jupiter and Platform share one number (6.1.3) in every build; test sources changed only where the compiler or a test said so.
 

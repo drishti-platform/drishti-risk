@@ -108,7 +108,10 @@ final class MarketBooks {
                     }
                     ScenarioFx.Rates r = fx.rates(n.text("CURRENCY")).orElse(null);
                     if (r == null) {
-                        return;                                             // a currency without FX: the loader's "not found" (counted)
+                        if (matured) {
+                            return;                                         // a matured record without FX is not kept (the method's comment)
+                        }
+                        throw noRates(day, set, fx, n);
                     }
                     double[] v = len <= pnl.length ? pnl : new double[len];
                     ScenarioFx.pnlFromPv(n.number("BASE_PV"), p, len, r, v);
@@ -167,6 +170,17 @@ final class MarketBooks {
         }
         throw new EngineException("ENG-3006", Kind.REFUSED, "the inputs of " + day.date + " are inconsistent: vectors of the scenario set " + rowSet
                 + " beside the date's set " + set.id(), Map.of("date", String.valueOf(day.date), "vector-set", rowSet, "date-set", set.id()), null);
+    }
+
+    /** The refusal of a scenario-PV row whose currency has no rates on the set: its P&amp;L in USD is unknown, and a VaR without the trade is wrong. */
+    private static EngineException noRates(MarketDay day, MarketDay.ScenarioSet set, ScenarioFx fx, MarketRows.Row n) {
+        String ccy = n.text("CURRENCY");
+        String trade = String.valueOf(tradeKey(n));
+        String why = ccy == null ? "the trade " + trade + " has no CURRENCY and its scenario PVs on the set " + set.id() + " need one"
+                : "the trade " + trade + " is in " + ccy + " and the scenario set " + set.id() + " has no rates for it (fx-scenario)";
+        String note = ccy == null ? null : fx.notes().stream().filter(x -> x.regionMatches(true, 0, ccy + ":", 0, ccy.length() + 1)).findFirst().orElse(null);
+        return new EngineException("ENG-3006", Kind.REFUSED, "the inputs of " + day.date + " are inconsistent: " + n.key() + ": " + why
+                + (note == null ? "" : "; " + note), Map.of("date", String.valueOf(day.date), "trade", trade, "currency", String.valueOf(ccy), "date-set", set.id()), null);
     }
 
     private static boolean isStress(MarketDay.ScenarioSet s, String prefix) {

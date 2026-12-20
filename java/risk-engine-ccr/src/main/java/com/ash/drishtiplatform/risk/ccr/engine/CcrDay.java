@@ -551,7 +551,7 @@ final class CcrDay {
 
     /**
      * The exposure book of the run's rows the filter lets through, built as Drishti's builder builds it; rows that do not make one run
-     * (a trade in two netting sets, two rows of one grid index) refuse in the run's words (RSK-3105).
+     * (a trade in two netting sets, two rows of one grid index), and a row {@link #values} cannot use, refuse in the run's words (RSK-3105).
      */
     ExposureBook book(Filter see, Map<String, Object> runRow, CcrOptions o, Control control) throws EngineException {
         ExposureGrid g = grid(runRow);
@@ -567,7 +567,7 @@ final class CcrDay {
                 }
                 b.row(r.trade[i], r.text("NETTING_SET", i), new String[] {r.text("COUNTERPARTY", i), r.text("LEGAL_ENTITY", i), r.text("DESK", i),
                     r.text("TT_BOOK", i), r.text("ASSET_CLASS", i), r.text("PRODUCT", i), r.text("SOURCE_SYSTEM", i)}, r.text("MATURITY_DATE", i),
-                        r.number("NOTIONAL", i), r.k[i], r.mtm[i], p);
+                        r.number("NOTIONAL", i), r.k[i], values(r, i, g, p, runId), p);
             }
         } catch (IllegalArgumentException e) {
             throw new EngineException("RSK-3105", EngineException.Kind.REFUSED, "the run " + runId + " of " + date + " is not one run: " + e.getMessage());
@@ -590,6 +590,45 @@ final class CcrDay {
         } catch (java.io.IOException e) {
             throw new EngineException("ENG-9000", EngineException.Kind.FAILED, "the exposure book could not be built: " + e.getMessage());
         }
+    }
+
+    /**
+     * A path row's values, checked: its grid index is a point of the run's grid and its vector one finite number a path. Every path row a
+     * figure is made of is read here; another row refuses (RSK-3105), naming the trade, what it has and what is needed, and is never cut,
+     * moved to another point or summed.
+     */
+    private double[] values(PathRows r, int i, ExposureGrid g, int p, String runId) throws EngineException {
+        double at = r.number("GRID_INDEX", i);
+        double[] v = r.mtm[i];
+        String why = null;
+        if (Double.isNaN(at)) {
+            why = "a row has no GRID_INDEX";
+        } else if (at != r.k[i] || at < 0 || at >= g.size()) {
+            why = "a row has GRID_INDEX " + (at == Math.rint(at) ? String.valueOf((long) at) : String.valueOf(at));
+        }
+        if (why != null) {
+            why += " and the run's grid needs one of 0 to " + (g.size() - 1);
+        } else if (v.length != p) {
+            why = "its vector at grid index " + r.k[i] + " holds " + v.length + " values and the run's PATHS needs " + p;
+        } else {
+            double sum = 0;
+            for (double x : v) {
+                sum += x * 0;                                           // 0 for finite numbers, NaN once one is not
+            }
+            if (sum != 0) {
+                int j = 0;
+                while (Double.isFinite(v[j])) {
+                    j++;
+                }
+                why = "its vector at grid index " + r.k[i] + " holds " + v[j] + " at path " + j + " and every path needs a finite number";
+            }
+        }
+        if (why == null) {
+            return v;
+        }
+        String set = r.text("NETTING_SET", i);
+        throw new EngineException("RSK-3105", EngineException.Kind.REFUSED, "the run " + runId + " of " + date + " has a row the engine cannot use: the trade "
+                + r.trade[i] + (set == null ? "" : " (netting set " + set + ")") + ": " + why);
     }
 
     /** A set's terms from its CSA and balance, as Drishti's loader reads them (a balance without positions: its NET). */
@@ -646,7 +685,7 @@ final class CcrDay {
             for (int i = at[0]; i < at[1]; i++) {
                 if (paths.mtm[i] != null && ofRun(paths, i, runId)) {
                     double[] tp = out.computeIfAbsent(id, x -> new double[g.size() * p]);
-                    System.arraycopy(paths.mtm[i], 0, tp, paths.k[i] * p, p);
+                    System.arraycopy(values(paths, i, g, p, runId), 0, tp, paths.k[i] * p, p);
                 }
             }
         }
