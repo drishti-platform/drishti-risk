@@ -70,9 +70,10 @@ final class MarketDay {
 
     /**
      * A scenario set of the date: its id, SET_TYPE, days oldest first, and what it says of itself (DESCRIPTION, null when nothing;
-     * SYNTHETIC, as Drishti's loader reads it: a true flag, or the text true in any case).
+     * SYNTHETIC, as Drishti's loader reads it: a true flag, or the text true in any case). {@code stress}: it is a stress set, by its
+     * SET_TYPE (STRESS or STRESSED) or, when it has none, by its id's prefix: the host's own rule.
      */
-    record ScenarioSet(String id, String type, List<LocalDate> dates, String description, boolean synthetic) {}
+    record ScenarioSet(String id, String type, List<LocalDate> dates, String description, boolean synthetic, boolean stress) {}
 
     record Fx(String set, String currency, double rate, double[] rates) {}
 
@@ -111,7 +112,7 @@ final class MarketDay {
     }
 
     /** The date's small inputs, and whether its vector inputs are there (their rows are read by each use). */
-    static MarketDay read(Snapshot snapshot, Inputs inputs, Control control) throws EngineException {
+    static MarketDay read(Snapshot snapshot, Inputs inputs, String stressPrefix, Control control) throws EngineException {
         Map<String, Missing> missing = new TreeMap<>();
         Map<String, List<Map<String, Object>>> plain = new HashMap<>();
         for (String name : List.of(SCENARIO_SET, FX, LIMIT, BASKET)) {
@@ -123,8 +124,13 @@ final class MarketDay {
         List<ScenarioSet> sets = new ArrayList<>();
         for (Map<String, Object> r : sorted(plain.get(SCENARIO_SET), "SCENARIO_SET_ID")) {
             Object synthetic = r.get("SYNTHETIC");
+            boolean stress = isStress(text(r, "SET_TYPE"), text(r, "SCENARIO_SET_ID"), stressPrefix);
+            String own = text(r, "BUSINESS_DATE");
+            if (!stress && own != null && !own.isBlank() && !own.startsWith(snapshot.dimensions().get("date"))) {
+                continue;                                               // a normal set of another date: its scenario days would be a day off
+            }
             sets.add(new ScenarioSet(text(r, "SCENARIO_SET_ID"), text(r, "SET_TYPE"), dates(r.get("SCENARIO_DATES")), text(r, "DESCRIPTION"),
-                    synthetic instanceof Boolean yes ? yes : "true".equalsIgnoreCase(String.valueOf(synthetic))));
+                    synthetic instanceof Boolean yes ? yes : "true".equalsIgnoreCase(String.valueOf(synthetic)), stress));
         }
         List<Fx> fx = new ArrayList<>();
         Map<String, double[]> rates = vectorsOf(inputs.table(FX), "FX_SCENARIO_ID", "RATES", missing.containsKey(FX), control);
@@ -301,19 +307,45 @@ final class MarketDay {
         if (named != null && !named.isBlank()) {
             return sets.stream().filter(s -> s.id().equals(named)).findFirst().orElse(null);
         }
-        List<ScenarioSet> normal = sets.stream().filter(s -> !"STRESS".equalsIgnoreCase(s.type())).toList();
-        return normal.isEmpty() ? null : normal.get(0);
+        return sets.stream().filter(s -> !s.stress()).findFirst().orElse(null);
     }
 
-    /** The date's stress scenario set: SET_TYPE STRESS, or (no SET_TYPE) an id with the prefix; null when the date has none. */
-    ScenarioSet stressSet(String prefix) {
-        for (ScenarioSet s : sets) {
-            if ("STRESS".equalsIgnoreCase(s.type()) || (s.type() == null || s.type().isBlank()) && prefix != null && !prefix.isBlank()
-                    && s.id().startsWith(prefix)) {
-                return s;
-            }
+    /** The date's stress scenario set; null when the date has none. */
+    ScenarioSet stressSet() {
+        return sets.stream().filter(ScenarioSet::stress).findFirst().orElse(null);
+    }
+
+    private static boolean isStress(String type, String id, String prefix) {
+        if (type != null && !type.isBlank()) {
+            return type.strip().equalsIgnoreCase("STRESS") || type.strip().equalsIgnoreCase("STRESSED");
         }
-        return null;
+        return id != null && prefix != null && !prefix.isBlank() && id.startsWith(prefix);
+    }
+
+    /**
+     * Refuses a book over {@code set} when the date does not say which set is meant ({@code named} false: the date has two of its kind,
+     * RSK-3176), or the set's days are not strictly increasing and before the business date (RSK-3177).
+     */
+    void usable(ScenarioSet set, boolean named) throws EngineException {
+        List<String> same = sets.stream().filter(s -> s.stress() == set.stress()).map(ScenarioSet::id).toList();
+        if (!named && same.size() > 1) {
+            throw new EngineException(MarketRunChecks.SETS, EngineException.Kind.REFUSED, date + " has " + (same.size() == 2 ? "two" : same.size())
+                    + (set.stress() ? " stress" : " normal") + " scenario sets (" + String.join(", ", same) + "): one per date", Map.of("date", date.toString()), null);
+        }
+        LocalDate before = null;
+        for (LocalDate d : set.dates()) {
+            if (before != null && !d.isAfter(before)) {
+                throw days(set, "the scenario days of " + set.id() + " are not in order at " + d);
+            }
+            if (!d.isBefore(date)) {
+                throw days(set, "the scenario day " + d + " of " + set.id() + " is not before the business date " + date);
+            }
+            before = d;
+        }
+    }
+
+    private EngineException days(ScenarioSet set, String words) {
+        return new EngineException(MarketRunChecks.DAYS, EngineException.Kind.REFUSED, words, Map.of("date", date.toString(), "scenario-set", set.id()), null);
     }
 
     /** Bytes held: the FX vectors and the extras once read (the vector inputs' rows are never held). */

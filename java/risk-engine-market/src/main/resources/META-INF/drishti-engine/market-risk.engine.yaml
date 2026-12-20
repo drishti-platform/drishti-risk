@@ -2,7 +2,7 @@
 # The market-risk engine of Drishti Risk: historical VaR and ES over supplied scenario P&L, by hierarchy node and by system basket.
 engine: 1
 id: market-risk
-version: 0.2.8
+version: 0.2.9
 title: Market risk
 about: >-
   Historical VaR and expected shortfall over supplied valuations (scenario PVs or P&L vectors), for every node of any number of
@@ -18,29 +18,31 @@ snapshot:
 inputs:
   scenario-pv:
     contract: risk/scenario-pv@1
-    about: One row per position or trade and scenario set; its full revaluation under each scenario (SCENARIO_PV) and today's PV.
+    about: One row per position or trade and scenario set; its full revaluation under each scenario (SCENARIO_PV) and today's PV. The rows are one run of the date; a date with intraday rows (RUN_KIND INTRADAY), two runs or records that contradict themselves is refused (RSK-3170 to RSK-3175); a column not delivered is not checked.
     required: false
     key: [ SCENARIO_PV_ID ]
     columns: [ SCENARIO_PV_ID, SCENARIO_SET_ID, TRADE_ID, POSITION_ID, TRADE_STATUS, CURRENCY, TRADE_CURRENCY, BASE_PV, QUANTITY,
                LEGAL_ENTITY, DIVISION, DESK, TT_BOOK, LIMIT_LETTER, PORTFOLIO, STRATEGY, PRODUCT_GROUP, PRODUCT_TYPE, COUNTERPARTY,
-               DIRECTION, SECURITY_ID, INSTRUMENT, INSTRUMENT_ID, ISIN, TICKER, CONTRACT, TAGS, MATURITY_DATE, STATUS, SCENARIO_PV ]
+               DIRECTION, SECURITY_ID, INSTRUMENT, INSTRUMENT_ID, ISIN, TICKER, CONTRACT, TAGS, MATURITY_DATE, STATUS,
+               RUN_KIND, BATCH_ID, VALUE_TYPE, GRAIN, SOURCE_SYSTEM, TRADE_IDS, VALUATION_DATE, BASE_VALUATION_DATE, SCENARIO_PV ]
     vector: SCENARIO_PV
     scope-columns: [ LEGAL_ENTITY, DIVISION, DESK, TT_BOOK, LIMIT_LETTER, PORTFOLIO ]
   pnl-vector:
     contract: risk/pnl-vector@1
-    about: One row per position or trade and scenario set; its scenario P&L (PNL) in CURRENCY, computed by the supplier; another currency than USD is converted at each scenario's rate (fx-scenario).
+    about: One row per position or trade and scenario set; its scenario P&L (PNL) in CURRENCY, computed by the supplier; another currency than USD is converted at each scenario's rate (fx-scenario). One run of the date, checked as scenario-pv's rows are.
     required: false
     key: [ VECTOR_ID ]
     columns: [ VECTOR_ID, SCENARIO_SET_ID, TRADE_ID, POSITION_ID, TRADE_STATUS, CURRENCY, TRADE_CURRENCY, PV, QUANTITY,
                LEGAL_ENTITY, DIVISION, DESK, TT_BOOK, LIMIT_LETTER, PORTFOLIO, STRATEGY, PRODUCT_GROUP, PRODUCT_TYPE, COUNTERPARTY,
-               DIRECTION, SECURITY_ID, INSTRUMENT, INSTRUMENT_ID, ISIN, TICKER, CONTRACT, TAGS, MATURITY_DATE, STATUS, PNL ]
+               DIRECTION, SECURITY_ID, INSTRUMENT, INSTRUMENT_ID, ISIN, TICKER, CONTRACT, TAGS, MATURITY_DATE, STATUS,
+               RUN_KIND, BATCH_ID, VALUE_TYPE, GRAIN, SOURCE_SYSTEM, TRADE_IDS, PNL ]
     vector: PNL
     scope-columns: [ LEGAL_ENTITY, DIVISION, DESK, TT_BOOK, LIMIT_LETTER, PORTFOLIO ]
   scenario-set:
     contract: risk/scenario-set@1
-    about: The date's scenario sets; SCENARIO_DATES lists the scenario dates oldest first. DESCRIPTION (what the set says of itself) and SYNTHETIC (true when the set is made up, as a demo's stress set) are optional and only said back (scope-scenarios).
+    about: The date's scenario sets; SCENARIO_DATES lists the scenario dates oldest first. DESCRIPTION (what the set says of itself) and SYNTHETIC (true when the set is made up, as a demo's stress set) are optional and only said back (scope-scenarios). SET_TYPE STRESS or STRESSED makes a stress set; BUSINESS_DATE is optional, and a normal set of another date is ignored. Two normal or two stress sets (RSK-3176) and days out of order or not before the date (RSK-3177) are refused.
     key: [ SCENARIO_SET_ID ]
-    columns: [ SCENARIO_SET_ID, SET_TYPE, SCENARIO_DATES, DESCRIPTION, SYNTHETIC ]
+    columns: [ SCENARIO_SET_ID, SET_TYPE, SCENARIO_DATES, DESCRIPTION, SYNTHETIC, BUSINESS_DATE ]
   fx-scenario:
     contract: risk/fx-scenario@1
     about: USD per unit of each currency today (RATE) and under each scenario (RATES), per scenario set.
@@ -170,7 +172,7 @@ options:
   pvar-weighting: { type: enum, options: [ equal, ewma ], default: equal, label: Parametric weighting, help: "equal: 1/N with the sample variance (N - 1); ewma: RiskMetrics decay." }
   pvar-lambda: { type: number, default: 0.94, min: 0.51, max: 0.9999, label: EWMA decay }
   pvar-horizon-rule: { type: enum, options: [ lens, square-root-of-time ], default: lens, label: Parametric horizon rule, help: "How a 10-day parametric figure is made (the host's parametric horizon rule, bound to this option). lens: the fit of the lens's own vector (the 1-day P&L times the square root of 10, or the overlapping 10-day sums); square-root-of-time: the 1-day fit's mean times 10 and standard deviation times the square root of 10 (z, the ES factor and the shape the 1-day fit's; the scenarios beyond counted on the lens's vector). 1-day figures are the same either way." }
-  stressed-prefix: { type: text, default: HS-STRESS-, label: Stress set prefix, help: "A set is the stress set when its SET_TYPE is STRESS, or (no SET_TYPE) its id starts with this." }
+  stressed-prefix: { type: text, default: HS-STRESS-, label: Stress set prefix, help: "A set is the stress set when its SET_TYPE is STRESS or STRESSED, or (no SET_TYPE) its id starts with this." }
   backtest-window: { type: int, default: 250, min: 10, max: 2000, label: Backtest window (days) }
   backtest-count: { type: enum, options: [ actual, hypothetical, higher ], default: actual, label: Exceptions counted, help: The count the zone and the multiplier read. }
   backtest-multipliers: { type: list, items: number, default: [ 3.0, 3.0, 3.0, 3.0, 3.0, 3.4, 3.5, 3.65, 3.75, 3.85, 4.0 ], label: Capital multipliers, help: "By exceptions, the last for that many or more (12 CFR 217.204 Table 1)." }

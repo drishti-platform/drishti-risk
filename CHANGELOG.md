@@ -3,6 +3,17 @@
 
 ## 0.5.0 (2026-12-22)
 
+- **Fixed: a VaR is never answered from rows that are not one run of the date (i12).** A cancel sent during the day was skipped and the
+  cancelled trade stayed in the figure, without a word; a new trade was counted as the morning's. The market-risk engine now reads RUN_KIND,
+  BATCH_ID, VALUE_TYPE, GRAIN, SOURCE_SYSTEM, TRADE_IDS and the valuation dates, and refuses a date it cannot answer, so that the host
+  answers it by its own route: intraday rows (`RSK-3170`), two runs on one scenario set (`RSK-3171`), PVs valued on two dates or not on the
+  business date (`RSK-3172`), a supplied position that covers a trade also sent on its own (`RSK-3173`), a record that contradicts itself or
+  one system in two forms (`RSK-3174`), one trade twice (`RSK-3175`). The refusal reads no vector, and later asks of the session read
+  nothing. A column the host does not deliver is not checked.
+- **Fixed: the scenario set of a date is chosen as Drishti's own route chooses it (i12).** Two normal or two stress sets (`RSK-3176`) and
+  scenario days out of order or not before the business date (`RSK-3177`) are refused; before, the first set was taken. SET_TYPE `STRESSED`
+  is a stress set, a set with no SET_TYPE and the stress prefix is never the normal set, and a normal set of another BUSINESS_DATE is ignored.
+- Engine descriptor `market-risk` 0.2.9: nine input columns more. Kept images of 0.2.8 and before are not used; each is built again once.
 - **The ccr engine refuses a path row it cannot use (i12).** A vector shorter or longer than the run's PATHS, a value that is not a finite
   number, and a GRID_INDEX that is missing or not a point of the run's grid refuse the date with `RSK-3105`, naming the trade, its netting set,
   what the row has and what is needed. Before, a longer vector was cut, a row without an index was added to the first grid point, and the
