@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-22)
 
 - **The ccr engine refuses a path row it cannot use (i12).** A vector shorter or longer than the run's PATHS, a value that is not a finite
   number, and a GRID_INDEX that is missing or not a point of the run's grid refuse the date with `RSK-3105`, naming the trade, its netting set,
