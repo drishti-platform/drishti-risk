@@ -19,7 +19,7 @@ drishti:
   module:
     banking:       # the settings the banking module owns (module.yaml settings:), read as drishti.module.banking.<key>
       frtb:
-        parameters-dir: ${DRISHTI_FRTB_PARAMETERS:${drishti.module.dir.banking:}/packs/market-risk/capital}   # frtb-sa-sbm.yaml and frtb-sa-drc-rrao.yaml (else the market-risk pack's capital/)
+        parameters-dir: ${DRISHTI_FRTB_PARAMETERS:}   # a site's own folder with frtb-sa-sbm.yaml and frtb-sa-drc-rrao.yaml; blank: the files Drishti Risk carries
   engines:
     frtb-sa:
       enabled: ${DRISHTI_FRTB_ENABLED:true}   # run FRTB-SA on this node: /api/v1/frtb, FRSA, PLAY FRTB; needs var and sensitivities (live)

@@ -31,8 +31,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.data.Offset.offset;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -40,8 +38,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * The hand-built cases of docs/guides/FRTB_SA_GUIDE.md section 13.1 against the engine, to the cent, with the market-risk pack's own
- * parameter files. Cases 1 and 2 are written with MAR21.46's exact formula (the {@code girr-correlation} switch); the default, the
+ * The hand-built cases of docs/guides/FRTB_SA_GUIDE.md section 13.1 against the engine, to the cent, with the
+ * parameter files Drishti Risk carries. Cases 1 and 2 are written with MAR21.46's exact formula (the {@code girr-correlation} switch); the default, the
  * published table, is asserted beside them.
  */
 class FrtbHandBuiltCasesTest {
@@ -51,14 +49,10 @@ class FrtbHandBuiltCasesTest {
     static byte[] drc;
     static FrtbParams params;
 
-    static Path capital() {
-        return com.ash.drishtiplatform.risk.market.ReferenceData.drishti().resolve("modules/banking/packs/market-risk/capital");
-    }
-
     @BeforeAll
-    static void read() throws Exception {
-        sbm = Files.readAllBytes(capital().resolve("frtb-sa-sbm.yaml"));
-        drc = Files.readAllBytes(capital().resolve("frtb-sa-drc-rrao.yaml"));
+    static void read() {
+        sbm = FrtbParams.builtIn(FrtbParams.SBM_RESOURCE);
+        drc = FrtbParams.builtIn(FrtbParams.DRC_RESOURCE);
         params = FrtbParams.parse(sbm, drc, Map.of(), com.ash.drishtiplatform.api.engine.text.StrictYaml::readMap);
     }
 
