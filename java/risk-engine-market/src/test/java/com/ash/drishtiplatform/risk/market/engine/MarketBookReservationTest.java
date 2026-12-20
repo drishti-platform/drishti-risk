@@ -157,7 +157,8 @@ class MarketBookReservationTest {
     /** The same with {@code scenarios} scenarios (the P&amp;L of a position computed on read, as ever). */
     static Cases.Case given(KitHost host, String tier, int n, int scenarios, HostControl[] cancel) {
         List<String> dates = new ArrayList<>();
-        for (LocalDate d = LocalDate.parse("2024-01-02"); dates.size() < scenarios; d = d.plusDays(1)) {
+        LocalDate first = LocalDate.parse(scenarios <= SCENARIOS ? "2024-01-02" : "2000-01-03");   // every scenario day is before the business date
+        for (LocalDate d = first; dates.size() < scenarios; d = d.plusDays(1)) {
             if (d.getDayOfWeek() != DayOfWeek.SATURDAY && d.getDayOfWeek() != DayOfWeek.SUNDAY) {
                 dates.add(d.toString());
             }

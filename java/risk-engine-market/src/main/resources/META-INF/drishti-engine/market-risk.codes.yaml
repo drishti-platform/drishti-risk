@@ -9,3 +9,11 @@ codes:
   - { code: RSK-3141, kind: REFUSED, meaning: "the reporting currency of a sensitivity output has no FX mid on the date" }
   - { code: RSK-3142, kind: REFUSED, meaning: "the scope of a sensitivity output names a word that is not a record column of a scope" }
   - { code: RSK-3143, kind: REFUSED, meaning: "a sensitivity sum is by none or by more than two factor parts" }
+  - { code: RSK-3170, kind: REFUSED, meaning: "the date has intraday rows (RUN_KIND INTRADAY): the engine answers the morning run alone" }
+  - { code: RSK-3171, kind: REFUSED, meaning: "the vectors of one scenario set carry more than one BATCH_ID" }
+  - { code: RSK-3172, kind: REFUSED, meaning: "the scenario PVs and the base PV are valued on different dates, or not on the business date" }
+  - { code: RSK-3173, kind: REFUSED, meaning: "a supplied position names in TRADE_IDS a trade the date also holds on its own" }
+  - { code: RSK-3174, kind: REFUSED, meaning: "a vector row contradicts itself (VALUE_TYPE, GRAIN, SOURCE_SYSTEM against its input and ids; a blank does not), or one system sends two forms or grains" }
+  - { code: RSK-3175, kind: REFUSED, meaning: "the date holds one trade twice" }
+  - { code: RSK-3176, kind: REFUSED, meaning: "the date has two normal, or two stress, scenario sets" }
+  - { code: RSK-3177, kind: REFUSED, meaning: "the scenario set has no days, or they are not in order" }

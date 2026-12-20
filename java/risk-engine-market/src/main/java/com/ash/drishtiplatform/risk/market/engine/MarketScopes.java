@@ -223,7 +223,7 @@ final class MarketScopes {
         if (lens == null || !lens.stressed()) {
             return new Over(usd, usd, null, lens);
         }
-        MarketDay.ScenarioSet stress = session.day().stressSet(options.stressedPrefix());
+        MarketDay.ScenarioSet stress = session.day().stressSet();
         if (stress == null) {
             throw new EngineException("ENG-3005", Kind.REFUSED, "the date has no stress scenario set (SET_TYPE STRESS)");
         }

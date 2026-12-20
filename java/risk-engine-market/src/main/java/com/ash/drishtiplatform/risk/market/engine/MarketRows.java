@@ -101,18 +101,41 @@ final class MarketRows {
 
     /**
      * The input's columns other than its vector, read by batch: each batch's arrays taken once per column, nulls as null text and NaN.
-     * {@code columns}: the columns to read (null: every column the table has); the key is always read.
+     * {@code columns}: the columns to read; the key is always read.
      */
     static MarketRows read(InputTable t, String key, java.util.Collection<String> columns, Control control) throws EngineException {
-        TreeSet<String> all = new TreeSet<>(columns == null ? t.columns() : columns);
+        return read(t, key, columns, Set.of(), null, control);
+    }
+
+    /**
+     * Every row value of a vector input, for a book, its rows tested by {@code checks} in the same pass. The columns only the checks need
+     * ({@link MarketRunChecks#COLUMNS}) are read by batch and not kept.
+     */
+    static MarketRows read(InputTable t, MarketDay.Vectors input, MarketRunChecks checks, Control control) throws EngineException {
+        TreeSet<String> kept = new TreeSet<>(t.columns());
+        kept.removeAll(MarketRunChecks.COLUMNS);
+        Set<String> tested = MarketRunChecks.of(t);
+        TreeSet<String> read = new TreeSet<>(kept);
+        read.addAll(tested);
+        return read(t, input.key(), kept, tested, b -> checks.batch(input, read, b), control);
+    }
+
+    private static MarketRows read(InputTable t, String key, java.util.Collection<String> columns, Set<String> tested,
+            java.util.function.Consumer<com.ash.drishtiplatform.api.engine.Batch> test, Control control) throws EngineException {
+        TreeSet<String> all = new TreeSet<>(columns);
         all.retainAll(t.columns());
         all.removeAll(VECTOR_COLUMNS);                                 // a vector column is read with vectors(), never as a row value
         all.add(key);
         List<String> cols = List.copyOf(all);
+        TreeSet<String> scanned = new TreeSet<>(cols);
+        scanned.addAll(tested);
         Map<String, List<Object>> parts = new HashMap<>();
         int[] size = {0};
-        t.scan(new Scan(cols, Filter.ALL, 65_536), b -> {
+        t.scan(new Scan(List.copyOf(scanned), Filter.ALL, 65_536), b -> {
             control.check();
+            if (test != null) {
+                test.accept(b);
+            }
             int n = b.rows();
             for (String c : cols) {
                 Object a;

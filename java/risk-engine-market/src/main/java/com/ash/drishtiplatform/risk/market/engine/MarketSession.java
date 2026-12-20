@@ -113,6 +113,8 @@ public final class MarketSession implements Session, Explaining {
     /** The session's books whose rows are the host's mapped pages (identity). */
     private final Set<com.ash.drishtiplatform.risk.market.calc.VarBook> mapped = java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
     private volatile boolean closed;
+    /** Why this date's rows are not one run the engine can answer ({@link MarketRunChecks}), once a read found it: no later ask reads again. */
+    private volatile EngineException refused;
 
     MarketSession(MarketRiskEngine engine, Snapshot snapshot, MarketDay day) {
         this.engine = engine;
@@ -382,7 +384,7 @@ public final class MarketSession implements Session, Explaining {
         MarketBooks.Built horizon() throws EngineException {
             if (horizonBook == null) {
                 if (Boolean.TRUE.equals(request.param("stressed"))) {
-                    horizonBook = MarketSession.this.book(request, control, day.stressSet(engine.options().stressedPrefix()));
+                    horizonBook = MarketSession.this.book(request, control, day.stressSet());
                 } else {
                     horizonBook = book();
                 }
@@ -541,7 +543,7 @@ public final class MarketSession implements Session, Explaining {
 
     String setOf(Request request) {
         if (Boolean.TRUE.equals(request.param("stressed"))) {
-            MarketDay.ScenarioSet s = day.stressSet(engine.options().stressedPrefix());
+            MarketDay.ScenarioSet s = day.stressSet();
             return s == null ? "" : s.id();
         }
         MarketDay.ScenarioSet s = day.set(String.valueOf(request.param("scenario-set")));
@@ -611,7 +613,7 @@ public final class MarketSession implements Session, Explaining {
                             snapshot, List.of("SCENARIO_SET_ID " + request.param("scenario-set")), normal));
                 }
                 List<String> stressed = book.stream().filter(x -> x.equals("node-var-horizon") || MarketScopes.LENSED.contains(x)).toList();
-                if (!stressed.isEmpty() && Boolean.TRUE.equals(request.param("stressed")) && day.stressSet(engine.options().stressedPrefix()) == null) {
+                if (!stressed.isEmpty() && Boolean.TRUE.equals(request.param("stressed")) && day.stressSet() == null) {
                     out.put(MarketDay.SCENARIO_SET + "|stress", new Missing(MarketDay.SCENARIO_SET, MarketDay.CONTRACT.get(MarketDay.SCENARIO_SET),
                             snapshot, List.of("SET_TYPE STRESS"), stressed));
                 }
@@ -690,12 +692,18 @@ public final class MarketSession implements Session, Explaining {
 
     private MarketBooks.Built book(Request request, Control control, MarketDay.ScenarioSet over, Filter[] see, String signature,
             String currency, boolean matured) throws EngineException {
-        MarketDay.ScenarioSet set = over != null ? over : day.set(String.valueOf(request.param("scenario-set")));
+        String named = String.valueOf(request.param("scenario-set"));
+        MarketDay.ScenarioSet set = over != null ? over : day.set(named);
         if (set == null) {
             throw new EngineException("ENG-3005", Kind.REFUSED, "the date has no such scenario set");
         }
+        if (refused != null) {
+            throw refused;
+        }
+        day.usable(set, over == null && !named.isBlank());
         int window = ((Number) request.param("window")).intValue();
-        window = window <= 0 || window >= set.dates().size() ? 0 : window;    // the whole set however asked: one book
+        // the whole set however asked: one book. The window is the normal set's: a stress set is the stress period itself, always used whole
+        window = set.stress() || window <= 0 || window >= set.dates().size() ? 0 : window;
         MarketBooks.Key key = new MarketBooks.Key(set.id(), window, currency, signature, matured);
         pin(key);
         MarketBooks.Built have = books.get(key);
@@ -709,6 +717,9 @@ public final class MarketSession implements Session, Explaining {
             have = books.get(key);
             if (have != null) {
                 return have;
+            }
+            if (refused != null) {                                      // found while this ask waited for the lock
+                throw refused;
             }
             control.check();
             // the build's transient (the heap book's float64 rows and the builder's scratch), reserved only while a book is built on the
@@ -737,6 +748,11 @@ public final class MarketSession implements Session, Explaining {
                     opened = key;
                 }
                 return b;
+            } catch (EngineException e) {
+                if (MarketRunChecks.CODES.contains(e.code())) {
+                    refused = e;
+                }
+                throw e;
             } finally {
                 building.close();                                       // a failed or empty build gives its reservation back
                 building = null;

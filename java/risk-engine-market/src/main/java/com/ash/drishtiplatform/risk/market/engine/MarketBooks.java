@@ -96,13 +96,22 @@ final class MarketBooks {
             b.columnHierarchies(o.hierarchies(), matured ? java.util.Map.of() : day.nodeLimits);
             b.currencyRates(c -> wfx.rates(c).orElse(null));
             PositionRules rules = o.positions();
-            Adder add = new Adder(b, rules, w, matured);
+            Adder add = new Adder(b, rules, w, matured, day.date);
+            // both inputs' plain columns first: a date that is not one run is refused before a vector of it is read
+            MarketRunChecks checks = new MarketRunChecks(day.date);
+            Map<MarketDay.Vectors, MarketRows> read = new java.util.LinkedHashMap<>();
+            for (MarketDay.Vectors v : List.of(MarketDay.PV_INPUT, MarketDay.PNL_INPUT)) {
+                if (day.vectors(v) != null) {
+                    read.put(v, MarketRows.read(day.vectors(v), v, checks, control));
+                }
+            }
+            checks.verify(day, read, control);
             InputTable pvIn = day.vectors(MarketDay.PV_INPUT);
             if (pvIn != null) {
-                MarketRows rows = MarketRows.read(pvIn, MarketDay.PV_INPUT.key(), null, control);
+                MarketRows rows = read.remove(MarketDay.PV_INPUT);
                 double[] pnl = new double[scen.size()];
                 rows.eachVector(pvIn, MarketDay.PV_INPUT.vector(), control, (n, p, len) -> {
-                    consistent(day, set, o, n.text("SCENARIO_SET_ID"));
+                    consistent(day, set, n.text("SCENARIO_SET_ID"));
                     if (!ofSet(set, n) || !kept(n, rules, day.date, matured) || !visible(pvSee, n) || add.failed(n, len)
                             || !usable(day, set, n, MarketDay.PV_INPUT, p, len, matured)) {
                         return;
@@ -120,10 +129,10 @@ final class MarketBooks {
             }
             InputTable pnlIn = day.vectors(MarketDay.PNL_INPUT);
             if (pnlIn != null) {
-                MarketRows rows = MarketRows.read(pnlIn, MarketDay.PNL_INPUT.key(), null, control);
+                MarketRows rows = read.remove(MarketDay.PNL_INPUT);
                 double[] usd = new double[scen.size()];
                 rows.eachVector(pnlIn, MarketDay.PNL_INPUT.vector(), control, (n, v, len) -> {
-                    consistent(day, set, o, n.text("SCENARIO_SET_ID"));
+                    consistent(day, set, n.text("SCENARIO_SET_ID"));
                     if (!ofSet(set, n) || !kept(n, rules, day.date, matured) || !visible(pnlSee, n) || add.failed(n, len)
                             || !usable(day, set, n, MarketDay.PNL_INPUT, v, len, matured)) {
                         return;
@@ -178,12 +187,12 @@ final class MarketBooks {
      * set Y". The rows of a declared stress set are the stress book's, left out of the normal book (and, in the stress book, the normal
      * set's rows are left out); a row without a set id is {@link #usable}'s to refuse.
      */
-    static void consistent(MarketDay day, MarketDay.ScenarioSet set, MarketOptions o, String rowSet) throws EngineException {
-        if (rowSet == null || rowSet.isBlank() || rowSet.equals(set.id()) || isStress(set, o.stressedPrefix())) {
+    static void consistent(MarketDay day, MarketDay.ScenarioSet set, String rowSet) throws EngineException {
+        if (rowSet == null || rowSet.isBlank() || rowSet.equals(set.id()) || set.stress()) {
             return;
         }
         MarketDay.ScenarioSet other = day.set(rowSet);
-        if (other != null && isStress(other, o.stressedPrefix())) {
+        if (other != null && other.stress()) {
             return;
         }
         throw new EngineException("ENG-3006", Kind.REFUSED, "the inputs of " + day.date + " are inconsistent: vectors of the scenario set " + rowSet
@@ -255,11 +264,6 @@ final class MarketBooks {
         String note = ccy == null ? null : fx.notes().stream().filter(x -> x.regionMatches(true, 0, ccy + ":", 0, ccy.length() + 1)).findFirst().orElse(null);
         return new EngineException("ENG-3006", Kind.REFUSED, "the inputs of " + day.date + " are inconsistent: " + n.key() + ": " + why
                 + (note == null ? "" : "; " + note), Map.of("date", String.valueOf(day.date), "trade", trade, "currency", String.valueOf(ccy), "date-set", set.id()), null);
-    }
-
-    private static boolean isStress(MarketDay.ScenarioSet s, String prefix) {
-        return "STRESS".equalsIgnoreCase(s.type()) || (s.type() == null || s.type().isBlank()) && prefix != null && !prefix.isBlank()
-                && s.id().startsWith(prefix);
     }
 
     /** The rows of a heap book: float64 chunks on the heap, as the heap tier and the matured book have always held them. */
@@ -342,9 +346,11 @@ final class MarketBooks {
         private final double[] scratch;
         /** The matured records' book: each vector kept as float32 (VarMaturedItems), one that cannot be used left out rather than refused. */
         private final boolean matured;
+        private final LocalDate date;
 
-        Adder(VarBook.Builder b, PositionRules rules, int window, boolean matured) {
+        Adder(VarBook.Builder b, PositionRules rules, int window, boolean matured, LocalDate date) {
             this.matured = matured;
+            this.date = date;
             this.b = b;
             this.rules = rules;
             this.window = window;
@@ -370,7 +376,7 @@ final class MarketBooks {
         }
 
         /** One row: {@code v[0..length)} its vector (read now, not kept), its PV in USD and the currency its PVs came in. */
-        void row(MarketRows.Row n, double[] v, int length, double pvUsd, String pvCcy) {
+        void row(MarketRows.Row n, double[] v, int length, double pvUsd, String pvCcy) throws EngineException {
             System.arraycopy(v, length - window, scratch, 0, window);  // the newest window scenarios; the builder copies the row
             if (matured) {
                 for (int j = 0; j < window; j++) {
@@ -400,7 +406,11 @@ final class MarketBooks {
                 texts[security] = d.securityId();
             }
             texts[pvCurrency] = pvCcy;
-            b.trade(trade, scratch, window, texts, new double[] {n.number("QUANTITY"), pvUsd});
+            try {
+                b.trade(trade, scratch, window, texts, new double[] {n.number("QUANTITY"), pvUsd});
+            } catch (VarBook.DuplicateTrade e) {
+                throw MarketRunChecks.twice(date, e.tradeId());
+            }
         }
     }
 }
