@@ -21,6 +21,7 @@ import com.ash.drishtiplatform.api.engine.EngineException;
 import com.ash.drishtiplatform.api.engine.Filter;
 import com.ash.drishtiplatform.api.engine.InputTable;
 import com.ash.drishtiplatform.api.engine.Inputs;
+import com.ash.drishtiplatform.api.engine.MemoryBudget;
 import com.ash.drishtiplatform.api.engine.Missing;
 import com.ash.drishtiplatform.api.engine.Scan;
 import com.ash.drishtiplatform.api.engine.Snapshot;
@@ -186,6 +187,19 @@ final class CcrDay {
         return name == null || name.isBlank() ? run : runs.get(name.strip());
     }
 
+    /** The host's memory budget (the session's): the path rows are reserved on it while they are read, null in a unit test of the day alone. */
+    private volatile MemoryBudget budget;
+
+    void budget(MemoryBudget b) {
+        this.budget = b;
+    }
+
+    /** The bytes of path rows the day holds a reservation for (the book's own reservation does not count them again). */
+    long heldPathBytes() {
+        PathRows p = paths;
+        return p == null || p.hold == null ? 0 : p.bytes();
+    }
+
     /** The date's path rows, read at the first output that needs them (every run's; empty when the date has none). */
     PathRows paths(Control control) throws EngineException {
         PathRows p = paths;
@@ -193,7 +207,7 @@ final class CcrDay {
             synchronized (this) {
                 p = paths;
                 if (p == null) {
-                    p = pathTable == null ? PathRows.EMPTY : PathRows.read(pathTable, pathColumns, control);
+                    p = pathTable == null ? PathRows.EMPTY : PathRows.read(pathTable, pathColumns, control, budget);
                     paths = p;
                 }
             }
@@ -212,6 +226,9 @@ final class CcrDay {
                 return 0;
             }
             paths = null;
+            if (p.hold != null) {
+                p.hold.close();
+            }
             return p.bytes();
         }
     }
@@ -328,6 +345,8 @@ final class CcrDay {
         private final Map<String, boolean[]> present;
         /** Each trade's rows: from, to (one past). */
         private final Map<String, int[]> byTrade = new HashMap<>();
+        /** What the host's budget holds for these rows (null: none was asked); closed with {@link CcrDay#dropPaths}. */
+        MemoryBudget.Reservation hold;
 
         private PathRows(String[] trade, int[] k, double[][] mtm, Map<String, String[]> texts, Map<String, double[]> numbers, Map<String, boolean[]> present) {
             this.trade = trade;
@@ -384,12 +403,43 @@ final class CcrDay {
          * index (the index as the row's number, the vector's as text), the rows then sorted by trade and grid index (the delivery order kept
          * among equals).
          */
-        static PathRows read(InputTable t, List<String> cols, Control control) throws EngineException {
+        static PathRows read(InputTable t, List<String> cols, Control control, MemoryBudget budget) throws EngineException {
+            MemoryBudget.Reservation[] hold = {null};
+            try {
+                PathRows p = read(t, cols, control, budget, hold);
+                if (hold[0] != null) {
+                    hold[0].resize(Math.max(1, p.bytes()));              // the rows as read (their vectors too): the reservation is theirs from here
+                    p.hold = hold[0];
+                }
+                return p;
+            } catch (EngineException | RuntimeException e) {
+                if (hold[0] != null) {
+                    hold[0].close();                                    // a file too large: everything reserved goes back
+                }
+                throw e;
+            }
+        }
+
+        /** Reserved per batch (4,096 rows) while the columns are read: a row's arrays and its trade and index, about this many bytes. */
+        private static long rowBytes(List<String> cols) {
+            return 128L + 16L * cols.size();
+        }
+
+        private static PathRows read(InputTable t, List<String> cols, Control control, MemoryBudget budget, MemoryBudget.Reservation[] hold)
+                throws EngineException {
             Map<String, List<Object>> parts = new HashMap<>();
             int[] size = {0};
             t.scan(new Scan(cols, Filter.ALL, 4_096), b -> {
                 control.check();
                 int n = b.rows();
+                if (budget != null) {
+                    long bytes = (size[0] + (long) n) * rowBytes(cols);
+                    if (hold[0] == null) {
+                        hold[0] = budget.reserve(bytes, "ccr exposure path rows");
+                    } else {
+                        hold[0].resize(bytes);
+                    }
+                }
                 for (String c : cols) {
                     Object a;
                     if (NUMBERS.contains(c)) {
