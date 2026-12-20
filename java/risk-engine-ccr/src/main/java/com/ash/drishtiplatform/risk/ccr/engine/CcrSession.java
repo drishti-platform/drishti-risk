@@ -93,6 +93,7 @@ final class CcrSession implements Session, Explaining {
         this.engine = engine;
         this.snapshot = snapshot;
         this.day = day;
+        day.budget(engine.context().memory());
     }
 
     @Override
@@ -443,7 +444,7 @@ final class CcrSession implements Session, Explaining {
                     return false;
                 });
             }
-            MemoryBudget.Reservation building = engine.context().memory().reserve(16L * 1024 * 1024 + 2 * day.bytes(), "ccr book");
+            MemoryBudget.Reservation building = engine.context().memory().reserve(16L * 1024 * 1024 + 2 * (day.bytes() - day.heldPathBytes()), "ccr book");
             ExposureBook b;
             try {
                 b = engine.options().float32() ? kept(see, runRow, runId, see == Filter.ALL ? "all" : signature, control)
@@ -1254,6 +1255,7 @@ final class CcrSession implements Session, Explaining {
             return;
         }
         closed = true;
+        day.dropPaths();                                        // the path rows and what the budget holds for them
         books.values().forEach(h -> h.hold().close());
         books.clear();
         asked.clear();

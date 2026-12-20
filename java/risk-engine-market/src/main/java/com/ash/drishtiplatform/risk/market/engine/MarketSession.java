@@ -715,8 +715,8 @@ public final class MarketSession implements Session, Explaining {
             // heap; a found image builds nothing. Once built the reservation is the book's held bytes (a mapped book: its skeleton)
             long need = 16L * 1024 * 1024 + 2L * 8 * (long) set.dates().size() * Math.max(0, day.vectorRows());
             // a kept book's rows are the host's scratch, never the heap: its transient is what the builder holds per row beside them
-            long keptNeed = 16L * 1024 * 1024 + KEPT_ROW_BYTES * (long) Math.max(0, day.vectorRows());
-            building = new Building(need, keptNeed, "market-risk book " + key, key);
+            long keptNeed = keptNeed(day.vectorRows());
+            building = new Building(need, keptNeed, "market-risk book " + key, key, Math.max(0, day.vectorRows()));
             try {
                 if (!engine.options().float32Rows() || matured) {
                     building.take();                                    // the heap tier and the matured book: built on the heap here
@@ -744,6 +744,22 @@ public final class MarketSession implements Session, Explaining {
         }
     }
 
+    /**
+     * The host's refusal of a build (ENG-5002) in words that say what to do: the rows, the memory the build needs (16 MB + {@link #KEPT_ROW_BYTES}
+     * bytes a row), what the host said it had, and the two settings (the server's heap, and the engine's ceiling when one is set).
+     */
+    static long keptNeed(long rows) {
+        return 16L * 1024 * 1024 + KEPT_ROW_BYTES * Math.max(0, rows);
+    }
+
+    static EngineException refusalInWords(EngineException host, long rows, long needBytes) {
+        return new EngineException("ENG-5002", Kind.LIMIT, String.format("the market-risk book of %,d vector rows needs about %,d MB to build "
+                + "(16 MB + %,d bytes a row) and the engine's memory cannot give it: %s Give the server more heap (-Xmx; the engines' pool is a share of it, "
+                + "and a build needs the room of the rows beside the books already held), or, when DRISHTI_MARKET_RISK_MEMORY_MB is set, raise it or set it "
+                + "to 0 (no ceiling: the engines' pool is then the limit); or fewer rows (a shorter window, fewer positions).", rows,
+                (needBytes + (1 << 20) - 1) >> 20, KEPT_ROW_BYTES, host.getMessage()), host.detail(), host);
+    }
+
     /** The reservation of the book being built (under the books' lock): taken at its first heap build, then sized to what is held. */
     private final class Building {
         private final long need;
@@ -754,8 +770,10 @@ public final class MarketSession implements Session, Explaining {
         final Set<com.ash.drishtiplatform.risk.market.calc.VarBook> mapped = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
         private final MarketBooks.Key key;
+        private final long rows;
 
-        Building(long need, long keptNeed, String what, MarketBooks.Key key) {
+        Building(long need, long keptNeed, String what, MarketBooks.Key key, long rows) {
+            this.rows = rows;
             this.need = need;
             this.keptNeed = keptNeed;
             this.what = what;
@@ -791,7 +809,7 @@ public final class MarketSession implements Session, Explaining {
                     }
                 });
                 if (!evicted) {
-                    throw refused;
+                    throw refusalInWords(refused, rows, bytes);
                 }
                 return got[0];
             }
