@@ -83,7 +83,7 @@ Java packages are under `com.ash.drishtiplatform.risk` (and `com.ash.drishtiplat
 | `WorkbookNamesOneHomeTest` | the workbook answer-row names (`OUT_`, `KEY_`) are written in one place only |
 | `QuantTierTest` | Quant imports the JDK, itself and Drishti Math only, names no price, payoff or instrument, and no engine class repeats a Quant class name |
 
-The reactor bans Drishti framework artifacts, Spring and Jackson in any scope (enforcer).
+The reactor bans Drishti framework artifacts and Spring in any scope (enforcer); Jackson is not banned yet: moved code still uses it, and the ban returns when that code no longer needs it.
 
 ## Install and build
 
