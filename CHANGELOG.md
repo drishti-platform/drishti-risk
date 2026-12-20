@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
-## 0.5.0 (2026-12-22)
+## 0.5.0 (2026-12-20)
 
 - **Fixed: a VaR is never answered from rows that are not one run of the date (i12).** A cancel sent during the day was skipped and the
   cancelled trade stayed in the figure, without a word; a new trade was counted as the morning's. The market-risk engine now reads RUN_KIND,
