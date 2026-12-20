@@ -288,8 +288,8 @@ final class MarketParametric {
                 double ce = options.calc().esConfidence();
                 int zRow = at;
                 int fRow = at + 1;
-                main.row(zRow).text(0, "z", "bold").formula(1, "NORM.S.INV(" + c + ")", ParametricVar.inverse(c, options.parametric().strict()), "decimal");
-                main.row(fRow).text(0, "ES factor", "bold").formula(1, "EXP(-NORM.S.INV(" + ce + ")^2/2)/SQRT(2*PI())/(1-" + ce + ")",
+                main.row(zRow).text(0, "z", "bold").formula(1, "_xlfn.NORM.S.INV(" + c + ")", ParametricVar.inverse(c, options.parametric().strict()), "decimal");
+                main.row(fRow).text(0, "ES factor", "bold").formula(1, "EXP(-(_xlfn.NORM.S.INV(" + ce + ")^2)/2)/SQRT(2*PI())/(1-" + ce + ")",
                         ParametricVar.esFactor(ce), "decimal");
                 int row = at + 3;
                 main.row(row).text(0, components ? "NODE_ID / CHILD" : "NODE_ID", "header").text(1, "MU", "header").text(2, "SIGMA", "header")

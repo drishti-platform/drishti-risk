@@ -7,6 +7,9 @@
   number, and a GRID_INDEX that is missing or not a point of the run's grid refuse the date with `RSK-3105`, naming the trade, its netting set,
   what the row has and what is needed. Before, a longer vector was cut, a row without an index was added to the first grid point, and the
   others ended in a bare exception. Clean data gives the same figures.
+- **Fixed: parametric expected shortfall in the explain workbook (i12).** Recalculated in a spreadsheet, the figure came out far too high: the
+  expected-shortfall factor had its minus sign inside the power. The normal quantile is now stored the way Excel needs it (`_xlfn.`), so Excel
+  does not show `#NAME?`. The figures in the answer itself, on screen and through the API, were right.
 - **VaR is never answered without a trade whose currency has no scenario rates (i12).** A scenario-PV row in a currency that `fx-scenario`
   does not hold for the set (or with no CURRENCY) refuses the date with `ENG-3006`, naming the row, the trade, its currency and the set.
   Before, the trade was left out of the book without a word. The matured records' book still leaves such a record out.
