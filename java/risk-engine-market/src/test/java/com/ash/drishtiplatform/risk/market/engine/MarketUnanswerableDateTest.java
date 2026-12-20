@@ -403,12 +403,17 @@ class MarketUnanswerableDateTest {
 
     /** The VaR and, asked stressed, the stressed VaR; or the refusals. */
     private String stressed(Map<String, List<Map<String, Object>>> vectors) throws Exception {
+        return over(vectors, "node-var-horizon", Map.of("scenario-set", "", "window", 0, "currency", "USD", "stressed", true));
+    }
+
+    /** The VaR of one table asked with these params; or the refusal. */
+    private String over(Map<String, List<Map<String, Object>>> vectors, String table, Map<String, Object> params) throws Exception {
         Host h = host();
         Cases.Case c = h.date(vectors, "heap", "all");
-        Cases.Case asked = new Cases.Case(c.suite(), c.engine(), null, c.id(), c.source(), false, c.given(), new Cases.Ask(List.of("node-var-horizon"),
-                Map.of("scenario-set", "", "window", 0, "currency", "USD", "stressed", true), "all", 0), c.expect(), null, List.of(), c.laws(), null);
+        Cases.Case asked = new Cases.Case(c.suite(), c.engine(), null, c.id(), c.source(), false, c.given(), new Cases.Ask(List.of(table),
+                params, "all", 0), c.expect(), null, List.of(), c.laws(), null);
         try (KitHost.Opened o = h.kit().open(asked, variation())) {
-            return said("node-var-horizon", () -> h.kit().within(() -> o.session().ask(o.request("all", 0), o.control())));
+            return said(table, () -> h.kit().within(() -> o.session().ask(o.request("all", 0), o.control())));
         }
     }
 
@@ -467,6 +472,19 @@ class MarketUnanswerableDateTest {
         Map<String, List<Map<String, Object>>> vectors = sets("A-CRISIS", set("A-CRISIS", "STRESSED", CRISIS, null), set("HS-4", "HISTORICAL", DAYS, DATE));
         assertThat(ask(vectors)).isEqualTo("VaR 30.0");
         assertThat(stressed(vectors)).isEqualTo("VaR 50.0");
+    }
+
+    /** The scenario window is the normal set's: it leaves out HS-4's oldest day (the loss of 30), never the crisis's (the loss of 50). */
+    @Test
+    void theScenarioWindowNeverCutsTheStressSet() throws Exception {
+        Map<String, List<Map<String, Object>>> vectors = sets("A-CRISIS", set("A-CRISIS", "STRESSED", CRISIS, null), set("HS-4", "HISTORICAL", DAYS, DATE));
+        assertThat(over(vectors, "headline", Map.of("scenario-set", "", "window", 3, "currency", "USD"))).as("the normal set is cut").isEqualTo("VaR 2.0");
+        for (int window : new int[] {0, 2, 3, 4, 250}) {
+            assertThat(over(vectors, "node-var-horizon", Map.of("scenario-set", "", "window", window, "currency", "USD", "stressed", true)))
+                    .as("stressed, window " + window).isEqualTo("VaR 50.0");
+            assertThat(over(vectors, "headline", Map.of("scenario-set", "A-CRISIS", "window", window, "currency", "USD")))
+                    .as("the stress set by its name, window " + window).isEqualTo("VaR 50.0");
+        }
     }
 
     @Test

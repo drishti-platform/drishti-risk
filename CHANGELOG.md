@@ -14,6 +14,10 @@
 - **Fixed: the scenario set of a date is chosen as Drishti's own route chooses it (i12).** Two normal or two stress sets (`RSK-3176`) and
   a set with no days or with days out of order (`RSK-3177`) are refused; before, the first set was taken. SET_TYPE
   `STRESSED` is a stress set, a set with no SET_TYPE and the stress prefix is never the normal set, and a normal set of another BUSINESS_DATE is ignored.
+- **Fixed: stressed figures use the stress set whole (i12).** The market-risk engine applied the scenario window (250 days by default) to
+  the stress set too, so a stress set longer than the window lost its oldest days: stressed VaR, ES, 10-day, parametric, contributions and
+  the replayed history could be too low. The window is the normal set's. A stress set of at most the window's length had the right
+  figures. An image kept from a cut stress set is not used.
 - Engine descriptor `market-risk` 0.2.9: nine input columns more. Kept images of 0.2.8 and before are not used; each is built again once.
 - **The ccr engine refuses a path row it cannot use (i12).** A vector shorter or longer than the run's PATHS, a value that is not a finite
   number, and a GRID_INDEX that is missing or not a point of the run's grid refuse the date with `RSK-3105`, naming the trade, its netting set,

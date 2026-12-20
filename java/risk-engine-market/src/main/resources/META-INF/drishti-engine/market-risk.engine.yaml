@@ -203,7 +203,7 @@ options:
   rrao-from-positions: { type: bool, default: true, label: RRAO from product types, help: "Without residual-risk rows, derive the RRAO from each position's PRODUCT_TYPE and notional." }
 params:
   scenario-set: { type: text, default: "", label: Scenario set, help: "Empty: the date's one set that is not a stress set." }
-  window: { type: int, default: 0, min: 0, words: { all: 0 }, label: Window, help: "The newest N scenarios; 0 or all: the whole set." }
+  window: { type: int, default: 0, min: 0, words: { all: 0 }, label: Window, help: "The newest N scenarios; 0 or all: the whole set. A stress set is always used whole." }
   currency: { type: text, default: USD, label: Reporting currency }
   stressed: { type: bool, default: false, label: Stressed, help: "True: the date's stress scenario set (stressed VaR)." }
   horizon: { type: enum, options: [ 1d, 10d ], default: 1d, label: Horizon }

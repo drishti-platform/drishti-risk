@@ -702,7 +702,8 @@ public final class MarketSession implements Session, Explaining {
         }
         day.usable(set, over == null && !named.isBlank());
         int window = ((Number) request.param("window")).intValue();
-        window = window <= 0 || window >= set.dates().size() ? 0 : window;    // the whole set however asked: one book
+        // the whole set however asked: one book. The window is the normal set's: a stress set is the stress period itself, always used whole
+        window = set.stress() || window <= 0 || window >= set.dates().size() ? 0 : window;
         MarketBooks.Key key = new MarketBooks.Key(set.id(), window, currency, signature, matured);
         pin(key);
         MarketBooks.Built have = books.get(key);
