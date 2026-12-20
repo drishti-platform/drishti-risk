@@ -103,7 +103,8 @@ final class MarketBooks {
                 double[] pnl = new double[scen.size()];
                 rows.eachVector(pvIn, MarketDay.PV_INPUT.vector(), control, (n, p, len) -> {
                     consistent(day, set, o, n.text("SCENARIO_SET_ID"));
-                    if (!set.id().equals(n.text("SCENARIO_SET_ID")) || !kept(n, rules, day.date, matured) || !visible(pvSee, n)) {
+                    if (!ofSet(set, n) || !kept(n, rules, day.date, matured) || !visible(pvSee, n) || add.failed(n, len)
+                            || !usable(day, set, n, MarketDay.PV_INPUT, p, len, matured)) {
                         return;
                     }
                     ScenarioFx.Rates r = fx.rates(n.text("CURRENCY")).orElse(null);
@@ -113,20 +114,37 @@ final class MarketBooks {
                         }
                         throw noRates(day, set, fx, n);
                     }
-                    double[] v = len <= pnl.length ? pnl : new double[len];
-                    ScenarioFx.pnlFromPv(n.number("BASE_PV"), p, len, r, v);
-                    add.row(n, v, len, n.number("BASE_PV") * r.base(), n.text("CURRENCY"));
+                    ScenarioFx.pnlFromPv(n.number("BASE_PV"), p, len, r, pnl);
+                    add.row(n, pnl, len, n.number("BASE_PV") * r.base(), n.text("CURRENCY"));
                 });
             }
             InputTable pnlIn = day.vectors(MarketDay.PNL_INPUT);
             if (pnlIn != null) {
                 MarketRows rows = MarketRows.read(pnlIn, MarketDay.PNL_INPUT.key(), null, control);
+                double[] usd = new double[scen.size()];
                 rows.eachVector(pnlIn, MarketDay.PNL_INPUT.vector(), control, (n, v, len) -> {
                     consistent(day, set, o, n.text("SCENARIO_SET_ID"));
-                    if (!set.id().equals(n.text("SCENARIO_SET_ID")) || !kept(n, rules, day.date, matured) || !visible(pnlSee, n)) {
+                    if (!ofSet(set, n) || !kept(n, rules, day.date, matured) || !visible(pnlSee, n) || add.failed(n, len)
+                            || !usable(day, set, n, MarketDay.PNL_INPUT, v, len, matured)) {
                         return;
                     }
-                    add.row(n, v, len, n.number("PV"), null);
+                    ScenarioFx.Rates r = fx.rates(n.text("CURRENCY")).orElse(null);
+                    if (r == null) {
+                        if (matured) {
+                            return;
+                        }
+                        throw noRates(day, set, fx, n);
+                    }
+                    if (ScenarioFx.USD.equals(r.currency())) {
+                        add.row(n, v, len, n.number("PV"), null);
+                        return;
+                    }
+                    // each scenario's P&L at that scenario's FX into USD, the PV at today's (the host's own loader, VarIntake): approximate,
+                    // the currency move inside the trade is already in the supplier's vector
+                    for (int j = 0; j < len; j++) {
+                        usd[j] = v[j] * r.at(j);
+                    }
+                    add.row(n, usd, len, n.number("PV") * r.base(), null);
                 });
             }
             control.progress(0.9, "building the book of " + label);
@@ -158,7 +176,7 @@ final class MarketBooks {
      * Refuses the date (ENG-3006: the date's inputs are inconsistent, as the host's own loader refuses it) when a vector row belongs to a
      * scenario set that is neither the book's set nor a stress set the date declares: "vectors of the scenario set X beside the date's
      * set Y". The rows of a declared stress set are the stress book's, left out of the normal book (and, in the stress book, the normal
-     * set's rows are left out); a row without a set id is the book's.
+     * set's rows are left out); a row without a set id is {@link #usable}'s to refuse.
      */
     static void consistent(MarketDay day, MarketDay.ScenarioSet set, MarketOptions o, String rowSet) throws EngineException {
         if (rowSet == null || rowSet.isBlank() || rowSet.equals(set.id()) || isStress(set, o.stressedPrefix())) {
@@ -172,11 +190,67 @@ final class MarketBooks {
                 + " beside the date's set " + set.id(), Map.of("date", String.valueOf(day.date), "vector-set", rowSet, "date-set", set.id()), null);
     }
 
-    /** The refusal of a scenario-PV row whose currency has no rates on the set: its P&amp;L in USD is unknown, and a VaR without the trade is wrong. */
+    /** A row of the set, or of no set at all: which set's scenarios its values are of is then unknown ({@link #usable}). */
+    private static boolean ofSet(MarketDay.ScenarioSet set, MarketRows.Row n) {
+        String own = n.text("SCENARIO_SET_ID");
+        return own == null || own.equals(set.id());
+    }
+
+    /**
+     * Whether a row of the book can be used. A row without its key, its trade, its set, its vector or (scenario PVs) its BASE_PV, with a
+     * vector of another length than the set's dates, or with a value that is not a finite number, refuses the date (ENG-3006) and names the
+     * row, the trade, what it has and what is needed. The matured records' book keeps only the records it can use: there it is left out.
+     */
+    private static boolean usable(MarketDay day, MarketDay.ScenarioSet set, MarketRows.Row n, MarketDay.Vectors input, double[] v, int length, boolean matured)
+            throws EngineException {
+        String what = input == MarketDay.PV_INPUT ? "scenario PVs" : "scenario P&Ls";
+        int need = set.dates().size();
+        String why;
+        if (n.key() == null) {
+            why = "has no " + input.key() + " and every row needs one";
+        } else if (tradeKey(n) == null) {
+            why = "has no TRADE_ID and no POSITION_ID and every row needs one of them";
+        } else if (n.text("SCENARIO_SET_ID") == null) {
+            why = "has no SCENARIO_SET_ID and its " + what + " need one (the date's set is " + set.id() + ")";
+        } else if (length < 0) {
+            why = "has no " + what + " (" + input.vector() + ") and the scenario set " + set.id() + " needs " + need + ", or the STATUS failed";
+        } else if (FAILED.equalsIgnoreCase(n.text("STATUS"))) {
+            why = "has the STATUS failed and " + length + " " + what + ": a failed row carries none";
+        } else if (length != need) {
+            why = "has " + length + " " + what + " and the scenario set " + set.id() + " needs " + need;
+        } else if (input == MarketDay.PV_INPUT && !Double.isFinite(n.number("BASE_PV"))) {
+            why = (Double.isNaN(n.number("BASE_PV")) ? "has no BASE_PV" : "has the BASE_PV " + n.number("BASE_PV")) + " and its " + what
+                    + " need a finite one to give a P&L";
+        } else {
+            double sum = 0;
+            for (int j = 0; j < length; j++) {
+                sum += v[j] * 0;                                        // 0 for finite numbers, NaN once one is not
+            }
+            if (sum == 0) {
+                return true;
+            }
+            int j = 0;
+            while (Double.isFinite(v[j])) {
+                j++;
+            }
+            why = "has " + v[j] + " under the scenario " + set.dates().get(j) + " of the set " + set.id() + " and every scenario needs a finite number";
+        }
+        if (matured) {
+            return false;
+        }
+        String trade = String.valueOf(tradeKey(n));
+        throw new EngineException("ENG-3006", Kind.REFUSED, "the inputs of " + day.date + " are inconsistent: " + (n.key() == null ? "a row of "
+                + input.name() : n.key()) + ": the trade " + trade + " " + why, Map.of("date", String.valueOf(day.date), "trade", trade, "date-set", set.id()), null);
+    }
+
+    /** The STATUS of a row its pricer could not value: it carries no vector, and its trade is in no figure, counted ({@link VarBook#failed}). */
+    private static final String FAILED = "failed";
+
+    /** The refusal of a row whose currency has no rates on the set: its P&amp;L in USD is unknown, and a VaR without the trade is wrong. */
     private static EngineException noRates(MarketDay day, MarketDay.ScenarioSet set, ScenarioFx fx, MarketRows.Row n) {
         String ccy = n.text("CURRENCY");
         String trade = String.valueOf(tradeKey(n));
-        String why = ccy == null ? "the trade " + trade + " has no CURRENCY and its scenario PVs on the set " + set.id() + " need one"
+        String why = ccy == null ? "the trade " + trade + " has no CURRENCY and its values on the set " + set.id() + " need one"
                 : "the trade " + trade + " is in " + ccy + " and the scenario set " + set.id() + " has no rates for it (fx-scenario)";
         String note = ccy == null ? null : fx.notes().stream().filter(x -> x.regionMatches(true, 0, ccy + ":", 0, ccy.length() + 1)).findFirst().orElse(null);
         return new EngineException("ENG-3006", Kind.REFUSED, "the inputs of " + day.date + " are inconsistent: " + n.key() + ": " + why
@@ -266,7 +340,7 @@ final class MarketBooks {
         private final int security;
         private final int pvCurrency;
         private final double[] scratch;
-        /** The matured records' book: each vector kept as float32 (VarMaturedItems), a short one left out rather than refused. */
+        /** The matured records' book: each vector kept as float32 (VarMaturedItems), one that cannot be used left out rather than refused. */
         private final boolean matured;
 
         Adder(VarBook.Builder b, PositionRules rules, int window, boolean matured) {
@@ -284,16 +358,19 @@ final class MarketBooks {
             this.scratch = new double[window];
         }
 
+        /** True when the pricer says the row failed (no vector): its trade is counted and in no figure (of the matured records: left out). */
+        boolean failed(MarketRows.Row n, int length) {
+            if (length >= 0 || !FAILED.equalsIgnoreCase(n.text("STATUS"))) {
+                return false;
+            }
+            if (!matured) {
+                b.trade(tradeKey(n), null, -1, null, null);
+            }
+            return true;
+        }
+
         /** One row: {@code v[0..length)} its vector (read now, not kept), its PV in USD and the currency its PVs came in. */
         void row(MarketRows.Row n, double[] v, int length, double pvUsd, String pvCcy) {
-            if (length < window && matured) {
-                return;                                                 // a matured record that would be refused: not kept either (VarIntake)
-            }
-            if (length < window) {
-                // the set's dates say n scenarios and a row's vector holds fewer: the supplier's error, named (never padded, never cut short)
-                throw new IllegalArgumentException(n.key() + ": its scenario vector holds " + length + " values and the scenario set's window needs "
-                        + window);
-            }
             System.arraycopy(v, length - window, scratch, 0, window);  // the newest window scenarios; the builder copies the row
             if (matured) {
                 for (int j = 0; j < window; j++) {

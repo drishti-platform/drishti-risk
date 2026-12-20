@@ -50,7 +50,7 @@ final class CcrImage {
     static final String V = "v";
     static final String E = "e";
     static final String N = "n";
-    private static final int FORMAT = 1;
+    private static final int FORMAT = 2;
 
     private CcrImage() {
     }
@@ -94,7 +94,8 @@ final class CcrImage {
             throw failed(image.name(), "its rows do not fit the run's grid (" + grid.size() + " dates, " + grid.primaryCount() + " primary) and "
                     + s.paths() + " paths", null);
         }
-        return ExposureBook.of(grid, s.paths(), s.runId(), s.batchId(), s.sets(), s.trades(), v, e, n, s.model(), "kept");
+        return ExposureBook.of(grid, s.paths(), s.runId(), s.batchId(), s.sets(), s.trades(), v, e, n, s.model(), "kept",
+                s.failed() == 0 ? Map.of() : Map.of(CcrDay.FAILED_TRADES, s.failed()));
     }
 
     /** The bytes the image's skeleton takes on the heap once read (the matrices are the host's mapped pages). */
@@ -103,7 +104,7 @@ final class CcrImage {
     }
 
     private record Skeleton(int paths, String runId, String batchId, ExposureMath.Model model, List<ExposureBook.SetInfo> sets,
-            List<ExposureBook.TradeInfo> trades) {}
+            List<ExposureBook.TradeInfo> trades, int failed) {}
 
     private static byte[] skeleton(ExposureBook b) throws EngineException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -113,6 +114,7 @@ final class CcrImage {
             text(o, b.runId());
             text(o, b.batchId());
             o.writeUTF(b.model().text());
+            o.writeInt(CcrDay.failedTrades(b));
             o.writeInt(b.sets().size());
             for (ExposureBook.SetInfo s : b.sets()) {
                 text(o, s.id());
@@ -178,6 +180,7 @@ final class CcrImage {
         String runId = text(in);
         String batchId = text(in);
         ExposureMath.Model model = ExposureMath.Model.of(in.readUTF());
+        int failed = in.readInt();
         int ns = in.readInt();
         List<ExposureBook.SetInfo> sets = new ArrayList<>(ns);
         for (int i = 0; i < ns; i++) {
@@ -220,7 +223,7 @@ final class CcrImage {
             }
             trades.add(new ExposureBook.TradeInfo(id, set, cp, le, desk, book, asset, product, source, maturity, notional, mtm0, life, attrs));
         }
-        return new Skeleton(paths, runId, batchId, model, sets, trades);
+        return new Skeleton(paths, runId, batchId, model, sets, trades, failed);
     }
 
     private static void text(DataOutputStream o, String s) throws IOException {

@@ -17,8 +17,8 @@ package com.ash.drishtiplatform.risk.market.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ash.drishtiplatform.api.engine.Answer;
 import com.ash.drishtiplatform.api.engine.EngineException;
-import com.ash.drishtiplatform.api.engine.Table;
 import com.ash.drishtiplatform.api.engine.tck.EngineHarness;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -28,8 +28,9 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 /**
- * A scenario-PV row the engine cannot turn into USD refuses the date (ENG-3006) and names the trade, its currency and the scenario set: the
- * bank's VaR is never answered without the trade. T1 is in USD, T2 in EUR; four scenarios, so VaR is minus the worst.
+ * A vector row the engine cannot use refuses the date (ENG-3006) and names the row, the trade, what it has and what is needed: the bank's VaR
+ * is never answered without the trade, nor with a value of another currency taken as USD. A row its pricer says failed is left out, counted.
+ * T1 is in USD, T2 in EUR; four scenarios, so VaR is minus the worst.
  */
 class MarketRowChecksTest {
 
@@ -58,8 +59,9 @@ class MarketRowChecksTest {
 
     static String ask(EngineHarness h) {
         try (EngineHarness.Opened s = h.open()) {
-            Table t = s.ask(List.of("headline"), Map.of("scenario-set", "", "window", 0, "currency", "USD")).table("headline");
-            return "VaR " + t.value("VAR", 0);
+            Answer a = s.ask(List.of("headline"), Map.of("scenario-set", "", "window", 0, "currency", "USD"));
+            List<String> notes = a.notes().stream().filter(n -> !n.startsWith("FAILED_TRADES 0:")).toList();
+            return "VaR " + a.table("headline").value("VAR", 0) + (notes.isEmpty() ? "" : " " + notes);
         } catch (EngineException e) {
             return e.code() + " " + e.getMessage();
         } catch (Exception e) {
@@ -89,5 +91,102 @@ class MarketRowChecksTest {
     @Test
     void aRowWithoutACurrencyRefusesTheDate() {
         assertThat(ask(date(m -> m.remove("CURRENCY"), fx("EUR", FLAT)))).startsWith("ENG-3006").contains("the trade T2 has no CURRENCY");
+    }
+
+    private static void refused(Consumer<Map<String, Object>> t2, String why) {
+        assertThat(ask(date(t2, fx("EUR", FLAT)))).startsWith("ENG-3006").contains(why);
+    }
+
+    @Test
+    void aValueThatIsNotANumberRefusesTheDate() {
+        // summed with the others it would read 2 for 30
+        refused(m -> m.put("SCENARIO_PV", List.of(Double.NaN, 110.0, 100.0, 100.0)),
+                "PV-T2: the trade T2 has NaN under the scenario 2026-01-07 of the set HS-4 and every scenario needs a finite number");
+        refused(m -> m.put("SCENARIO_PV", List.of(84.0, 110.0, Double.NEGATIVE_INFINITY, 100.0)), "has -Infinity under the scenario 2026-01-09");
+    }
+
+    @Test
+    void aRowWithoutItsVectorRefusesTheDate() {
+        // without the trade: 10 for 30
+        refused(m -> m.remove("SCENARIO_PV"), "PV-T2: the trade T2 has no scenario PVs (SCENARIO_PV) and the scenario set HS-4 needs 4");
+        refused(m -> m.put("STATUS", "failed"), "PV-T2: the trade T2 has the STATUS failed and 4 scenario PVs: a failed row carries none");
+    }
+
+    @Test
+    void aRowWithoutItsIdsRefusesTheDate() {
+        // without the trade: 10 for 30
+        refused(m -> m.remove("SCENARIO_PV_ID"), "a row of scenario-pv: the trade T2 has no SCENARIO_PV_ID and every row needs one");
+        refused(m -> m.remove("SCENARIO_SET_ID"), "PV-T2: the trade T2 has no SCENARIO_SET_ID and its scenario PVs need one (the date's set is HS-4)");
+        refused(m -> m.remove("TRADE_ID"), "PV-T2: the trade null has no TRADE_ID and no POSITION_ID");
+    }
+
+    @Test
+    void aMissingBasePvAndAnotherLengthAreNamed() {
+        refused(m -> m.remove("BASE_PV"), "PV-T2: the trade T2 has no BASE_PV and its scenario PVs need a finite one to give a P&L");
+        refused(m -> m.put("SCENARIO_PV", List.of(84.0, 110.0, 100.0, 100.0, 100.0)), "the trade T2 has 5 scenario PVs and the scenario set HS-4 needs 4");
+        refused(m -> m.put("SCENARIO_PV", List.of(84.0, 110.0, 100.0)), "the trade T2 has 3 scenario PVs and the scenario set HS-4 needs 4");
+    }
+
+    @Test
+    void aFailedRowIsLeftOutAndCountedACancelOnlyLeftOut() {
+        Consumer<Map<String, Object>> failed = m -> {
+            m.remove("SCENARIO_PV");
+            m.put("STATUS", "failed");
+        };
+        String counted = "VaR 10.0 [FAILED_TRADES 1: trades of the scenario set HS-4 whose pricer says they failed (STATUS failed, no vector); they are in no figure]";
+        assertThat(ask(date(failed, fx("EUR", FLAT)))).isEqualTo(counted);
+        assertThat(ask(date(failed, fx("EUR", FLAT)).option("vector-tier", "mapped"))).isEqualTo(counted);
+        assertThat(ask(date(m -> {
+            m.remove("SCENARIO_PV");
+            m.put("TRADE_STATUS", "CANCELLED");
+        }, fx("EUR", FLAT)))).isEqualTo("VaR 10.0");
+    }
+
+    @Test
+    void everyAnswerSaysTheCountNoneToo() throws Exception {
+        // the same ask again is answered from what the session keeps: the count is said with it, so a missing note means not counted
+        for (int failed : new int[] {0, 1}) {
+            try (EngineHarness.Opened s = date(m -> {
+                if (failed == 1) {
+                    m.remove("SCENARIO_PV");
+                    m.put("STATUS", "failed");
+                }
+            }, fx("EUR", FLAT)).open()) {
+                for (int i = 0; i < 2; i++) {
+                    assertThat(s.ask(List.of("headline"), Map.of("scenario-set", "", "window", 0, "currency", "USD")).notes())
+                            .filteredOn(n -> n.startsWith("FAILED_TRADES ")).singleElement().asString()
+                            .startsWith("FAILED_TRADES " + failed + ": trades of the scenario set HS-4");
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------- P&L vectors in their CURRENCY
+
+    private static EngineHarness pnl(String currency, List<Map<String, Object>> fx) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        Map.of("T1", List.of(-10.0, 5.0, 3.0, -2.0), "T2", List.of(-16.0, 10.0, 0.0, 0.0)).forEach((trade, v) -> {
+            Map<String, Object> m = new HashMap<>(Map.of("VECTOR_ID", "PNL-" + trade, "SCENARIO_SET_ID", "HS-4", "TRADE_ID", trade, "TRADE_STATUS", "NEW",
+                    "CURRENCY", "USD", "DESK", "A", "TT_BOOK", "A1", "PV", 100.0, "PNL", v));
+            if (trade.equals("T2")) {
+                m.put("CURRENCY", currency);
+            }
+            rows.add(m);
+        });
+        return date(m -> { }, fx).rows("scenario-pv", List.of()).rows("pnl-vector", rows);
+    }
+
+    @Test
+    void aPnlVectorIsConvertedAtEachScenariosRate() {
+        // the figures of the host's own loader (VarIntake) on the same rows; taken as USD, every one of them would read 26
+        assertThat(ask(pnl("USD", fx("EUR", FLAT)))).isEqualTo("VaR 26.0");
+        assertThat(ask(pnl("EUR", fx("EUR", FLAT)))).isEqualTo("VaR 30.0");
+        assertThat(ask(pnl("EUR", fx("EUR", List.of(1.5, 1.25, 1.25, 1.25))))).isEqualTo("VaR 34.0");
+    }
+
+    @Test
+    void aPnlVectorWhoseCurrencyHasNoRatesRefusesTheDate() {
+        assertThat(ask(pnl("EUR", fx("GBP", FLAT)))).startsWith("ENG-3006")
+                .contains("PNL-T2: the trade T2 is in EUR and the scenario set HS-4 has no rates for it (fx-scenario)");
     }
 }

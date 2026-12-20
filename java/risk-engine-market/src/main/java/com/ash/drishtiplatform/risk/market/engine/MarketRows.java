@@ -51,7 +51,10 @@ final class MarketRows {
         double number(String column);
     }
 
-    /** Receives each row that has a vector, with the host's buffer ({@code values[0..length)}, reused for the next row). */
+    /**
+     * Receives each row with the host's buffer ({@code values[0..length)}, reused for the next row); a row without a vector, or without its
+     * key, comes after the others with the length -1, for the sink to refuse or to leave out.
+     */
     @FunctionalInterface
     interface Sink {
         void row(Row row, double[] values, int length) throws EngineException;
@@ -159,12 +162,13 @@ final class MarketRows {
 
     /**
      * Each delivered vector of {@code t}'s column {@code vector} with its row, in the host's order (the book's builder fixes the order:
-     * a total sort by its columns and the trade id, so the answer does not depend on it). A vector whose key has no row is not a row.
+     * a total sort by its columns and the trade id, so the answer does not depend on it), then the rows no vector came for (length -1).
      */
     void eachVector(InputTable t, String vector, Control control, Sink sink) throws EngineException {
         Cursor at = new Cursor();
         EngineException[] failed = {null};
         int[] seen = {0};
+        java.util.BitSet had = new java.util.BitSet(size);
         String name = t.name();
         t.vectors(new VectorScan(vector, List.of(key), Filter.ALL), (id, values, length, ks) -> {
             if (failed[0] != null) {
@@ -177,8 +181,9 @@ final class MarketRows {
             String k = ks != null && ks.length > 0 && ks[0] != null ? ks[0] : id;
             int r = row(k);
             if (r < 0 || length < 0) {
-                return;                                                 // no row, or a null vector: not a row of the book
+                return;                                                 // a null vector, or a row without its key: given to the sink below
             }
+            had.set(r);
             at.row = r;
             try {
                 sink.row(at, values, length);
@@ -189,6 +194,13 @@ final class MarketRows {
         control.check();
         if (failed[0] != null) {
             throw failed[0];
+        }
+        String[] keys = texts.get(key);
+        for (int i = had.nextClearBit(0); i < size; i = had.nextClearBit(i + 1)) {
+            if (keys[i] == null || row(keys[i]) == i) {                 // of a key delivered twice, the last row alone is read
+                at.row = i;
+                sink.row(at, null, -1);
+            }
         }
     }
 

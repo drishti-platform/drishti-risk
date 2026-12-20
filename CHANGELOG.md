@@ -10,6 +10,16 @@
 - **VaR is never answered without a trade whose currency has no scenario rates (i12).** A scenario-PV row in a currency that `fx-scenario`
   does not hold for the set (or with no CURRENCY) refuses the date with `ENG-3006`, naming the row, the trade, its currency and the set.
   Before, the trade was left out of the book without a word. The matured records' book still leaves such a record out.
+- **A P&L vector in another currency than USD is converted (i12).** `pnl-vector` rows are in their CURRENCY: each scenario's P&L is
+  converted at that scenario's rate and the PV at today's, as Drishti's own loader does. Before, the engine added the values as USD. A
+  currency without rates on the set refuses the date with `ENG-3006`.
+- **The engines refuse every other vector row they cannot use (i12).** A row without its id, its trade, its scenario set, its vector or its
+  BASE_PV, with a vector of another length than the set, or with a value that is not a finite number refuses the date (`ENG-3006`; exposure
+  `RSK-3105`), naming the row, the trade, what it has and what is needed. Before, such a trade was left out or summed without a word.
+- **Failed trades are counted (i12).** Both engines read `STATUS`: a row its pricer says failed takes its whole trade out of the figures
+  (exposure: every grid point of it), and the answer's notes say how many (`FAILED_TRADES n`, 0 too; an answer
+  without the note did not count them). Engine descriptors `market-risk` 0.2.8 and
+  `ccr` 0.3.1: one input column more, so kept images are built again once.
 - **Build plugins (i12).** maven-compiler-plugin 3.16.0, shade 3.6.2.
 - **JUnit 6.1.3 (i12).** Jupiter and Platform share one number (6.1.3) in every build; test sources changed only where the compiler or a test said so.
 

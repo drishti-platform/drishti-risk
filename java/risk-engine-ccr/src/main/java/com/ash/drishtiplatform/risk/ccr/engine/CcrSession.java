@@ -207,8 +207,12 @@ final class CcrSession implements Session, Explaining {
             return runRow;
         }
 
+        /** The book this ask read, or null. */
+        ExposureBook read;
+
         ExposureBook book() throws EngineException {
-            return CcrSession.this.book(request, runRow(), control);
+            read = CcrSession.this.book(request, runRow(), control);
+            return read;
         }
 
         ExposureBook.TradePaths paths() throws EngineException {
@@ -364,7 +368,9 @@ final class CcrSession implements Session, Explaining {
         }
         Answer answer = missing.isEmpty() ? Answers.complete(engine.context(), this, request, tables)
                 : Answers.of(engine.context(), this, request, tables, missing);
-        return Answers.withoutOptional(answer, engine.descriptor(), absentOptional(request, control));
+        answer = Answers.withoutOptional(answer, engine.descriptor(), absentOptional(request, control));
+        return c.read == null ? answer : Answers.withNotes(answer, List.of("FAILED_TRADES " + CcrDay.failedTrades(c.read) + ": trades of the run " + c.read.runId()
+                + " whose simulator says they failed (STATUS failed); they are in no figure"));
     }
 
     /** The inputs an output asked declares optional (ENGINE_SPEC 6.2.2) that the date does not have: the answer says it was given without them. */
