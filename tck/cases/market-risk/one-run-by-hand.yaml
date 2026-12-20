@@ -121,3 +121,28 @@ cases:
             - { SCENARIO_SET_ID: HS-4, SET_TYPE: HISTORICAL, SCENARIO_DATES: "2026-01-07,2026-01-09,2026-01-08,2026-01-12" }
     request: { outputs: [ headline ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
     expect: { refused: RSK-3177 }
+
+  - id: a-position-of-scenario-pvs-covering-a-trade-sent-alone-is-refused
+    source: "by hand: P9's scenario PVs hold T2, which is also sent on its own: it would count twice"
+    given:
+      inputs:
+        pnl-vector: absent
+        scenario-pv:
+          rows:
+            - { SCENARIO_PV_ID: S2, SCENARIO_SET_ID: HS-4, RUN_KIND: FULL, BATCH_ID: B-1, VALUE_TYPE: PV, GRAIN: TRADE, SOURCE_SYSTEM: MUREX, TRADE_ID: T2, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, BASE_PV: 100, SCENARIO_PV: [ 80, 112, 100, 100 ], VALUATION_DATE: "2026-01-13", BASE_VALUATION_DATE: "2026-01-13" }
+            - { SCENARIO_PV_ID: S9, SCENARIO_SET_ID: HS-4, RUN_KIND: FULL, BATCH_ID: B-1, VALUE_TYPE: PV, GRAIN: POSITION, SOURCE_SYSTEM: ENDUR, POSITION_ID: P9, TRADE_IDS: '["T8","T2"]', TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, BASE_PV: 100, SCENARIO_PV: [ 90, 105, 103, 98 ], VALUATION_DATE: "2026-01-13", BASE_VALUATION_DATE: "2026-01-13" }
+    request: { outputs: [ headline ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect: { refused: RSK-3173 }
+
+  - id: a-sender-that-leaves-its-fields-blank-is-counted
+    source: "by hand: T2 comes from a sender that fills none of the fields; a blank contradicts nothing: T1 + T2 is [-30, 17, 3, -2]: VaR 30, ES 30"
+    given:
+      inputs:
+        pnl-vector:
+          rows:
+            - { VECTOR_ID: V1, SCENARIO_SET_ID: HS-4, RUN_KIND: FULL, BATCH_ID: B-1, VALUE_TYPE: PNL, GRAIN: TRADE, SOURCE_SYSTEM: MUREX, TRADE_ID: T1, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PV: 100, PNL: [ -10, 5, 3, -2 ] }
+            - { VECTOR_ID: V2, SCENARIO_SET_ID: HS-4, TRADE_ID: T2, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PV: 100, PNL: [ -20, 12, 0, 0 ] }
+    request: { outputs: [ headline ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables: { headline: { columns: [ HIERARCHY, NODE_ID, VAR, ES, VAR_UNITS, ES_UNITS ], rows: [ [ MGMT, "MGMT~BANK", 30, 30, 30, 30 ] ] } }

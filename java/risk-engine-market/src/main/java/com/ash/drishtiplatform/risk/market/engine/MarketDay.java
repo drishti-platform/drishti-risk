@@ -324,13 +324,16 @@ final class MarketDay {
 
     /**
      * Refuses a book over {@code set} when the date does not say which set is meant ({@code named} false: the date has two of its kind,
-     * RSK-3176), or the set's days are not strictly increasing and before the business date (RSK-3177).
+     * RSK-3176), or the set has no days, or days that are not strictly increasing and before the business date (RSK-3177).
      */
     void usable(ScenarioSet set, boolean named) throws EngineException {
         List<String> same = sets.stream().filter(s -> s.stress() == set.stress()).map(ScenarioSet::id).toList();
         if (!named && same.size() > 1) {
             throw new EngineException(MarketRunChecks.SETS, EngineException.Kind.REFUSED, date + " has " + (same.size() == 2 ? "two" : same.size())
                     + (set.stress() ? " stress" : " normal") + " scenario sets (" + String.join(", ", same) + "): one per date", Map.of("date", date.toString()), null);
+        }
+        if (set.dates().isEmpty()) {
+            throw days(set, "the scenario set " + set.id() + " of " + date + " has no SCENARIO_DATES");
         }
         LocalDate before = null;
         for (LocalDate d : set.dates()) {

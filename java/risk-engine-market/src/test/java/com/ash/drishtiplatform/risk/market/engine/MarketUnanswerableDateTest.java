@@ -204,6 +204,58 @@ class MarketUnanswerableDateTest {
         }
     }
 
+    /** A table loaded before its sender or its loader knew the columns: they are there, and nobody fills them (null, or blank). */
+    @Test
+    void columnsThatNoRowFillsAnswerAsBefore() throws Exception {
+        for (String in : List.of("pnl-vector", "scenario-pv")) {
+            for (Object nothing : new Object[] {" ", ""}) {
+                List<Map<String, Object>> rows = List.of(t1(in), t2(in));
+                for (String c : List.of("RUN_KIND", "BATCH_ID", "VALUE_TYPE", "GRAIN", "SOURCE_SYSTEM", "TRADE_IDS", "VALUATION_DATE", "BASE_VALUATION_DATE")) {
+                    rows.forEach(r -> r.put(c, nothing));
+                    assertThat(ask(of(in, rows))).as("nobody fills " + c + " nor those before it").isEqualTo("VaR 30.0");
+                }
+            }
+        }
+        // one input from an older sender beside one that says everything: each is judged by its own rows
+        Map<String, Object> old = with(t1("scenario-pv"), "VALUE_TYPE", " ", "GRAIN", " ", "SOURCE_SYSTEM", " ");
+        assertThat(ask(Map.of("scenario-pv", List.of(old), "pnl-vector", List.of(t2("pnl-vector"))))).isEqualTo("VaR 30.0");
+    }
+
+    /** Two senders in one input, one of them without the fields: a blank contradicts nothing, and both senders' trades are counted. */
+    @Test
+    void blankRecordFieldIsNeverARefusal() throws Exception {
+        for (String in : List.of("pnl-vector", "scenario-pv")) {
+            List<String> fields = List.of("VALUE_TYPE", "GRAIN", "SOURCE_SYSTEM", "RUN_KIND", "BATCH_ID", "TRADE_IDS", "VALUATION_DATE", "BASE_VALUATION_DATE");
+            for (Object nothing : new Object[] {" ", null}) {
+                Map<String, Object> all = t2(in);
+                for (String c : fields) {
+                    assertThat(ask(of(in, List.of(t1(in), with(t2(in), c, nothing))))).as(in + ": T2 without " + c).isEqualTo("VaR 30.0");
+                    with(all, c, nothing);
+                }
+                assertThat(ask(of(in, List.of(t1(in), all)))).as(in + ": T2 says nothing of itself").isEqualTo("VaR 30.0");
+            }
+        }
+    }
+
+    @Test
+    void blankRowBesideAContradictionIsStillRefused() throws Exception {
+        for (String in : List.of("pnl-vector", "scenario-pv")) {
+            refused("RSK-3174", "V-T1: GRAIN BOOK is not TRADE or POSITION", of(in, List.of(with(t1(in), "GRAIN", "BOOK"), with(t2(in), "GRAIN", " "))));
+            refused("RSK-3170", DATE + " has intraday updates (V-T2-I-1, batch I-1" + UPDATED,
+                    of(in, List.of(with(t1(in), "RUN_KIND", " "), t2(in), with(cancel(in), "VALUE_TYPE", " ", "GRAIN", " ", "SOURCE_SYSTEM", " "))));
+        }
+    }
+
+    /** The valuation date as the stores give it: a text, a timestamp's text, a day count; only a text that starts with a day is checked. */
+    @Test
+    void valuationDateInEveryFormIsAnswered() throws Exception {
+        String in = "scenario-pv";
+        for (Object day : new Object[] {DATE, DATE + "T00:00:00Z", DATE + " 00:00:00.0", DATE + "T00:00:00.000000-05:00", "20466", 20466.0, "20260113", "1768262400000000"}) {
+            List<Map<String, Object>> rows = List.of(with(t1(in), "VALUATION_DATE", day, "BASE_VALUATION_DATE", day), with(t2(in), "VALUATION_DATE", day, "BASE_VALUATION_DATE", day));
+            assertThat(ask(of(in, rows))).as("valued on " + day).isEqualTo("VaR 30.0");
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------------------------ RSK-3170
 
     private static final String UPDATED = "): this engine answers the morning run alone and does not apply updates";
@@ -291,10 +343,6 @@ class MarketUnanswerableDateTest {
     @Test
     void recordThatContradictsItselfRefusesTheDate() throws Exception {
         String in = "pnl-vector";
-        String says = ": every record says what it is (VALUE_TYPE, GRAIN, SOURCE_SYSTEM)";
-        for (String c : List.of("VALUE_TYPE", "GRAIN", "SOURCE_SYSTEM")) {
-            refused("RSK-3174", "V-T2: no " + c + says, of(in, List.of(t1(in), with(t2(in), c, " "))));
-        }
         refused("RSK-3174", "V-T2: VALUE_TYPE PV but the record is a P&L vector", of(in, List.of(t1(in), with(t2(in), "VALUE_TYPE", "PV"))));
         refused("RSK-3174", "V-T2: VALUE_TYPE PNL but the record is scenario PVs", of("scenario-pv", List.of(t1("scenario-pv"), with(t2("scenario-pv"), "VALUE_TYPE", "PNL"))));
         refused("RSK-3174", "V-T2: VALUE_TYPE SUM is not PV or PNL", of(in, List.of(t1(in), with(t2(in), "VALUE_TYPE", "SUM"))));
@@ -390,6 +438,20 @@ class MarketUnanswerableDateTest {
     void scenarioDayNotBeforeTheDateRefusesTheDate() throws Exception {
         refused("RSK-3177", "the scenario day " + DATE + " of HS-4 is not before the business date " + DATE,
                 sets(null, set("HS-4", "HISTORICAL", "2026-01-07,2026-01-08,2026-01-09," + DATE, DATE)));
+    }
+
+    @Test
+    void scenarioSetWithoutDaysRefusesTheDate() throws Exception {
+        for (Object none : new Object[] {"", "[]", " "}) {
+            refused("RSK-3177", "the scenario set HS-4 of " + DATE + " has no SCENARIO_DATES", sets(null, with(set("HS-4", "HISTORICAL", DAYS, DATE), "SCENARIO_DATES", none)));
+        }
+        Map<String, Object> absent = set("HS-4", "HISTORICAL", DAYS, DATE);
+        absent.remove("SCENARIO_DATES");
+        Host h = host();                                                // a table without the column: no figure, and the input named as missing
+        try (KitHost.Opened o = h.kit().open(h.date(sets(null, absent), "heap", "all"), variation())) {
+            assertThat(answered("headline", () -> h.kit().within(() -> o.session().ask(o.request("all", 0), o.control())))).startsWith("missing ")
+                    .contains("scenario-set", "SCENARIO_DATES");
+        }
     }
 
     @Test

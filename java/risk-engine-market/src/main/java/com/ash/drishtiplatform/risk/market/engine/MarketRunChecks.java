@@ -41,9 +41,10 @@ import java.util.TreeSet;
  *
  * <p>The checks are made on every row of both inputs, whatever the trade's status or what the viewer may read, in the pass over the plain
  * columns ({@link MarketRows#read}), before the first vector is read. Runs, forms and covered trades are counted per scenario set: a
- * stress set may come from a run of its own. A column the table does not keep is not checked. An intraday row wins over every other
- * finding, then the lowest code; the row named is the one with the smallest key, so the words do not depend on the order of delivery.
- * Nothing is kept per row.
+ * stress set may come from a run of its own. A column the table does not keep is not checked, and a blank is never a contradiction: only
+ * what a record says can refuse its date (a table or a sender older than the columns says nothing and is answered as before). An
+ * intraday row wins over every other finding, then the lowest code; the row named is the one with the smallest key, so the words do not
+ * depend on the order of delivery. Nothing is kept per row.
  */
 final class MarketRunChecks {
 
@@ -55,7 +56,7 @@ final class MarketRunChecks {
     static final String TWICE = "RSK-3175";
     /** Two normal, or two stress, scenario sets on the date ({@link MarketDay#usable(MarketDay.ScenarioSet, boolean)}). */
     static final String SETS = "RSK-3176";
-    /** A set's days out of order, or not before the business date. */
+    /** A set without days, with days out of order, or with one not before the business date. */
     static final String DAYS = "RSK-3177";
     /**
      * The codes that refuse a date for what its rows are: the session remembers the refusal, so no later ask reads them again. A refusal of
@@ -160,8 +161,7 @@ final class MarketRunChecks {
             boolean supplied = w.grain == null ? w.trade == null : w.grain.strip().equalsIgnoreCase("POSITION");
             s.positions |= supplied;
             s.trades |= !supplied;
-            String why = missing(types.kept() && w.type == null, grains.kept() && w.grain == null, systems.kept() && w.system == null);
-            why = why != null ? why : contradicts(form, w, trades.kept(), positions.kept());
+            String why = contradicts(form, w, trades.kept(), positions.kept());
             if (why != null) {
                 note(RECORD, input, keys.at(i), why);
             } else if (w.system != null && w.type != null && w.grain != null
@@ -174,35 +174,19 @@ final class MarketRunChecks {
         }
     }
 
-    /** What is wrong with the dates a row's PVs are valued on (its first 10 characters read); null when nothing. */
+    /** What is wrong with the dates a row's PVs are valued on (its first 10 characters read); null when nothing. A value that does not
+     *  start as a date is written (yyyy-mm-dd: a store's number of days, say) is not checked. */
     private String dated(String valued, String based) {
-        if (valued == null && based == null) {
+        String v = day(valued);
+        String b = day(based);
+        if (v == null && b == null) {
             return null;
         }
-        String v = valued == null ? null : day(valued);
-        String b = based == null ? null : day(based);
         if (v != null && b != null && !v.equals(b)) {
             return "the scenario PVs are valued on " + v + " and the base PV on " + b + ": one run values both on one date";
         }
         String on = v != null ? v : b;
         return on.equals(date.toString()) ? null : "the PVs are valued on " + on + ", not on the business date " + date;
-    }
-
-    private static String missing(boolean type, boolean grain, boolean system) {
-        if (!type && !grain && !system) {
-            return null;
-        }
-        List<String> m = new ArrayList<>();
-        if (type) {
-            m.add("VALUE_TYPE");
-        }
-        if (grain) {
-            m.add("GRAIN");
-        }
-        if (system) {
-            m.add("SOURCE_SYSTEM");
-        }
-        return "no " + String.join(", ", m) + ": every record says what it is (VALUE_TYPE, GRAIN, SOURCE_SYSTEM)";
     }
 
     /** Where a record's words disagree with its input or its ids, in the words of the host's loader; null when nowhere. */
@@ -239,8 +223,17 @@ final class MarketRunChecks {
         return s.strip().toUpperCase(Locale.ROOT);
     }
 
+    /** The day a text starts with; null when it does not start with one. */
     private static String day(String s) {
-        return s.length() > 10 ? s.substring(0, 10) : s;
+        if (s == null || s.length() < 10 || s.charAt(4) != '-' || s.charAt(7) != '-') {
+            return null;
+        }
+        for (int i = 0; i < 10; i++) {
+            if (i != 4 && i != 7 && (s.charAt(i) < '0' || s.charAt(i) > '9')) {
+                return null;
+            }
+        }
+        return s.length() == 10 ? s : s.substring(0, 10);
     }
 
     /** Keeps the finding of a code whose row has the smallest key. */
