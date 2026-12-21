@@ -3,6 +3,8 @@
 
 ## 0.6.0 (unreleased)
 
+- **Built on Drishti API 1.1.0.** `drishti.engine.version` follows the API the framework ships (1.1.0: a server that reads `engines.python`; the engine
+  surface is unchanged, so no engine changes).
 - **The first VaR question of a large date is answered sooner.** The market-risk engine builds a date's book a column at a time and on several
   threads, makes its trade and position look-ups only when one is needed, and hands its large answer tables over as whole columns. On a date of
   one million positions the engine's own work for the first answer fell from 18.3 to 7.6 seconds and the memory it uses up on the way by a

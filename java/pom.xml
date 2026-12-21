@@ -46,7 +46,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.build.outputTimestamp>2026-11-22T00:00:00Z</project.build.outputTimestamp>
     <!-- the engine contract and the family libraries: released tags installed in the local repository (drishti-api 1.0.0: the engine API, host and kit; was drishti-engine 0.1.1) -->
-    <drishti.engine.version>1.0.0</drishti.engine.version>
+    <drishti.engine.version>1.1.0</drishti.engine.version>
     <drishti.tools.version>1.3.0</drishti.tools.version>
     <argLine></argLine>
     <!-- the engine API level the engine JARs are built against (their manifest's Engine-Api) -->
