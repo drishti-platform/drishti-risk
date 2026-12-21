@@ -32,11 +32,12 @@ import java.util.Map;
 /**
  * The engine's options, read once at init into the moved code's own types: the hierarchies (from promoted columns only), the position
  * rules, the VaR method (confidence, ES confidence, rank rule, component window, scaling) and the summation threads. The settings that
- * Drishti's properties classes held become these options; the old keys are the host's aliases.
+ * Drishti's properties classes held become these options; the old keys are the host's aliases. {@code keptRows} is the element type of
+ * the rows of a book in the host's kept image; null: the book is on the heap.
  */
 record MarketOptions(List<HierarchySpec> hierarchies, PositionRules positions, VarCalc calc, int threads, LinearAlgebraChoice linearAlgebra,
         Map<String, String> words, ParametricVar.Settings parametric, String stressedPrefix, Regulatory regulatory, Sensitivities sensitivities,
-        RiskLimits limits, FrtbParams frtb, boolean rraoFromPositions, boolean float32Rows, boolean pvarSquareRootOfTime) {
+        RiskLimits limits, FrtbParams frtb, boolean rraoFromPositions, com.ash.drishtiplatform.risk.kernel.vector.MappedMatrix.Type keptRows, boolean pvarSquareRootOfTime) {
 
     /**
      * The linear algebra the many-set sums and the parametric matrix use: {@code java} pure Java always; {@code auto} the bundled OpenBLAS,
@@ -141,7 +142,15 @@ record MarketOptions(List<HierarchySpec> hierarchies, PositionRules positions, V
         return new MarketOptions(List.copyOf(specs), rules, calc, (int) o.integer("threads"), la, Map.copyOf(words), pv,
                 o.text("stressed-prefix"), reg, new Sensitivities(java.util.Collections.unmodifiableMap(grid), Map.copyOf(ladderLimits)),
                 new RiskLimits(o.number("limit-near")), builtInFrtb(), o.flag("rrao-from-positions"),
-                "mapped".equals(o.text("vector-tier")), "square-root-of-time".equals(o.text("pvar-horizon-rule")));
+                keptRows(o.text("vector-tier")), "square-root-of-time".equals(o.text("pvar-horizon-rule")));
+    }
+
+    private static com.ash.drishtiplatform.risk.kernel.vector.MappedMatrix.Type keptRows(String tier) {
+        return switch (tier) {
+            case "mapped" -> com.ash.drishtiplatform.risk.kernel.vector.MappedMatrix.Type.FLOAT32;
+            case "mapped-double" -> com.ash.drishtiplatform.risk.kernel.vector.MappedMatrix.Type.FLOAT64;
+            default -> null;
+        };
     }
 
     /** The JAR's FRTB-SA parameters, checked at init (a missing or broken file refuses the engine's start in words). */

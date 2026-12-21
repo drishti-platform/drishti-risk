@@ -178,6 +178,10 @@ final class SyntheticBank {
      * matrices held in memory as a host's image serves them.
      */
     static VarBook image(VarBook book, String meta) {
+        return image(book, meta, com.ash.drishtiplatform.risk.kernel.vector.MappedMatrix.Type.FLOAT32);
+    }
+
+    static VarBook image(VarBook book, String meta, com.ash.drishtiplatform.risk.kernel.vector.MappedMatrix.Type form) {
         java.util.Map<String, byte[]> sections = new java.util.HashMap<>();
         java.util.Map<String, com.ash.drishtiplatform.risk.kernel.vector.MappedMatrix> matrices = new java.util.HashMap<>();
         try {
@@ -201,7 +205,7 @@ final class SyntheticBank {
                         }
                     }));
                 }
-            }, book, meta, java.time.Clock.fixed(java.time.Instant.EPOCH, java.time.ZoneOffset.UTC));
+            }, book, form, meta, java.time.Clock.fixed(java.time.Instant.EPOCH, java.time.ZoneOffset.UTC));
             return VarHotFile.open(new VarHotFile.Parts() {
                 @Override
                 public java.nio.ByteBuffer section(String name) {
@@ -211,6 +215,9 @@ final class SyntheticBank {
 
                 @Override
                 public com.ash.drishtiplatform.risk.kernel.vector.Vectors matrix(String name, int rows, int width, com.ash.drishtiplatform.risk.kernel.vector.MappedMatrix.Type type) {
+                    if (matrices.get(name).type() != type) {
+                        throw new IllegalStateException(name + " is asked for as " + type);
+                    }
                     return matrices.get(name);
                 }
             }, 0);

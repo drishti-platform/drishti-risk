@@ -148,7 +148,7 @@ class KeptBuildHeapCeilingTest {
                 }
                 VarBook book = b.build(sums);
                 try {
-                    VarHotFile.write(MarketImage.sink(w), book, null, GoldenCases.CLOCK);
+                    VarHotFile.write(MarketImage.sink(w), book, com.ash.drishtiplatform.risk.kernel.vector.MappedMatrix.Type.FLOAT32, null, GoldenCases.CLOCK);
                 } catch (IOException e) {
                     throw new UncheckedIOException(e);
                 }

@@ -7,6 +7,24 @@
   threads, makes its trade and position look-ups only when one is needed, and hands its large answer tables over as whole columns. On a date of
   one million positions the engine's own work for the first answer fell from 18.3 to 7.6 seconds and the memory it uses up on the way by a
   tenth. Every figure, the order of the rows and the kept file are the same, bit for bit.
+- **Kept VaR dates can hold their rows in double precision, as a reference.** `vector-tier: mapped-double` keeps a date's position and trade rows
+  as float64 in the kept file (twice the disk of `mapped`, whose rows are float32). The file's header says which form it holds, each form is
+  kept under its own name, and one is never read as the other. Node and book figures are the same in both forms: their sums are kept in
+  float64 either way. Measured on a date of 100,000 positions: the largest relative difference of `mapped` from the reference is 1.5e-7 on
+  a scenario P&L, 1.2e-7 on a VaR and 3.9e-8 on an ES, at most 25 cents on any VaR or ES; about one VaR in a thousand of single
+  positions shows one dollar more or less once rounded. `mapped` stays the shipped form.
+- **A VaR row that cannot be used is left out, counted and named; the date is no longer refused for it.** A row with no key, no trade, no
+  set, no vector, a vector of the wrong length, a value that is not a number, no base PV, or a currency without scenario rates is in no
+  figure. Every answer says how many rows each scenario set left out and names the first 20 with the reason (`ROWS_LEFT_OUT n: ...`, 0 said
+  too), and the kept file keeps them. A date none of whose rows can be used, or with more than 100,000 such rows, is still refused
+  (`ENG-3006`).
+- **A date's rows are checked as a whole whoever asks, and a limited viewer is told the cause alone.** A trade sent twice (`RSK-3175`) is
+  now found over every row of the date, also the rows a viewer may not see. A viewer whose visibility limits the rows gets the code and
+  the cause of any refusal of the date's rows, never a row, trade, run or count, and is told only of the rows they may see that were left
+  out; the count of failed trades is not said to them.
+- Engine descriptor `market-risk` 0.3.0: option value `vector-tier: mapped-double`; the note `ROWS_LEFT_OUT`. Kept images of 0.2.9 are
+  not used; each is built again once. Kit cases `headline-mapped-double-by-hand` and `failed-and-currency-by-hand` (a row in a currency
+  without rates left out; a date with no usable row refused).
 
 ## 0.5.0 (2026-12-20)
 

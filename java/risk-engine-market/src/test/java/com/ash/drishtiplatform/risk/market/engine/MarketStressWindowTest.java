@@ -125,7 +125,7 @@ class MarketStressWindowTest {
 
     /** Every output that reads the stress set says the same with the window and without it: 1-day, 10-day both ways, heap and mapped. */
     @ParameterizedTest
-    @CsvSource({"16, heap", "12, heap", "10, heap", "16, mapped", "12, mapped", "10, mapped"})
+    @CsvSource({"16, heap", "12, heap", "10, heap", "16, mapped", "16, mapped-double", "12, mapped", "12, mapped-double", "10, mapped", "10, mapped-double"})
     void everyStressedOutputUsesTheStressSetWhole(int stressDays, String tier) throws Exception {
         KitHost kit = kit();
         TreeSet<String> asked = new TreeSet<>();

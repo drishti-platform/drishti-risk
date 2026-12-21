@@ -419,7 +419,7 @@ public final class VarBook {
         });
         Vectors rows = new com.ash.drishtiplatform.risk.kernel.vector.GroupedVectors(pm, tm, positionOf, posFrom, posTo, memberRow);
         return new VarBook(businessDate, scenarioSet, scenarioDates, rows, tradeIds, trades, positionOf, positionIds, posFrom, posTo,
-                positions, nodes, bookRange, aggregates, failed, loadMillis, totals, cellColumns, splitPositions);
+                positions, nodes, bookRange, aggregates, failed, loadMillis, totals, cellColumns, splitPositions).leaving(leftOut);
     }
 
     /** {@code heap} or {@code sharded} (a date put together from its shards, DATA_ARCHITECTURE.md#13-var-sharding-how-it-is-built). */
@@ -501,6 +501,28 @@ public final class VarBook {
 
     public int positionCount() {
         return positionIds.length;
+    }
+
+    /**
+     * A row of the date that could not be used: in no figure, counted and named.
+     *
+     * @param input the input it came in
+     * @param row its key, or null
+     * @param trade its trade (or supplied position), or null
+     * @param why what it has and what is needed, in words
+     */
+    public record LeftOut(String input, String row, String trade, String why) {}
+
+    private List<LeftOut> leftOut = List.of();
+
+    /** The rows left out because they cannot be used, by their keys. */
+    public List<LeftOut> leftOut() {
+        return leftOut;
+    }
+
+    VarBook leaving(List<LeftOut> rows) {
+        this.leftOut = List.copyOf(rows);
+        return this;
     }
 
     /** Trades the batch has no vector for (counted and shown, never taken as zero). */
@@ -1184,6 +1206,14 @@ public final class VarBook {
             }
         }
 
+        private List<LeftOut> leftOut = List.of();
+
+        /** The rows of the date the reader left out because they cannot be used. */
+        public Builder leftOut(List<LeftOut> rows) {
+            this.leftOut = rows;
+            return this;
+        }
+
         /**
          * A row's vector alone, in the order the rows will have in {@link #attributes}: a reader that knows every row's texts beforehand adds the
          * vectors as they come and the texts whole at the end. Not mixed with {@link #trade}.
@@ -1284,7 +1314,7 @@ public final class VarBook {
             CurrencyTotals ct = currencyRates == null ? null : CurrencyTotals.build(store, tcols, books, nodes, currencyRates, sums);
             long ms = clock == null ? 0 : clock.millis() - t0;
             return new VarBook(businessDate, scenarioSet, scenarioDates, store, tids, tcols, posOf, positionIds, from, to, pcols, nodes, books,
-                    agg, failed, ms, ct, cellColumns, lay.split());
+                    agg, failed, ms, ct, cellColumns, lay.split()).leaving(leftOut);
         }
 
         /** Every book's vector (one pass per book run, on the pool), then every node's bottom-up from the roots; all in float64. */

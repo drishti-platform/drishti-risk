@@ -32,7 +32,7 @@ import java.util.function.IntFunction;
 
 /**
  * A book in the host's kept image (ENGINE_SPEC 18 rule 8; R2 speed design 2.3): the hot layout Drishti's VaR keeps a date in
- * ({@link VarHotFile}: the skeleton's sections, the float32 position and trade rows, the float64 aggregates) written through the host's
+ * ({@link VarHotFile}: the skeleton's sections, the position and trade rows, float32 or float64 as {@code vector-tier} says, the float64 aggregates) written through the host's
  * {@link ImageWriter} and read back from its {@link Image} in place. The engine names the image; the host owns, maps, leases and keys it.
  */
 final class MarketImage {
@@ -168,7 +168,7 @@ final class MarketImage {
         }
     }
 
-    /** float64 rows of an image (the aggregates): read exactly ({@link #read}: {@code -0.0} stays). */
+    /** float64 rows of an image (the aggregates, and the rows of the float64 form): read exactly ({@link #read}: {@code -0.0} stays). */
     private record Doubles(DoubleVectors v) implements Vectors {
         @Override public int width() { return v.width(); }
         @Override public int rows() { return v.rows(); }

@@ -370,6 +370,19 @@ class MarketUnanswerableDateTest {
         refused("RSK-3175", "the vectors of " + DATE + " hold the trade T2 twice", of(in, List.of(t1(in), t2(in), with(t2(in), "VECTOR_ID", "V-T2-B"))));
     }
 
+    /** The date is checked over every row whoever asks; a viewer of desk A is told the cause of a fault in desk B, and nothing of its rows. */
+    @Test
+    void aTradeTwiceOutsideTheViewersRowsRefusesTheDateWithoutNamingIt() throws Exception {
+        String in = "pnl-vector";
+        Object deskA = Map.of(in, Map.of("eq", List.of("DESK", "A")), "scenario-pv", Map.of("eq", List.of("DESK", "A")));
+        Map<String, List<Map<String, Object>>> rows = of(in, List.of(with(t1(in), "DESK", "A"), with(t2(in), "DESK", "B"),
+                with(t2(in), "VECTOR_ID", "V-T2-B", "DESK", "B")));
+        for (String tier : List.of("heap", "mapped")) {
+            assertThat(ask(rows, tier, deskA)).isEqualTo("RSK-3175 REFUSED no figure of " + DATE + ": a trade is sent twice");
+            assertThat(ask(rows, tier, "all")).isEqualTo("RSK-3175 REFUSED the vectors of " + DATE + " hold the trade T2 twice");
+        }
+    }
+
     @Test
     void theRowNamedDoesNotDependOnTheOrderOfDelivery() throws Exception {
         String in = "pnl-vector";
