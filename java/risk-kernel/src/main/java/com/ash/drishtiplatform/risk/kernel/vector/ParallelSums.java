@@ -254,6 +254,30 @@ public final class ParallelSums implements AutoCloseable {
         return out;
     }
 
+    /**
+     * Runs {@code f} over {@code [0, n)} cut into ranges of at least {@code least}, several at once, and returns when all are done: work on rows
+     * that does not depend on one another (each range writes its own rows). A range that fails fails the call, the first one in order.
+     */
+    public void ranges(int n, int least, OrdinalSet.RunConsumer f) {
+        int parts = (int) Math.min(4L * threads, n / Math.max(1, least));
+        if (threads == 1 || parts <= 1) {
+            if (n > 0) {
+                f.run(0, n);
+            }
+            return;
+        }
+        List<java.util.concurrent.Callable<Void>> tasks = new ArrayList<>(parts);
+        for (int i = 0; i < parts; i++) {
+            int from = (int) ((long) n * i / parts);
+            int to = (int) ((long) n * (i + 1) / parts);
+            tasks.add(() -> {
+                f.run(from, to);
+                return null;
+            });
+        }
+        all(tasks);
+    }
+
     private static <T> T join(Future<T> f) {
         try {
             return f.get();

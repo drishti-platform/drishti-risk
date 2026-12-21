@@ -241,10 +241,7 @@ public final class VarHotFile {
         Map<String, VarBook.Node> nodes = readNodes(new In(need(parts, "NODE")), bookRange);
         String[] aggKeys = new In(need(parts, "AKEY")).strings();
         In tm = new In(need(parts, "TMAP"));
-        int[] memberRow = new int[tm.getInt()];
-        for (int i = 0; i < memberRow.length; i++) {
-            memberRow[i] = tm.getInt();
-        }
+        int[] memberRow = tm.ints(tm.getInt());
         ByteBuffer ct = parts.section("CTOT");
         CurrencyTotals totals = ct == null ? null : CurrencyTotals.read(new In(ct), h.width());
         List<String> cellColumns = new ArrayList<>();
@@ -296,10 +293,7 @@ public final class VarHotFile {
 
     private static byte[] ints(int[] values) {
         Out o = new Out();
-        o.putInt(values.length);
-        for (int v : values) {
-            o.putInt(v);
-        }
+        o.putInt(values.length).putInts(values);
         return o.bytes();
     }
 
@@ -324,17 +318,13 @@ public final class VarHotFile {
             for (String v : dict) {
                 o.putString(v);
             }
-            for (int r = 0; r < c.rows(); r++) {
-                o.putInt(c.code(col, r));
-            }
+            o.putInts(c.codeColumn(col));
         }
         List<String> nums = c.numberColumns();
         o.putInt(nums.size());
         for (String col : nums) {
             o.putString(col);
-            for (int r = 0; r < c.rows(); r++) {
-                o.putDouble(c.number(col, r));
-            }
+            o.putDoubles(c.numberColumn(col));
         }
         return o.bytes();
     }
@@ -443,6 +433,20 @@ public final class VarHotFile {
             return this;
         }
 
+        Out putInts(int[] v) {
+            room(Math.multiplyExact(4, v.length));
+            b.asIntBuffer().put(v);
+            b.position(b.position() + 4 * v.length);
+            return this;
+        }
+
+        Out putDoubles(double[] v) {
+            room(Math.multiplyExact(8, v.length));
+            b.asDoubleBuffer().put(v);
+            b.position(b.position() + 8 * v.length);
+            return this;
+        }
+
         /** A text as its UTF-8 length and bytes; null as length -1. */
         Out putString(String s) {
             if (s == null) {
@@ -474,6 +478,20 @@ public final class VarHotFile {
 
         double getDouble() {
             return b.getDouble();
+        }
+
+        int[] ints(int n) {
+            int[] v = new int[n];
+            b.asIntBuffer().get(v);
+            b.position(b.position() + 4 * n);
+            return v;
+        }
+
+        double[] doubles(int n) {
+            double[] v = new double[n];
+            b.asDoubleBuffer().get(v);
+            b.position(b.position() + 8 * n);
+            return v;
         }
 
         String getString() {
@@ -510,20 +528,14 @@ public final class VarHotFile {
                 for (int i = 0; i < dict.length; i++) {
                     dict[i] = getString();
                 }
-                int[] code = new int[rows];
-                for (int r = 0; r < rows; r++) {
-                    code[r] = getInt();
-                }
+                int[] code = ints(rows);
                 dicts.put(col, dict);
                 codes.put(col, code);
             }
             Map<String, double[]> numbers = new LinkedHashMap<>();
             for (int c = getInt(); c > 0; c--) {
                 String col = getString();
-                double[] v = new double[rows];
-                for (int r = 0; r < rows; r++) {
-                    v[r] = getDouble();
-                }
+                double[] v = doubles(rows);
                 numbers.put(col, v);
             }
             return Columns.of(rows, dicts, codes, numbers);

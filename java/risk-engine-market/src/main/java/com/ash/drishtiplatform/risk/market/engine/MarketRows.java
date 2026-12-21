@@ -44,6 +44,9 @@ final class MarketRows {
 
     /** One delivered row while the sink reads it: its texts by column (an empty text is null) and its numbers (absent: NaN). */
     interface Row {
+        /** Its place in the rows ({@link MarketRows#texts}). */
+        int row();
+
         String key();
 
         String text(String column);
@@ -65,6 +68,8 @@ final class MarketRows {
     private final Map<String, double[]> numbers = new HashMap<>();
     private final Map<String, Integer> byKey;
     private final int size;
+    /** Every row has a key and no key comes twice: a delivered key that is the next row's is that row, without a look-up. */
+    private final boolean distinct;
 
     private MarketRows(String key, Map<String, List<Object>> parts, int size) {
         this.key = key;
@@ -97,6 +102,7 @@ final class MarketRows {
                 byKey.put(keys[i], i);                                  // a key delivered twice: its last row (as a map of rows kept it)
             }
         }
+        this.distinct = byKey.size() == size;
     }
 
     /**
@@ -140,17 +146,11 @@ final class MarketRows {
             for (String c : cols) {
                 Object a;
                 if (NUMBERS.contains(c)) {
-                    double[] d = Arrays.copyOf(b.numbers(c), n);
-                    for (int i = 0; i < n; i++) {
-                        if (b.isNull(c, i)) {
-                            d[i] = Double.NaN;
-                        }
-                    }
-                    a = d;
+                    a = Arrays.copyOf(b.numbers(c), n);                 // a null is NaN
                 } else {
-                    String[] s = Arrays.copyOf(b.texts(c), n);
+                    String[] s = Arrays.copyOf(b.texts(c), n);          // a null is null
                     for (int i = 0; i < n; i++) {
-                        if (b.isNull(c, i) || s[i] != null && s[i].isEmpty()) {
+                        if (s[i] != null && s[i].isEmpty()) {
                             s[i] = null;
                         }
                     }
@@ -173,6 +173,16 @@ final class MarketRows {
         return i == null ? -1 : i;
     }
 
+    /** A text column's values by row, null when the input does not hold it. Read only. */
+    String[] texts(String column) {
+        return texts.get(column);
+    }
+
+    /** A number column's values by row, null when the input does not hold it. Read only. */
+    double[] numbers(String column) {
+        return numbers.get(column);
+    }
+
     String text(String column, int row) {
         String[] a = texts.get(column);
         return a == null ? null : a[row];
@@ -192,6 +202,7 @@ final class MarketRows {
         EngineException[] failed = {null};
         int[] seen = {0};
         java.util.BitSet had = new java.util.BitSet(size);
+        String[] keys = texts.get(key);
         String name = t.name();
         t.vectors(new VectorScan(vector, List.of(key), Filter.ALL), (id, values, length, ks) -> {
             if (failed[0] != null) {
@@ -202,7 +213,8 @@ final class MarketRows {
                         "reading %,d of %,d rows of %s", seen[0], size, name));
             }
             String k = ks != null && ks.length > 0 && ks[0] != null ? ks[0] : id;
-            int r = row(k);
+            int next = at.row + 1;                                      // the host reads the columns and the vectors of a table in one order
+            int r = distinct && next < size && keys[next].equals(k) ? next : row(k);
             if (r < 0 || length < 0) {
                 return;                                                 // a null vector, or a row without its key: given to the sink below
             }
@@ -218,7 +230,6 @@ final class MarketRows {
         if (failed[0] != null) {
             throw failed[0];
         }
-        String[] keys = texts.get(key);
         for (int i = had.nextClearBit(0); i < size; i = had.nextClearBit(i + 1)) {
             if (keys[i] == null || row(keys[i]) == i) {                 // of a key delivered twice, the last row alone is read
                 at.row = i;
@@ -229,7 +240,12 @@ final class MarketRows {
 
     /** The row the sink reads now. */
     private final class Cursor implements Row {
-        int row;
+        int row = -1;
+
+        @Override
+        public int row() {
+            return row;
+        }
 
         @Override
         public String key() {

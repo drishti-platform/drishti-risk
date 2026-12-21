@@ -96,7 +96,7 @@ final class MarketBooks {
             b.columnHierarchies(o.hierarchies(), matured ? java.util.Map.of() : day.nodeLimits);
             b.currencyRates(c -> wfx.rates(c).orElse(null));
             PositionRules rules = o.positions();
-            Adder add = new Adder(b, rules, w, matured, day.date);
+            Adder add = new Adder(b, rules, w, matured, day.date, sums);
             // both inputs' plain columns first: a date that is not one run is refused before a vector of it is read
             MarketRunChecks checks = new MarketRunChecks(day.date);
             Map<MarketDay.Vectors, MarketRows> read = new java.util.LinkedHashMap<>();
@@ -106,56 +106,67 @@ final class MarketBooks {
                 }
             }
             checks.verify(day, read, control);
-            InputTable pvIn = day.vectors(MarketDay.PV_INPUT);
-            if (pvIn != null) {
-                MarketRows rows = read.remove(MarketDay.PV_INPUT);
-                double[] pnl = new double[scen.size()];
-                rows.eachVector(pvIn, MarketDay.PV_INPUT.vector(), control, (n, p, len) -> {
-                    consistent(day, set, n.text("SCENARIO_SET_ID"));
-                    if (!ofSet(set, n) || !kept(n, rules, day.date, matured) || !visible(pvSee, n) || add.failed(n, len)
-                            || !usable(day, set, n, MarketDay.PV_INPUT, p, len, matured)) {
-                        return;
-                    }
-                    ScenarioFx.Rates r = fx.rates(n.text("CURRENCY")).orElse(null);
-                    if (r == null) {
-                        if (matured) {
-                            return;                                         // a matured record without FX is not kept (the method's comment)
-                        }
-                        throw noRates(day, set, fx, n);
-                    }
-                    ScenarioFx.pnlFromPv(n.number("BASE_PV"), p, len, r, pnl);
-                    add.row(n, pnl, len, n.number("BASE_PV") * r.base(), n.text("CURRENCY"));
-                });
-            }
-            InputTable pnlIn = day.vectors(MarketDay.PNL_INPUT);
-            if (pnlIn != null) {
-                MarketRows rows = read.remove(MarketDay.PNL_INPUT);
-                double[] usd = new double[scen.size()];
-                rows.eachVector(pnlIn, MarketDay.PNL_INPUT.vector(), control, (n, v, len) -> {
-                    consistent(day, set, n.text("SCENARIO_SET_ID"));
-                    if (!ofSet(set, n) || !kept(n, rules, day.date, matured) || !visible(pnlSee, n) || add.failed(n, len)
-                            || !usable(day, set, n, MarketDay.PNL_INPUT, v, len, matured)) {
-                        return;
-                    }
-                    ScenarioFx.Rates r = fx.rates(n.text("CURRENCY")).orElse(null);
-                    if (r == null) {
-                        if (matured) {
+            try {
+                InputTable pvIn = day.vectors(MarketDay.PV_INPUT);
+                if (pvIn != null) {
+                    MarketRows rows = read.get(MarketDay.PV_INPUT);
+                    add.from(rows, true);
+                    double[] pnl = new double[scen.size()];
+                    rows.eachVector(pvIn, MarketDay.PV_INPUT.vector(), control, (n, p, len) -> {
+                        consistent(day, set, n.text("SCENARIO_SET_ID"));
+                        if (!ofSet(set, n) || !kept(n, rules, day.date, matured) || !visible(pvSee, n) || add.failed(n, len)
+                                || !usable(day, set, n, MarketDay.PV_INPUT, p, len, matured)) {
                             return;
                         }
-                        throw noRates(day, set, fx, n);
-                    }
-                    if (ScenarioFx.USD.equals(r.currency())) {
-                        add.row(n, v, len, n.number("PV"), null);
-                        return;
-                    }
-                    // each scenario's P&L at that scenario's FX into USD, the PV at today's (the host's own loader, VarIntake): approximate,
-                    // the currency move inside the trade is already in the supplier's vector
-                    for (int j = 0; j < len; j++) {
-                        usd[j] = v[j] * r.at(j);
-                    }
-                    add.row(n, usd, len, n.number("PV") * r.base(), null);
-                });
+                        ScenarioFx.Rates r = fx.rates(n.text("CURRENCY")).orElse(null);
+                        if (r == null) {
+                            if (matured) {
+                                return;                                         // a matured record without FX is not kept (the method's comment)
+                            }
+                            throw noRates(day, set, fx, n);
+                        }
+                        ScenarioFx.pnlFromPv(n.number("BASE_PV"), p, len, r, pnl);
+                        add.row(n, pnl, len, n.number("BASE_PV") * r.base());
+                    });
+                }
+                InputTable pnlIn = day.vectors(MarketDay.PNL_INPUT);
+                if (pnlIn != null) {
+                    MarketRows rows = read.get(MarketDay.PNL_INPUT);
+                    add.from(rows, false);
+                    double[] usd = new double[scen.size()];
+                    rows.eachVector(pnlIn, MarketDay.PNL_INPUT.vector(), control, (n, v, len) -> {
+                        consistent(day, set, n.text("SCENARIO_SET_ID"));
+                        if (!ofSet(set, n) || !kept(n, rules, day.date, matured) || !visible(pnlSee, n) || add.failed(n, len)
+                                || !usable(day, set, n, MarketDay.PNL_INPUT, v, len, matured)) {
+                            return;
+                        }
+                        ScenarioFx.Rates r = fx.rates(n.text("CURRENCY")).orElse(null);
+                        if (r == null) {
+                            if (matured) {
+                                return;
+                            }
+                            throw noRates(day, set, fx, n);
+                        }
+                        if (ScenarioFx.USD.equals(r.currency())) {
+                            add.row(n, v, len, n.number("PV"));
+                            return;
+                        }
+                        // each scenario's P&L at that scenario's FX into USD, the PV at today's (the host's own loader, VarIntake): approximate,
+                        // the currency move inside the trade is already in the supplier's vector
+                        for (int j = 0; j < len; j++) {
+                            usd[j] = v[j] * r.at(j);
+                        }
+                        add.row(n, usd, len, n.number("PV") * r.base());
+                    });
+                }
+            } catch (EngineException e) {
+                if (e.kind() == Kind.REFUSED) {
+                    add.distinct();                                     // a trade that came twice before the refused row is what refuses the date
+                }
+                throw e;
             }
+            add.finish();
+            read.clear();
             control.progress(0.9, "building the book of " + label);
             return b.build(sums);
         };
@@ -317,11 +328,30 @@ final class MarketBooks {
         if (maturity == null || maturity.length() < 10) {
             return false;
         }
+        int y = digits(maturity, 0, 4);
+        int m = digits(maturity, 5, 7);
+        int d = digits(maturity, 8, 10);
+        if (y >= 0 && m >= 1 && m <= 12 && d >= 1 && d <= 28 && maturity.charAt(4) == '-' && maturity.charAt(7) == '-' && date.getYear() >= 0) {
+            return y * 372L + m * 31L + d < date.getYear() * 372L + date.getMonthValue() * 31L + date.getDayOfMonth();   // a day of every month: no parsing
+        }
         try {
             return LocalDate.parse(maturity.substring(0, 10)).isBefore(date);
         } catch (java.time.format.DateTimeParseException e) {
             return false;
         }
+    }
+
+    /** The number the digits of {@code s[from..to)} write, -1 when one is no digit. */
+    private static int digits(String s, int from, int to) {
+        int n = 0;
+        for (int i = from; i < to; i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') {
+                return -1;
+            }
+            n = n * 10 + c - '0';
+        }
+        return n;
     }
 
     private static boolean visible(Filter see, MarketRows.Row n) {
@@ -330,38 +360,50 @@ final class MarketBooks {
 
     /**
      * Adds rows exactly as Drishti's loader under its goldens adds them (the position rules, the record's own currency, the newest
-     * {@code window} scenarios of each vector), the builder's text columns resolved to their positions once.
+     * {@code window} scenarios of each vector): each vector as it is read, with where its row is; the texts and the positions of all of them at
+     * the end ({@link #finish}), on the engine's threads.
      */
     private static final class Adder {
         private final VarBook.Builder b;
         private final PositionRules rules;
         private final int window;
-        private final List<String> cols;
-        private final int currency;
-        private final int position;
-        private final int rule;
-        private final int instrument;
-        private final int security;
-        private final int pvCurrency;
         private final double[] scratch;
         /** The matured records' book: each vector kept as float32 (VarMaturedItems), one that cannot be used left out rather than refused. */
         private final boolean matured;
         private final LocalDate date;
+        private final ParallelSums sums;
+        /** The inputs read, in order: where the arrivals of each begin, its rows, and whether they are scenario PVs. */
+        private final List<Part> parts = new ArrayList<>();
+        /** The rows that came, in order: each one's place in its input (of a failed one: {@code -1 - place}), and its PV in USD. */
+        private int[] place = new int[1_024];
+        private double[] pv = new double[1_024];
+        private int arrived;
+        private int failed;
 
-        Adder(VarBook.Builder b, PositionRules rules, int window, boolean matured, LocalDate date) {
+        private record Part(int from, MarketRows rows, boolean scenarioPvs) {}
+
+        Adder(VarBook.Builder b, PositionRules rules, int window, boolean matured, LocalDate date, ParallelSums sums) {
             this.matured = matured;
             this.date = date;
             this.b = b;
             this.rules = rules;
             this.window = window;
-            this.cols = b.textColumns();
-            this.currency = cols.indexOf("CURRENCY");
-            this.position = cols.indexOf("POSITION_ID");
-            this.rule = cols.indexOf("POSITION_RULE");
-            this.instrument = cols.indexOf("INSTRUMENT_ID");
-            this.security = cols.indexOf("SECURITY_ID");
-            this.pvCurrency = cols.indexOf(CurrencyTotals.COLUMN);
+            this.sums = sums;
             this.scratch = new double[window];
+        }
+
+        /** The rows after this are of {@code rows}. */
+        void from(MarketRows rows, boolean scenarioPvs) {
+            parts.add(new Part(arrived, rows, scenarioPvs));
+        }
+
+        private void came(int at, double pvUsd) {
+            if (arrived == place.length) {
+                place = Arrays.copyOf(place, arrived * 2);
+                pv = Arrays.copyOf(pv, arrived * 2);
+            }
+            place[arrived] = at;
+            pv[arrived++] = pvUsd;
         }
 
         /** True when the pricer says the row failed (no vector): its trade is counted and in no figure (of the matured records: left out). */
@@ -370,47 +412,123 @@ final class MarketBooks {
                 return false;
             }
             if (!matured) {
-                b.trade(tradeKey(n), null, -1, null, null);
+                came(-1 - n.row(), Double.NaN);
+                failed++;
             }
             return true;
         }
 
-        /** One row: {@code v[0..length)} its vector (read now, not kept), its PV in USD and the currency its PVs came in. */
-        void row(MarketRows.Row n, double[] v, int length, double pvUsd, String pvCcy) throws EngineException {
+        /** One row: {@code v[0..length)} its vector (read now, not kept) and its PV in USD. */
+        void row(MarketRows.Row n, double[] v, int length, double pvUsd) {
             System.arraycopy(v, length - window, scratch, 0, window);  // the newest window scenarios; the builder copies the row
             if (matured) {
                 for (int j = 0; j < window; j++) {
                     scratch[j] = (float) scratch[j];                    // as VarMaturedItems keeps a matured record's vector
                 }
             }
-            String[] texts = new String[cols.size()];
-            for (int c = 0; c < texts.length; c++) {
-                texts[c] = n.text(cols.get(c));
+            b.vector(scratch, window);
+            came(n.row(), pvUsd);
+        }
+
+        private Part part(int arrival) {
+            int k = parts.size() - 1;
+            while (parts.get(k).from > arrival) {
+                k--;
             }
-            String own = n.text("TRADE_CURRENCY");
-            if (own != null) {
-                texts[currency] = own;
+            return parts.get(k);
+        }
+
+        /** Refuses the date when a trade came twice, naming the first one that did (the failed ones count: a trade is sent once). */
+        void distinct() throws EngineException {
+            java.util.Set<String> seen = new java.util.HashSet<>(arrived * 4 / 3 + 1);
+            for (Part p : parts) {
+                int k = parts.indexOf(p);
+                int to = k + 1 < parts.size() ? parts.get(k + 1).from : arrived;
+                String[] trades = p.rows.texts("TRADE_ID");
+                String[] positions = p.rows.texts("POSITION_ID");
+                for (int i = p.from; i < to; i++) {
+                    int at = place[i] < 0 ? -1 - place[i] : place[i];
+                    String id = trades != null && trades[at] != null ? trades[at] : positions == null ? null : positions[at];
+                    if (!seen.add(id)) {
+                        throw MarketRunChecks.twice(date, id);
+                    }
+                }
             }
-            String trade = n.text("TRADE_ID");
-            if (trade == null) {
-                trade = n.text("POSITION_ID");                          // a position sent whole: never derived
-                texts[position] = trade;
-                texts[rule] = VarBook.SUPPLIED;
-                texts[instrument] = n.text("SECURITY_ID") != null ? n.text("SECURITY_ID") : trade;
-                texts[security] = n.text("SECURITY_ID");
-            } else {
-                PositionRules.Derived d = rules.derive(trade, n.text("TT_BOOK"), n.text("PRODUCT_GROUP"), n.text("PRODUCT_TYPE"), n::text);
-                texts[position] = d.positionId();
-                texts[rule] = d.rule();
-                texts[instrument] = d.instrumentId();
-                texts[security] = d.securityId();
+        }
+
+        /** Every row's ids and attributes, once all vectors are there. */
+        void finish() throws EngineException {
+            distinct();
+            int[] kept = new int[arrived - failed];                      // the rows of the book, by arrival
+            for (int i = 0, k = 0; i < arrived; i++) {
+                if (place[i] >= 0) {
+                    kept[k++] = i;
+                }
             }
-            texts[pvCurrency] = pvCcy;
-            try {
-                b.trade(trade, scratch, window, texts, new double[] {n.number("QUANTITY"), pvUsd});
-            } catch (VarBook.DuplicateTrade e) {
-                throw MarketRunChecks.twice(date, e.tradeId());
+            b.failedRows(failed);
+            List<String> cols = b.textColumns();
+            int n = kept.length;
+            String[] ids = new String[n];
+            String[][] own = new String[cols.size()][];                  // the texts that are not a column of the input as it is
+            for (String c : List.of("POSITION_ID", "POSITION_RULE", "INSTRUMENT_ID", "SECURITY_ID", "CURRENCY", CurrencyTotals.COLUMN)) {
+                own[cols.indexOf(c)] = new String[n];
             }
+            String[] position = own[cols.indexOf("POSITION_ID")];
+            String[] rule = own[cols.indexOf("POSITION_RULE")];
+            String[] instrument = own[cols.indexOf("INSTRUMENT_ID")];
+            String[] security = own[cols.indexOf("SECURITY_ID")];
+            String[] currency = own[cols.indexOf("CURRENCY")];
+            String[] pvCurrency = own[cols.indexOf(CurrencyTotals.COLUMN)];
+            sums.ranges(n, 4_096, (from, to) -> {
+                for (int k = from; k < to; k++) {
+                    Part p = part(kept[k]);
+                    MarketRows r = p.rows;
+                    int at = place[kept[k]];
+                    String trade = r.text("TRADE_ID", at);
+                    String sec = r.text("SECURITY_ID", at);
+                    if (trade == null) {
+                        trade = r.text("POSITION_ID", at);              // a position sent whole: never derived
+                        position[k] = trade;
+                        rule[k] = VarBook.SUPPLIED;
+                        instrument[k] = sec != null ? sec : trade;
+                        security[k] = sec;
+                    } else {
+                        PositionRules.Derived d = rules.derive(trade, r.text("TT_BOOK", at), r.text("PRODUCT_GROUP", at), r.text("PRODUCT_TYPE", at),
+                                c -> r.text(c, at));
+                        position[k] = d.positionId();
+                        rule[k] = d.rule();
+                        instrument[k] = d.instrumentId();
+                        security[k] = d.securityId();
+                    }
+                    ids[k] = trade;
+                    String stated = r.text("TRADE_CURRENCY", at);
+                    currency[k] = stated != null ? stated : r.text("CURRENCY", at);
+                    pvCurrency[k] = p.scenarioPvs ? r.text("CURRENCY", at) : null;
+                }
+            });
+            // each column's arrays found once per input; the rows then read them by place
+            String[][][] in = new String[cols.size()][parts.size()][];
+            double[][] quantity = new double[parts.size()][];
+            for (int p = 0; p < parts.size(); p++) {
+                for (int c = 0; c < cols.size(); c++) {
+                    in[c][p] = own[c] != null ? null : parts.get(p).rows.texts(cols.get(c));
+                }
+                quantity[p] = parts.get(p).rows.numbers("QUANTITY");
+            }
+            int second = parts.size() > 1 ? parts.get(1).from : Integer.MAX_VALUE;    // two inputs at most: scenario PVs, P&L vectors
+            b.attributes(ids, (c, k) -> {
+                if (own[c] != null) {
+                    return own[c][k];
+                }
+                String[] a = in[c][kept[k] >= second ? 1 : 0];
+                return a == null ? null : a[place[kept[k]]];
+            }, (c, k) -> {
+                if (c == 1) {
+                    return pv[kept[k]];
+                }
+                double[] q = quantity[kept[k] >= second ? 1 : 0];
+                return q == null ? Double.NaN : q[place[kept[k]]];
+            }, sums);
         }
     }
 }

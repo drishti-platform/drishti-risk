@@ -122,52 +122,75 @@ public final class Cells {
         List<int[]> runs = new ArrayList<>();
         List<String> runCell = new ArrayList<>();
         int[] posOf = new int[n];
+        int[] position = t.codeColumn("POSITION_ID");
+        String[] positionNames = t.dictionary("POSITION_ID");
+        int[] bookCodes = t.codeColumn("TT_BOOK");
+        int[][] cellCodes = new int[cellColumns.size()][];
+        for (int c = 0; c < cellCodes.length; c++) {
+            cellCodes[c] = t.codeColumn(cellColumns.get(c));
+        }
         String prevPos = null;
-        String prevBook = null;
-        String prevCell = null;
+        String cell = null;
+        int[] book = null;
+        int[] cellRun = null;
+        int[] run = null;
         boolean withCells = !cellColumns.isEmpty();
         for (int i = 0; i < n; i++) {
-            String p = t.text("POSITION_ID", i);
+            // the rows are sorted: a row of the last one's book and cell values is of its book and cell (codes compared, no text made)
+            boolean sameBook = i > 0 && same(bookCodes, i);
+            boolean sameCell = sameBook;
+            for (int c = 0; c < cellCodes.length && sameCell; c++) {
+                sameCell = same(cellCodes[c], i);
+            }
+            if (!sameBook) {
+                String own = t.text("TT_BOOK", i);
+                String name = own == null ? "" : own;                  // a row with no book is still counted: under a (Blank) node
+                book = books.computeIfAbsent(name, k -> new int[2]);
+                if (book[1] == 0) {
+                    book[0] = i;
+                }
+            }
+            book[1] = i + 1;
+            String before = cell;
+            if (withCells && !sameCell) {
+                String own = t.text("TT_BOOK", i);
+                cell = name(own == null ? "" : own, values(t, cellColumns, i));
+                cellRun = cells.computeIfAbsent(cell, k -> new int[2]);
+                if (cellRun[1] == 0) {
+                    cellRun[0] = i;
+                }
+            }
+            if (withCells) {
+                cellRun[1] = i + 1;
+            }
+            String p = position == null || position[i] < 0 ? null : positionNames[position[i]];
             String pid = p == null ? "POS-" + tradeIds[i] : p;
-            String own = t.text("TT_BOOK", i);
-            String book = own == null ? "" : own;                     // a row with no book is still counted: under a (Blank) node
-            String cell = withCells ? name(book, values(t, cellColumns, i)) : null;
-            if (!pid.equals(prevPos) || withCells && !Objects.equals(cell, prevCell)) {
+            if (!pid.equals(prevPos) || withCells && !Objects.equals(cell, before)) {
                 pids.add(pid);
-                runs.add(new int[] {i, i + 1});
+                run = new int[] {i, i + 1};
+                runs.add(run);
                 runCell.add(cell);
                 prevPos = pid;
             } else {
-                runs.get(runs.size() - 1)[1] = i + 1;
+                run[1] = i + 1;
             }
             posOf[i] = pids.size() - 1;
-            if (!book.equals(prevBook)) {
-                books.putIfAbsent(book, new int[] {i, i + 1});
-                prevBook = book;
-            }
-            books.get(book)[1] = i + 1;
-            if (withCells) {
-                if (!cell.equals(prevCell)) {
-                    cells.putIfAbsent(cell, new int[] {i, i + 1});
-                }
-                cells.get(cell)[1] = i + 1;
-            }
-            prevCell = cell;
         }
         String[] renamed = null;
         int split = 0;
         if (withCells) {
-            Map<String, Set<String>> cellsOf = new HashMap<>();
+            Map<String, String> cellOf = new HashMap<>(pids.size() * 4 / 3 + 1);
+            Set<String> several = new java.util.HashSet<>();
             for (int k = 0; k < pids.size(); k++) {
-                cellsOf.computeIfAbsent(pids.get(k), x -> new LinkedHashSet<>()).add(String.valueOf(runCell.get(k)));
+                String first = cellOf.putIfAbsent(pids.get(k), runCell.get(k));
+                if (first != null && !first.equals(runCell.get(k))) {
+                    several.add(pids.get(k));
+                }
             }
-            Set<String> counted = new java.util.HashSet<>();
-            for (int k = 0; k < pids.size(); k++) {
+            split = several.size();
+            for (int k = 0; split > 0 && k < pids.size(); k++) {
                 String pid = pids.get(k);
-                if (cellsOf.get(pid).size() > 1) {
-                    if (counted.add(pid)) {
-                        split++;
-                    }
+                if (several.contains(pid)) {
                     String part = pid + "@" + suffix(cellColumns, values(t, cellColumns, runs.get(k)[0]));
                     pids.set(k, part);
                     if (renamed == null) {
@@ -180,6 +203,10 @@ public final class Cells {
             }
         }
         return new Layout(books, cells, pids, runs, posOf, renamed, split);
+    }
+
+    private static boolean same(int[] codes, int i) {
+        return codes == null || codes[i] == codes[i - 1];
     }
 
     /**
@@ -195,6 +222,9 @@ public final class Cells {
         String of(String level, String value);
     }
 
+    /** One hierarchy's nodes: their rows ({@link VarBook#nodes}), the units each holds and its limit. */
+    record Derived(List<String[]> rows, Map<String, List<String>> units, Map<String, Double> limits) {}
+
     /**
      * A hierarchy's nodes from the units it is built from ({@code units}: the cells, or the books when the date has no cells, in hierarchy
      * order): its root, then every distinct path of the level columns' values, each node holding the units under it. An empty value is a
@@ -202,8 +232,9 @@ public final class Cells {
      * the book itself ({@code books}: the date's books' runs), so its aggregate is the book's, summed once. The children of a node are in id
      * order. Leaf ids ({@code ids: leaf}) are refused when a value has two parents.
      */
-    static void derive(HierarchySpec s, Columns t, Map<String, int[]> units, Map<String, int[]> books, Map<String, Double> limits, Names names,
-            List<String[]> rows, Map<String, List<String>> nodeUnits, Map<String, Double> nodeLimits) {
+    static Derived derive(HierarchySpec s, Columns t, Map<String, int[]> units, Map<String, int[]> books, Map<String, Double> limits, Names names) {
+        List<String[]> rows = new ArrayList<>();
+        Map<String, Double> nodeLimits = new HashMap<>();
         String root = s.rootNodeId();
         rows.add(new String[] {root, s.id(), HierarchySpec.ROOT_LEVEL, s.rootName(), null});
         List<String[]> mine = new ArrayList<>();
@@ -214,10 +245,10 @@ public final class Cells {
             units.keySet().forEach(u -> cellsOfBook.merge(bookOf(u), 1, Integer::sum));
             held.replaceAll((id, us) -> whole(us, cellsOfBook, books));
         }
-        nodeUnits.putAll(held);
         // the nodes in id order, so each node's children are too: a parent's aggregate is summed in one order, the same on every server
         mine.sort(java.util.Comparator.comparing((String[] r) -> r[0]));
         rows.addAll(mine);
+        return new Derived(rows, held, nodeLimits);
     }
 
     /** A node's units with every book whose cells it holds all of written as the book (its cells are one run of it: the same trades). */

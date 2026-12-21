@@ -246,51 +246,113 @@ final class MarketScopes {
         return b;
     }
 
-    private Table index(VarBook b) {
-        Tables.Builder t = Tables.of(descriptor.schema("scope-index"));
-        Columns tc = b.trades();
-        for (int o = 0; o < b.tradeCount(); o++) {
-            t.row((long) o, b.tradeId(o), (long) b.positionOf(o), b.supplied(o), b.cancelled(o), text(tc, "COUNTERPARTY", o),
-                    text(tc, "LEGAL_ENTITY", o));
+    /** The rows of a book as a scope is resolved over them: the ordinal, the trade, its position, whether it was sent whole as a position. */
+    private static Map<String, Object> indexColumns(VarBook b) {
+        int n = b.tradeCount();
+        long[] ordinal = new long[n];
+        String[] trade = new String[n];
+        long[] position = new long[n];
+        boolean[] supplied = new boolean[n];
+        for (int o = 0; o < n; o++) {
+            ordinal[o] = o;
+            trade[o] = b.tradeId(o);
+            position[o] = b.positionOf(o);
+            supplied[o] = b.supplied(o);
         }
-        return t.build();
+        Map<String, Object> t = new HashMap<>();
+        t.put("ORDINAL", ordinal);
+        t.put("TRADE_ID", trade);
+        t.put("POSITION", position);
+        t.put("SUPPLIED", supplied);
+        return t;
+    }
+
+    private Table index(VarBook b) {
+        Columns tc = b.trades();
+        int n = b.tradeCount();
+        boolean[] cancelled = new boolean[n];
+        String[] counterparty = new String[n];
+        String[] entity = new String[n];
+        for (int o = 0; o < n; o++) {
+            cancelled[o] = b.cancelled(o);
+            counterparty[o] = text(tc, "COUNTERPARTY", o);
+            entity[o] = text(tc, "LEGAL_ENTITY", o);
+        }
+        Map<String, Object> t = indexColumns(b);
+        t.put("CANCELLED", cancelled);
+        t.put("COUNTERPARTY", counterparty);
+        t.put("LEGAL_ENTITY", entity);
+        return Tables.of(descriptor.schema("scope-index")).columns(t).build();
     }
 
     private Table positions(VarBook b) {
-        Tables.Builder t = Tables.of(descriptor.schema("scope-positions"));
-        for (int p = 0; p < b.positionCount(); p++) {
-            List<Integer> runs = new ArrayList<>();
+        int n = b.positionCount();
+        long[] position = new long[n];
+        String[] id = new String[n];
+        double[][] runs = new double[n][];
+        for (int p = 0; p < n; p++) {
+            double[][] of = {new double[0]};
             b.forEachPositionRun(p, (from, to) -> {
-                runs.add(from);
-                runs.add(to);
+                double[] more = java.util.Arrays.copyOf(of[0], of[0].length + 2);
+                more[more.length - 2] = from;
+                more[more.length - 1] = to;
+                of[0] = more;
             });
-            t.row((long) p, b.positionId(p), toDoubles(runs));
+            position[p] = p;
+            id[p] = b.positionId(p);
+            runs[p] = of[0];
         }
-        return t.build();
+        return Tables.of(descriptor.schema("scope-positions")).columns(Map.of("POSITION", position, "POSITION_ID", id, "RUNS", runs)).build();
     }
 
-    /** The positions' columns, long form (a rule names any of them): texts and numbers, nulls left out. */
+    /**
+     * The positions' columns, long form (a rule names any of them): texts and numbers, nulls left out. About 20 rows a position, so the table
+     * is made as whole columns, in its own order (position, then column name): nothing is boxed or sorted.
+     */
     private Table positionValues(VarBook b) {
-        Tables.Builder t = Tables.of(descriptor.schema("scope-position-values"));
         Columns pc = b.positions();
         if (pc == null) {
-            return t.build();
+            return Tables.empty(descriptor.schema("scope-position-values"));
         }
+        List<String> names = java.util.stream.Stream.concat(pc.textColumns().stream(), pc.numberColumns().stream()).sorted().toList();
+        int w = names.size();
+        int[][] codes = new int[w][];
+        String[][] texts = new String[w][];
+        double[][] numbers = new double[w][];
+        long size = 0;
+        for (int c = 0; c < w; c++) {
+            codes[c] = pc.codeColumn(names.get(c));
+            texts[c] = pc.dictionary(names.get(c));
+            numbers[c] = pc.numberColumn(names.get(c));
+            for (int p = 0; p < pc.rows(); p++) {
+                size += codes[c] != null ? codes[c][p] < 0 ? 0 : 1 : Double.isNaN(numbers[c][p]) ? 0 : 1;
+            }
+        }
+        int n = Math.toIntExact(size);
+        long[] position = new long[n];
+        String[] column = new String[n];
+        String[] text = new String[n];
+        double[] number = new double[n];
+        int at = 0;
         for (int p = 0; p < pc.rows(); p++) {
-            for (String c : pc.textColumns()) {
-                String v = pc.text(c, p);
-                if (v != null) {
-                    t.row((long) p, c, v, null);
+            for (int c = 0; c < w; c++) {
+                boolean isText = codes[c] != null;
+                if (isText ? codes[c][p] < 0 : Double.isNaN(numbers[c][p])) {
+                    continue;
                 }
-            }
-            for (String c : pc.numberColumns()) {
-                double v = pc.number(c, p);
-                if (!Double.isNaN(v)) {
-                    t.row((long) p, c, null, v);
+                position[at] = p;
+                column[at] = names.get(c);
+                text[at] = isText ? texts[c][codes[c][p]] : null;
+                number[at] = isText ? Double.NaN : numbers[c][p];
+                if (Double.isInfinite(number[at])) {
+                    throw new IllegalArgumentException("scope-position-values.NUMBER: " + names.get(c) + " of the position " + b.positionId(p) + " is "
+                            + number[at] + " (NaN and infinities are not figures)");
                 }
+                at++;
             }
         }
-        return t.build();
+        return Tables.of(descriptor.schema("scope-position-values")).columns(Map.of("POSITION", position, "COLUMN", column, "TEXT", text, "NUMBER", number))
+                .build();
     }
 
     private Table nodes(VarBook b) {
@@ -939,11 +1001,7 @@ final class MarketScopes {
 
     /** The matured records' own index (scope-matured-index): what matured-rows names. */
     private Table maturedIndex(VarBook mb) {
-        Tables.Builder t = Tables.of(descriptor.schema("scope-matured-index"));
-        for (int o = 0; o < mb.tradeCount(); o++) {
-            t.row((long) o, mb.tradeId(o), (long) mb.positionOf(o), mb.supplied(o));
-        }
-        return t.build();
+        return Tables.of(descriptor.schema("scope-matured-index")).columns(indexColumns(mb)).build();
     }
 
     /**

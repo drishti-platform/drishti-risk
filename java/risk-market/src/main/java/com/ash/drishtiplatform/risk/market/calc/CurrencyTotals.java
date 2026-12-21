@@ -178,38 +178,62 @@ public final class CurrencyTotals {
      * their books bottom-up. {@code fx} gives a currency's rates (null: none; USD needs none).
      */
     static CurrencyTotals build(Vectors rows, Columns trades, Map<String, int[]> books, Map<String, VarBook.Node> nodes,
-            Function<String, ScenarioFx.Rates> fx) {
+            Function<String, ScenarioFx.Rates> fx, ParallelSums sums) {
         int w = rows.width();
-        Map<String, ScenarioFx.Rates> rates = new HashMap<>();
-        Function<String, ScenarioFx.Rates> memo = c -> c.equals(ScenarioFx.USD) ? null : rates.computeIfAbsent(c, fx);
-        Map<String, Map<String, double[]>> perBook = new HashMap<>();
-        Map<String, Map<String, int[]>> countBook = new HashMap<>();
-        double[] row = new double[w];
-        for (Map.Entry<String, int[]> e : books.entrySet()) {
-            Map<String, double[]> acc = new TreeMap<>();
-            Map<String, int[]> n = new TreeMap<>();
-            for (int o = e.getValue()[0]; o < e.getValue()[1]; o++) {
-                String c = bucket(currencyOf(trades, o), memo);
-                rows.copy(o, row);
-                addTrade(row, trades.has("PV") ? trades.number("PV", o) : Double.NaN, memo.apply(c), acc.computeIfAbsent(c, k -> new double[w + 1]), w);
-                n.computeIfAbsent(c, k -> new int[1])[0]++;
-            }
-            perBook.put(e.getKey(), acc);
-            countBook.put(e.getKey(), n);
+        // each currency's bucket and rates once, by its code (the last place: a trade without a currency)
+        int[] codes = trades.codeColumn(COLUMN);
+        String[] names = trades.dictionary(COLUMN);
+        String[] bucket = new String[names.length + 1];
+        ScenarioFx.Rates[] rates = new ScenarioFx.Rates[names.length + 1];
+        for (int c = 0; c <= names.length; c++) {
+            String own = c == names.length || names[c] == null || names[c].isBlank() ? ScenarioFx.USD : names[c];
+            ScenarioFx.Rates r = own.equals(ScenarioFx.USD) ? null : fx.apply(own);
+            bucket[c] = r == null ? ScenarioFx.USD : own;
+            rates[c] = r;
         }
-        Map<String, Sums> out = new LinkedHashMap<>();
-        for (VarBook.Node node : nodes.values()) {
-            Map<String, double[]> acc = new TreeMap<>();
-            Map<String, int[]> n = new TreeMap<>();
-            for (String b : node.books()) {
-                Map<String, double[]> bs = perBook.get(b);
-                if (bs == null) {
-                    continue;
+        double[] pvs = trades.numberColumn("PV");
+        List<Map.Entry<String, int[]>> runs = new ArrayList<>(books.entrySet());
+        List<Map<String, double[]>> sumOf = new ArrayList<>(Collections.nCopies(runs.size(), null));
+        List<Map<String, int[]>> countOf = new ArrayList<>(Collections.nCopies(runs.size(), null));
+        sums.ranges(runs.size(), 16, (r0, r1) -> {                    // every run on its own, its trades in their order
+            double[] row = new double[w];
+            for (int r = r0; r < r1; r++) {
+                Map<String, double[]> acc = new TreeMap<>();
+                Map<String, int[]> n = new TreeMap<>();
+                for (int o = runs.get(r).getValue()[0]; o < runs.get(r).getValue()[1]; o++) {
+                    int c = codes == null || codes[o] < 0 ? names.length : codes[o];
+                    rows.copy(o, row);
+                    addTrade(row, pvs == null ? Double.NaN : pvs[o], rates[c], acc.computeIfAbsent(bucket[c], k -> new double[w + 1]), w);
+                    n.computeIfAbsent(bucket[c], k -> new int[1])[0]++;
                 }
-                bs.forEach((c, v) -> VarMath.addInto(acc.computeIfAbsent(c, k -> new double[w + 1]), v));
-                countBook.get(b).forEach((c, k) -> n.computeIfAbsent(c, x -> new int[1])[0] += k[0]);
+                sumOf.set(r, acc);
+                countOf.set(r, n);
             }
-            out.put(node.id(), sums(acc, n, w));
+        });
+        Map<String, Integer> runOf = new HashMap<>();
+        for (int r = 0; r < runs.size(); r++) {
+            runOf.put(runs.get(r).getKey(), r);
+        }
+        VarBook.Node[] all = nodes.values().toArray(new VarBook.Node[0]);
+        Sums[] made = new Sums[all.length];
+        sums.ranges(all.length, 64, (from, to) -> {
+            for (int i = from; i < to; i++) {
+                Map<String, double[]> acc = new TreeMap<>();
+                Map<String, int[]> n = new TreeMap<>();
+                for (String b : all[i].books()) {
+                    Integer r = runOf.get(b);
+                    if (r == null) {
+                        continue;
+                    }
+                    sumOf.get(r).forEach((c, v) -> VarMath.addInto(acc.computeIfAbsent(c, k -> new double[w + 1]), v));
+                    countOf.get(r).forEach((c, k) -> n.computeIfAbsent(c, x -> new int[1])[0] += k[0]);
+                }
+                made[i] = sums(acc, n, w);
+            }
+        });
+        Map<String, Sums> out = new LinkedHashMap<>();
+        for (int i = 0; i < all.length; i++) {
+            out.put(all[i].id(), made[i]);
         }
         return new CurrencyTotals(w, out);
     }
