@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
-## Unreleased
+## 0.6.0 (unreleased)
 
 - **The first VaR question of a large date is answered sooner.** The market-risk engine builds a date's book a column at a time and on several
   threads, makes its trade and position look-ups only when one is needed, and hands its large answer tables over as whole columns. On a date of
