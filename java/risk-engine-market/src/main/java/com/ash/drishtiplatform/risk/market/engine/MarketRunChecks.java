@@ -335,7 +335,19 @@ final class MarketRunChecks {
         }
     }
 
-    /** The refusal of a date whose builder met the trade {@code id} a second time. */
+    /** Each refusal of a date in the words for a viewer who does not see every row: the cause alone, no row, trade, run, date or count. */
+    private static final Map<String, String> CAUSES = Map.of(INTRADAY, "it has intraday updates", RUNS, "its rows come from more than one run", VALUED,
+            "some PVs are not valued on the business date", COVERED, "a supplied position covers a trade that is also sent on its own", RECORD,
+            "its records contradict themselves, or one source system sends two forms", TWICE, "a trade is sent twice", "ENG-3006",
+            "it holds rows that cannot be used, or rows of another scenario set");
+
+    /** {@code e} for a viewer who does not see every row: the refusal of what the date's rows are, naming none of them; anything else as it is. */
+    static EngineException unnamed(EngineException e, LocalDate date) {
+        String cause = CAUSES.get(e.code());
+        return cause == null ? e : new EngineException(e.code(), e.kind(), "no figure of " + date + ": " + cause, Map.of("date", date.toString()), null);
+    }
+
+    /** The refusal of a date that holds the trade {@code id} a second time. */
     static EngineException twice(LocalDate date, String id) {
         return new EngineException(TWICE, Kind.REFUSED, "the vectors of " + date + " hold the trade " + id + " twice",
                 Map.of("date", date.toString(), "trade", id), null);

@@ -68,6 +68,7 @@ public final class CurrencyBook {
             target.trade(usd.tradeId(o), out, w, texts, numbers);
         }
         target.failedRows(usd.failed());
+        target.leftOut(usd.leftOut());
         for (VarBook.Node n : usd.nodes().values()) {
             target.node(n.id(), n.hierarchy(), n.level(), n.name(), n.parent(), n.books(), Double.isNaN(n.limit()) ? Double.NaN : n.limit() / rep.base());
         }

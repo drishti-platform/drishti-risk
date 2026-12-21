@@ -4,7 +4,7 @@
 suite: market-risk/failed-and-currency-by-hand
 engine: market-risk
 since: "0.2.8"
-description: Failed rows left out; a P&L vector in EUR converted at each scenario's rate; a currency without rates refused.
+description: Failed rows left out; a P&L vector in EUR converted at each scenario's rate; a row in a currency without rates left out; a date with no usable row refused.
 given:
   snapshot: { date: "2026-01-13" }
   options:
@@ -49,8 +49,24 @@ cases:
       status: complete
       tables: { headline: { columns: [ HIERARCHY, NODE_ID, VAR, ES, VAR_UNITS, ES_UNITS ], rows: [ [ MGMT, "MGMT~BANK", 24, 24, 24, 24 ] ] } }
 
-  - id: a-pnl-currency-without-rates-is-refused
-    source: "by hand: T3 is in EUR and the set has rates for GBP only: its P&L in USD is unknown"
+  - id: a-pnl-currency-without-rates-is-left-out
+    source: "by hand: T3 is in EUR and the set has rates for GBP only: its P&L in USD is unknown, so it is left out and counted; T5 is [-7, 1, 0, 0]: VaR 7, ES 7"
+    given:
+      inputs:
+        pnl-vector:
+          rows:
+            - { VECTOR_ID: V3, SCENARIO_SET_ID: HS-4, TRADE_ID: T3, TRADE_STATUS: NEW, STATUS: ok, CURRENCY: EUR, DESK: B, TT_BOOK: B1, PV: 100, PNL: [ -16, 10, 0, 0 ] }
+            - { VECTOR_ID: V5, SCENARIO_SET_ID: HS-4, TRADE_ID: T5, TRADE_STATUS: NEW, STATUS: ok, CURRENCY: USD, DESK: B, TT_BOOK: B1, PV: 100, PNL: [ -7, 1, 0, 0 ] }
+        fx-scenario:
+          rows:
+            - { FX_SCENARIO_ID: FX-GBP, SCENARIO_SET_ID: HS-4, CURRENCY: GBP, RATE: 1.25, RATES: [ 1.25, 1.25, 1.25, 1.25 ] }
+    request: { outputs: [ headline ], params: { scenario-set: "", window: 0, currency: USD }, visibility: { scenario-pv: all, pnl-vector: all }, seed: 0 }
+    expect:
+      status: complete
+      tables: { headline: { columns: [ HIERARCHY, NODE_ID, VAR, ES, VAR_UNITS, ES_UNITS ], rows: [ [ MGMT, "MGMT~BANK", 7, 7, 7, 7 ] ] } }
+
+  - id: a-date-none-of-whose-rows-can-be-used-is-refused
+    source: "by hand: T3 is in EUR and the set has rates for GBP only, T4 failed: no row is left to answer from"
     given:
       inputs:
         pnl-vector:

@@ -432,23 +432,66 @@ public final class MarketSession implements Session, Explaining {
         }
         Answer answer = named.isEmpty() ? Answers.complete(engine.context(), this, request, tables)
                 : Answers.of(engine.context(), this, request, tables, named);
-        return Answers.withNotes(Answers.withoutOptional(answer, engine.descriptor(), absentOptional(request, control)), failedNotes());
+        return Answers.withNotes(Answers.withoutOptional(answer, engine.descriptor(), absentOptional(request, control)), rowNotes(request, control));
     }
 
-    /** One note a scenario set whose book, read by this ask, left failed trades out: how many, 0 said too (no note: not counted). */
-    private List<String> failedNotes() {
+    /** The rows left out a note names. */
+    private static final int NAMED = 20;
+
+    /**
+     * Two notes a scenario set whose book this ask read: how many failed trades it left out, and how many rows that cannot be used, the first of
+     * them named with the reason; 0 said too (no note: not counted). A viewer who does not see every row is told of their own rows alone: from a
+     * book of every row, the rows left out that pass their filters, and nothing of the failed trades.
+     */
+    private List<String> rowNotes(Request request, Control control) throws EngineException {
         Map<String, Integer> bySet = new java.util.TreeMap<>();
+        Map<String, List<com.ash.drishtiplatform.risk.market.calc.VarBook.LeftOut>> left = new java.util.TreeMap<>();
         Scope sc = scope.get();
+        Filter[] see = sc == null || sc.keys.isEmpty() ? null : visibility(request);   // an ask that read no book (FRTB) names no rows
         for (MarketBooks.Key k : sc == null ? List.<MarketBooks.Key>of() : sc.keys) {
             MarketBooks.Built b = k.matured() ? null : books.get(k);
             if (b != null) {
-                bySet.merge(k.set(), b.book().failed(), Math::max);     // the same rows whatever the window and the currency
+                boolean own = seesAll(see) || !ALL.equals(k.visibility());
+                if (own) {
+                    bySet.merge(k.set(), b.book().failed(), Math::max); // the same rows whatever the window and the currency
+                }
+                if (!left.containsKey(k.set())) {
+                    left.put(k.set(), own ? b.book().leftOut() : seen(see, b.book().leftOut(), control));
+                }
             }
         }
         List<String> out = new ArrayList<>();
         bySet.forEach((set, n) -> out.add("FAILED_TRADES " + n + ": trades of the scenario set " + set
                 + " whose pricer says they failed (STATUS failed, no vector); they are in no figure"));
+        left.forEach((set, rows) -> out.add("ROWS_LEFT_OUT " + rows.size() + ": rows of the scenario set " + set + " that cannot be used; they are in no figure"
+                + (rows.isEmpty() ? "" : ": " + rows.stream().limit(NAMED).map(MarketBooks::words).collect(java.util.stream.Collectors.joining(" | ")))));
         return out;
+    }
+
+    /** Those of {@code left} whose row passes the viewer's filter of its input; one without a key cannot be found and is not told. */
+    private List<com.ash.drishtiplatform.risk.market.calc.VarBook.LeftOut> seen(Filter[] see, List<com.ash.drishtiplatform.risk.market.calc.VarBook.LeftOut> left,
+            Control control) throws EngineException {
+        if (left.isEmpty()) {
+            return left;
+        }
+        Set<String> passes = new java.util.HashSet<>();
+        MarketDay.Vectors[] inputs = {MarketDay.PV_INPUT, MarketDay.PNL_INPUT};
+        for (int k = 0; k < inputs.length; k++) {
+            String input = inputs[k].name();
+            Set<String> keys = left.stream().filter(r -> r.input().equals(input) && r.row() != null).map(r -> r.row()).collect(java.util.stream.Collectors.toSet());
+            if (keys.isEmpty()) {
+                continue;
+            }
+            Filter f = see[k];
+            MarketRows rows = MarketRows.read(day.vectors(inputs[k]), inputs[k].key(), new TreeSet<>(f.columns()), control);
+            for (String key : keys) {
+                int row = rows.row(key);
+                if (row >= 0 && f.test(c -> rows.text(c, row))) {
+                    passes.add(input + '\0' + key);
+                }
+            }
+        }
+        return left.stream().filter(r -> r.row() != null && passes.contains(r.input() + '\0' + r.row())).toList();
     }
 
     /** The inputs an output asked declares optional (ENGINE_SPEC 6.2.2) that the date does not have: the answer says it was given without them. */
@@ -692,6 +735,20 @@ public final class MarketSession implements Session, Explaining {
 
     private MarketBooks.Built book(Request request, Control control, MarketDay.ScenarioSet over, Filter[] see, String signature,
             String currency, boolean matured) throws EngineException {
+        try {
+            return bookOf(request, control, over, see, signature, currency, matured);
+        } catch (EngineException e) {
+            // the date is checked over every row whoever asks; what the check found is named only to a viewer who sees every row
+            throw seesAll(visibility(request)) ? e : MarketRunChecks.unnamed(e, day.date);
+        }
+    }
+
+    private static boolean seesAll(Filter[] see) {
+        return see[0] == Filter.ALL && see[1] == Filter.ALL;
+    }
+
+    private MarketBooks.Built bookOf(Request request, Control control, MarketDay.ScenarioSet over, Filter[] see, String signature,
+            String currency, boolean matured) throws EngineException {
         String named = String.valueOf(request.param("scenario-set"));
         MarketDay.ScenarioSet set = over != null ? over : day.set(named);
         if (set == null) {
@@ -729,7 +786,7 @@ public final class MarketSession implements Session, Explaining {
             long keptNeed = keptNeed(day.vectorRows());
             building = new Building(need, keptNeed, "market-risk book " + key, key, Math.max(0, day.vectorRows()));
             try {
-                if (!engine.options().float32Rows() || matured) {
+                if (engine.options().keptRows() == null || matured) {
                     building.take();                                    // the heap tier and the matured book: built on the heap here
                 }
                 MarketBooks.Built b = MarketBooks.build(day, set, window, currency, see[0], see[1], engine.options(), engine.sums(), engine.context().clock(),
@@ -870,7 +927,7 @@ public final class MarketSession implements Session, Explaining {
                 building.takeKept();
                 com.ash.drishtiplatform.risk.market.calc.VarBook h = build.build(MarketImage.rows(w));
                 try {
-                    com.ash.drishtiplatform.risk.market.calc.VarHotFile.write(MarketImage.sink(w), h, null, engine.context().clock());
+                    com.ash.drishtiplatform.risk.market.calc.VarHotFile.write(MarketImage.sink(w), h, engine.options().keptRows(), null, engine.context().clock());
                 } catch (IOException e) {
                     if (e.getCause() instanceof EngineException refused) {
                         throw refused;                                  // the host's refusal (its disk bound), in its own words

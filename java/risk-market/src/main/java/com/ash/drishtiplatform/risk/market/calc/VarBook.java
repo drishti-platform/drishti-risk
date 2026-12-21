@@ -101,20 +101,23 @@ public final class VarBook {
     private final List<LocalDate> scenarioDates;
     private final Vectors store;
     private final String[] tradeIds;
-    /** Trade id to ordinal (2.9.7, D2: a sorted index, 4 bytes an id, instead of a hash map of boxed ordinals). */
-    private final IdIndex tradeOrdinal;
+    /**
+     * The ids' indexes (2.9.7, D2: sorted, 4 bytes an id, instead of hash maps of boxed ordinals), each made at its first look-up: a book that is
+     * only built and written, or asked for its nodes, sorts no id.
+     */
+    private final Lookup tradeOrdinal;
     private final Columns trades;
     private final int[] positionOf;
     private final String[] positionIds;
     private final int[] posFrom;
     private final int[] posTo;
-    private final IdIndex positionIndex;
+    private final Lookup positionIndex;
     private final Columns positions;
     private final Map<String, Node> nodes;
     private final Map<String, int[]> bookRange;
     private final Map<String, double[]> aggregates;
-    private final IdIndex tradeUpper;
-    private final IdIndex positionUpper;
+    private final Lookup tradeUpper;
+    private final Lookup positionUpper;
     private final int failed;
     private final long loadMillis;
     /**
@@ -181,6 +184,30 @@ public final class VarBook {
     /** Positions split at a cell's edge (decision D4), counted. */
     private final int splitPositions;
 
+    /** An id index made once, at the first look-up that needs it. */
+    private static final class Lookup {
+        private final java.util.function.Supplier<IdIndex> make;
+        private volatile IdIndex made;
+
+        Lookup(java.util.function.Supplier<IdIndex> make) {
+            this.make = make;
+        }
+
+        int get(String id) {
+            IdIndex i = made;
+            if (i == null) {
+                synchronized (this) {
+                    i = made;
+                    if (i == null) {
+                        i = make.get();
+                        made = i;
+                    }
+                }
+            }
+            return i.get(id);
+        }
+    }
+
     VarBook(LocalDate businessDate, String scenarioSet, List<LocalDate> scenarioDates, Vectors store, String[] tradeIds, Columns trades,
             int[] positionOf, String[] positionIds, int[] posFrom, int[] posTo, Columns positions, Map<String, Node> nodes,
             Map<String, int[]> bookRange, Map<String, double[]> aggregates, int failed, long loadMillis, CurrencyTotals totals,
@@ -204,19 +231,19 @@ public final class VarBook {
         this.scenarioDates = List.copyOf(scenarioDates);
         this.store = store;
         this.tradeIds = tradeIds;
-        this.tradeOrdinal = IdIndex.exact(tradeIds, layer == null ? null : layer.cancelledSet());
+        this.tradeOrdinal = new Lookup(() -> IdIndex.exact(tradeIds, layer == null ? null : layer.cancelledSet()));
         this.trades = trades;
         this.positionOf = positionOf;
         this.positionIds = positionIds;
         this.posFrom = posFrom;
         this.posTo = posTo;
-        this.positionIndex = IdIndex.exact(positionIds, null);
+        this.positionIndex = new Lookup(() -> IdIndex.exact(positionIds, null));
         this.positions = positions;
         this.nodes = nodes;
         this.bookRange = bookRange;
         this.aggregates = aggregates;
-        this.tradeUpper = IdIndex.upper(tradeIds, layer == null ? null : layer.cancelledSet());
-        this.positionUpper = IdIndex.upper(positionIds, null);
+        this.tradeUpper = new Lookup(() -> IdIndex.upper(tradeIds, layer == null ? null : layer.cancelledSet()));
+        this.positionUpper = new Lookup(() -> IdIndex.upper(positionIds, null));
         this.failed = failed;
         this.loadMillis = loadMillis;
     }
@@ -392,7 +419,7 @@ public final class VarBook {
         });
         Vectors rows = new com.ash.drishtiplatform.risk.kernel.vector.GroupedVectors(pm, tm, positionOf, posFrom, posTo, memberRow);
         return new VarBook(businessDate, scenarioSet, scenarioDates, rows, tradeIds, trades, positionOf, positionIds, posFrom, posTo,
-                positions, nodes, bookRange, aggregates, failed, loadMillis, totals, cellColumns, splitPositions);
+                positions, nodes, bookRange, aggregates, failed, loadMillis, totals, cellColumns, splitPositions).leaving(leftOut);
     }
 
     /** {@code heap} or {@code sharded} (a date put together from its shards, DATA_ARCHITECTURE.md#13-var-sharding-how-it-is-built). */
@@ -474,6 +501,28 @@ public final class VarBook {
 
     public int positionCount() {
         return positionIds.length;
+    }
+
+    /**
+     * A row of the date that could not be used: in no figure, counted and named.
+     *
+     * @param input the input it came in
+     * @param row its key, or null
+     * @param trade its trade (or supplied position), or null
+     * @param why what it has and what is needed, in words
+     */
+    public record LeftOut(String input, String row, String trade, String why) {}
+
+    private List<LeftOut> leftOut = List.of();
+
+    /** The rows left out because they cannot be used, by their keys. */
+    public List<LeftOut> leftOut() {
+        return leftOut;
+    }
+
+    VarBook leaving(List<LeftOut> rows) {
+        this.leftOut = List.copyOf(rows);
+        return this;
     }
 
     /** Trades the batch has no vector for (counted and shown, never taken as zero). */
@@ -1060,6 +1109,8 @@ public final class VarBook {
         private final java.util.concurrent.locks.ReentrantLock lock = new java.util.concurrent.locks.ReentrantLock();
         private final List<String> ids = new ArrayList<>();
         private Columns.Builder tradeCols = new Columns.Builder(TRADE_TEXTS, TRADE_NUMBERS);
+        /** The trades' columns when they came whole ({@link #attributes}). */
+        private Columns whole;
         private List<String> cellColumns = List.of();
         private List<HierarchySpec> columnSpecs = List.of();
         private Map<String, Double> columnLimits = Map.of();
@@ -1155,6 +1206,34 @@ public final class VarBook {
             }
         }
 
+        private List<LeftOut> leftOut = List.of();
+
+        /** The rows of the date the reader left out because they cannot be used. */
+        public Builder leftOut(List<LeftOut> rows) {
+            this.leftOut = rows;
+            return this;
+        }
+
+        /**
+         * A row's vector alone, in the order the rows will have in {@link #attributes}: a reader that knows every row's texts beforehand adds the
+         * vectors as they come and the texts whole at the end. Not mixed with {@link #trade}.
+         */
+        public void vector(double[] values, int length) {
+            vectors.add(values, length);
+        }
+
+        /**
+         * The ids and attributes of the {@code n} rows added with {@link #vector}, a column at a time on {@code sums}' threads
+         * ({@link #textColumns()}, {@link #TRADE_NUMBERS}). The ids are distinct: the caller has checked ({@link #trade} checks its own).
+         */
+        public void attributes(String[] rowIds, Columns.TextAt texts, Columns.NumberAt numbers, ParallelSums sums) {
+            if (!ids.isEmpty() || rowIds.length != vectors.rows()) {
+                throw new IllegalStateException("the attributes of " + rowIds.length + " rows for " + vectors.rows() + " vectors");
+            }
+            ids.addAll(java.util.Arrays.asList(rowIds));
+            whole = Columns.of(rowIds.length, tradeCols.textColumns(), TRADE_NUMBERS, texts, numbers, sums);
+        }
+
         /** Trades the batch had no vector for, counted as failed (a book built from another date's book carries its count over). */
         public Builder failedRows(int n) {
             lock.lock();
@@ -1186,9 +1265,9 @@ public final class VarBook {
         /** Sorts, permutes, indexes and sums. */
         public VarBook build(ParallelSums sums) {
             long t0 = clock == null ? 0 : clock.millis();
-            Columns cols = tradeCols.build();
+            Columns cols = whole != null ? whole : tradeCols.build();
             int n = ids.size();
-            int[] order = sortOrder(cols, n);
+            int[] order = sortOrder(cols, n, sums);
             boolean sorted = true;
             for (int i = 0; i < n && sorted; i++) {
                 sorted = order[i] == i;
@@ -1208,30 +1287,34 @@ public final class VarBook {
             int[] posOf = lay.positionOf();
             Map<String, int[]> books = new LinkedHashMap<>(lay.books());
             books.putAll(lay.cells());                                   // a cell is summed as a book is (its own aggregate)
-            Columns.Builder pc = new Columns.Builder(POSITION_TEXTS, POSITION_NUMBERS);
             int[] from = new int[pids.size()];
             int[] to = new int[pids.size()];
             for (int k = 0; k < pids.size(); k++) {
                 from[k] = runs.get(k)[0];
                 to[k] = runs.get(k)[1];
-                derivePosition(pc, tcols, from[k], to[k]);
             }
+            Columns pcols = positionColumns(tcols, from, to, sums);
             List<String[]> rows = new ArrayList<>(nodeRows);
             Map<String, List<String>> units = new HashMap<>(nodeBooks);
             Map<String, Double> limits = new HashMap<>(nodeLimits);
+            List<java.util.concurrent.Callable<Cells.Derived>> hierarchies = new ArrayList<>();
+            Columns sortedTrades = tcols;
             for (HierarchySpec s : columnSpecs) {
-                Cells.derive(s, tcols, cellColumns.isEmpty() ? lay.books() : lay.cells(), lay.books(), columnLimits, columnNames, rows, units,
-                        limits);
+                hierarchies.add(() -> Cells.derive(s, sortedTrades, cellColumns.isEmpty() ? lay.books() : lay.cells(), lay.books(), columnLimits, columnNames));
+            }
+            for (Cells.Derived d : sums.all(hierarchies)) {            // each on its own, put together in the configured order
+                rows.addAll(d.rows());
+                units.putAll(d.units());
+                limits.putAll(d.limits());
             }
             Map<String, Node> nodes = nodes(rows, units, limits, books);
             String[] positionIds = pids.toArray(new String[0]);
-            Columns pcols = pc.build();
             Vectors store = vectors.ordered(order, sorted);
             Map<String, double[]> agg = aggregates(store, books, nodes, sums);
-            CurrencyTotals ct = currencyRates == null ? null : CurrencyTotals.build(store, tcols, books, nodes, currencyRates);
+            CurrencyTotals ct = currencyRates == null ? null : CurrencyTotals.build(store, tcols, books, nodes, currencyRates, sums);
             long ms = clock == null ? 0 : clock.millis() - t0;
             return new VarBook(businessDate, scenarioSet, scenarioDates, store, tids, tcols, posOf, positionIds, from, to, pcols, nodes, books,
-                    agg, failed, ms, ct, cellColumns, lay.split());
+                    agg, failed, ms, ct, cellColumns, lay.split()).leaving(leftOut);
         }
 
         /** Every book's vector (one pass per book run, on the pool), then every node's bottom-up from the roots; all in float64. */
@@ -1255,15 +1338,24 @@ public final class VarBook {
          * A position's columns from its run of trades (VAR_GUIDE.md section 15.6: Drishti derives positions; nothing upstream sends them): the
          * first trade's instrument, hierarchy, product and rule; the direction of the net quantity; the counterparty when every trade
          * has the same one (else empty); the tags of every trade; the signed and gross quantities, the market value (the trades' PV)
-         * and the counts.
+         * and the counts. Every position is worked out on its own, many at once.
          */
-        static void derivePosition(Columns.Builder pc, Columns t, int from, int to) {
-            int[] m = new int[to - from];
-            for (int i = 0; i < m.length; i++) {
-                m[i] = from + i;
-            }
-            Object[] row = positionRow(t, m);
-            pc.add((String[]) row[0], (double[]) row[1]);
+        static Columns positionColumns(Columns t, int[] from, int[] to, ParallelSums sums) {
+            int p = from.length;
+            String[][] texts = new String[p][];
+            double[][] numbers = new double[p][];
+            sums.ranges(p, 1_024, (a, b) -> {
+                for (int k = a; k < b; k++) {
+                    int[] m = new int[to[k] - from[k]];
+                    for (int i = 0; i < m.length; i++) {
+                        m[i] = from[k] + i;
+                    }
+                    Object[] row = positionRow(t, m);
+                    texts[k] = (String[]) row[0];
+                    numbers[k] = (double[]) row[1];
+                }
+            });
+            return Columns.of(p, POSITION_TEXTS, POSITION_NUMBERS, (c, r) -> texts[r][c], (c, r) -> numbers[r][c], sums);
         }
 
         /** A position's texts and numbers ({@link #POSITION_TEXTS}, {@link #POSITION_NUMBERS}) from its member trades (in order). */
@@ -1335,57 +1427,103 @@ public final class VarBook {
             return acc;
         }
 
-        /** Rows ordered by legal entity, desk, book, the cell columns, position and trade id. */
-        private int[] sortOrder(Columns c, int n) {
+        /**
+         * Rows ordered by legal entity, desk, book, the cell columns, position and trade id (a missing text sorts as an empty one). The columns
+         * before the position have few values: their rows are put into groups by the values' ranks, in order; then each group is sorted by
+         * position and id, several groups at once. The order is total (no trade id comes twice), so it depends on neither.
+         */
+        private int[] sortOrder(Columns c, int n, ParallelSums sums) {
             List<String> sortKeys = new ArrayList<>(Cells.SORTED);
             sortKeys.addAll(Cells.sortExtras(cellColumns));
-            sortKeys.add("POSITION_ID");
-            String[] keys = sortKeys.toArray(new String[0]);
-            int[] idx = new int[n];
-            for (int i = 0; i < n; i++) {
-                idx[i] = i;
+            int[] group = new int[n];
+            int groups = 1;
+            for (String k : sortKeys) {
+                groups = refine(group, groups, c.codeColumn(k), c.dictionary(k));
             }
-            int[] tmp = new int[n];
-            for (int width = 1; width < n; width *= 2) {
-                for (int lo = 0; lo < n - width; lo += 2 * width) {
-                    int mid = lo + width;
-                    int hi = Math.min(lo + 2 * width, n);
-                    int i = lo;
-                    int j = mid;
-                    int k = lo;
-                    while (i < mid && j < hi) {
-                        if (compare(c, keys, idx[i], idx[j]) <= 0) {
-                            tmp[k++] = idx[i++];
-                        } else {
-                            tmp[k++] = idx[j++];
+            int[] start = new int[groups + 1];
+            for (int g : group) {
+                start[g + 1]++;
+            }
+            for (int g = 0; g < groups; g++) {
+                start[g + 1] += start[g];
+            }
+            int[] idx = new int[n];
+            int[] next = java.util.Arrays.copyOf(start, groups);
+            for (int i = 0; i < n; i++) {
+                idx[next[group[i]]++] = i;
+            }
+            int[] position = c.codeColumn("POSITION_ID");
+            String[] names = c.dictionary("POSITION_ID");
+            java.util.Comparator<Integer> byIds = (a, b) -> {
+                int pa = position == null ? -1 : position[a];
+                int pb = position == null ? -1 : position[b];
+                int r = pa == pb ? 0 : (pa < 0 ? "" : names[pa]).compareTo(pb < 0 ? "" : names[pb]);
+                return r != 0 ? r : ids.get(a).compareTo(ids.get(b));
+            };
+            sums.ranges(groups, 1, (g0, g1) -> {
+                for (int g = g0; g < g1; g++) {
+                    int size = start[g + 1] - start[g];
+                    if (size > 1) {
+                        Integer[] rows = new Integer[size];
+                        for (int i = 0; i < size; i++) {
+                            rows[i] = idx[start[g] + i];
+                        }
+                        java.util.Arrays.sort(rows, byIds);
+                        for (int i = 0; i < size; i++) {
+                            idx[start[g] + i] = rows[i];
                         }
                     }
-                    while (i < mid) {
-                        tmp[k++] = idx[i++];
-                    }
-                    while (j < hi) {
-                        tmp[k++] = idx[j++];
-                    }
-                    System.arraycopy(tmp, lo, idx, lo, hi - lo);
                 }
-            }
+            });
             return idx;
         }
 
-        private int compare(Columns c, String[] keys, int a, int b) {
-            for (String k : keys) {
-                int ca = c.code(k, a);
-                int cb = c.code(k, b);
-                if (ca != cb) {
-                    String sa = ca < 0 ? "" : c.dictionary(k)[ca];
-                    String sb = cb < 0 ? "" : c.dictionary(k)[cb];
-                    int r = sa.compareTo(sb);
-                    if (r != 0) {
-                        return r;
-                    }
+        /** Splits the rows' groups (numbered in order) by one more column's values, in the values' order; the number of groups then. */
+        private static int refine(int[] group, int groups, int[] codes, String[] dictionary) {
+            if (codes == null) {
+                return groups;
+            }
+            java.util.TreeMap<String, Integer> sorted = new java.util.TreeMap<>();
+            sorted.put("", 0);
+            for (String v : dictionary) {
+                sorted.put(v, 0);
+            }
+            int at = 0;
+            for (Map.Entry<String, Integer> e : sorted.entrySet()) {
+                e.setValue(at++);
+            }
+            int[] rank = new int[dictionary.length];
+            for (int i = 0; i < rank.length; i++) {
+                rank[i] = sorted.get(dictionary[i]);
+            }
+            int values = sorted.size();
+            // the pairs (group, value) that occur, numbered in order
+            long[] pair = new long[group.length];
+            for (int i = 0; i < pair.length; i++) {
+                pair[i] = (long) group[i] * values + (codes[i] < 0 ? 0 : rank[codes[i]]);    // a missing text ranks as "", the least
+            }
+            java.util.Map<Long, Integer> number = new HashMap<>();
+            long last = -1;
+            for (long x : pair) {
+                if (x != last) {
+                    number.put(x, 0);
+                    last = x;
                 }
             }
-            return ids.get(a).compareTo(ids.get(b));
+            long[] all = number.keySet().stream().mapToLong(Long::longValue).sorted().toArray();
+            for (int i = 0; i < all.length; i++) {
+                number.put(all[i], i);
+            }
+            last = -1;
+            int now = 0;
+            for (int i = 0; i < pair.length; i++) {
+                if (pair[i] != last) {
+                    last = pair[i];
+                    now = number.get(last);
+                }
+                group[i] = now;
+            }
+            return Math.max(1, all.length);
         }
     }
 }

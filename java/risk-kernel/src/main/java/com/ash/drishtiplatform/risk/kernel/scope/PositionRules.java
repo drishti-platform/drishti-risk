@@ -140,7 +140,7 @@ public final class PositionRules {
 
     /** True when a trade of this status counts on its date (no status: the batch valued it, so it counts). */
     public boolean live(String status) {
-        return status == null || status.isBlank() || live.contains(status.trim().toUpperCase(Locale.ROOT));
+        return status == null || status.isBlank() || live.contains(status) || live.contains(status.trim().toUpperCase(Locale.ROOT));
     }
 
     public List<Rule> rules() {

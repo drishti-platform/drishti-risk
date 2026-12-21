@@ -208,6 +208,28 @@ class VarHotFileTest {
         assertThat(image.vectorBytes()).isEqualTo(built.vectorBytes());
     }
 
+    /** The float64 form of the kept rows is the reference: positions and trades to the bit of the heap book, sums and VaR within float64. */
+    @Test
+    void theFloat64FormOfTheKeptRowsIsTheHeapBook() {
+        VarBook image = SyntheticBank.image(heap, "{}", com.ash.drishtiplatform.risk.kernel.vector.MappedMatrix.Type.FLOAT64);
+        for (int p = 0; p < heap.positionCount(); p++) {
+            assertThat(image.positionVector(p)).as("position " + p).containsExactly(heap.positionVector(p));
+        }
+        for (int o = 0; o < heap.tradeCount(); o++) {
+            double[] want = java.util.Arrays.stream(heap.tradeVector(o)).map(v -> v + 0.0).toArray();   // a position's row is a sum: no -0.0
+            assertThat(java.util.Arrays.stream(image.tradeVector(o)).map(v -> v + 0.0).toArray()).as("trade " + o).containsExactly(want);
+        }
+        for (VarBook.Node n : heap.nodes().values()) {
+            assertThat(image.aggregate(n.id())).as(n.id()).containsExactly(heap.aggregate(n.id()));
+            double[] a = heap.vector(n.members(), sums);
+            double[] b = image.vector(n.members(), sums);
+            for (int j = 0; j < a.length; j++) {
+                assertThat(b[j]).as(n.id()).isCloseTo(a[j], org.assertj.core.data.Offset.offset(1e-12 * (1 + Math.abs(a[j])) * 1_000));
+            }
+        }
+        assertThat(image.vectorBytes()).isEqualTo(2 * SyntheticBank.image(heap, "{}").vectorBytes());
+    }
+
     @Test
     void aTradeAndAPositionReadTheirOwnRows() {
         for (int p = 0; p < heap.positionCount(); p += 11) {

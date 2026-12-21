@@ -2,7 +2,7 @@
 # The market-risk engine of Drishti Risk: historical VaR and ES over supplied scenario P&L, by hierarchy node and by system basket.
 engine: 1
 id: market-risk
-version: 0.2.9
+version: 0.3.0
 title: Market risk
 about: >-
   Historical VaR and expected shortfall over supplied valuations (scenario PVs or P&L vectors), for every node of any number of
@@ -159,7 +159,7 @@ options:
   component-window: { type: int, default: 5, min: 0, max: 50, label: Component VaR half-window, help: Ranks k - h to k + h are averaged. }
   scale-to-var: { type: bool, default: true, label: Scale components to VaR }
   threads: { type: int, default: 4, min: 1, max: 256, label: Summation threads, help: The sums are the same bits at any count. }
-  vector-tier: { type: enum, options: [ heap, mapped ], default: heap, label: Vector rows, help: "The rows as the host's VaR tier keeps them. heap: float64 rows as delivered; mapped: every position one float32 row (the float64 sum of its trades, converted once) and the trades of positions of several trades float32, as a mapped tier's hot file: the host and the engine agree to the bit (R2_CUT_PLAN MC-12). The aggregates of nodes and books stay float64 either way." }
+  vector-tier: { type: enum, options: [ heap, mapped, mapped-double ], default: heap, label: Vector rows, help: "The rows as the host's VaR tier keeps them. heap: float64 rows as delivered; mapped: every position one float32 row (the float64 sum of its trades, converted once) and the trades of positions of several trades float32, as a mapped tier's hot file: the host and the engine agree to the bit (R2_CUT_PLAN MC-12); mapped-double: the same kept file with float64 rows, twice the disk: the reference for mapped. A kept file says which form it holds and is never read as the other. The aggregates of nodes and books stay float64 either way." }
   linear-algebra: { type: enum, options: [ auto, java ], default: auto, label: Linear algebra, help: "auto: the host's OpenBLAS (Drishti Math) for the many-scope sums and the parametric matrix, pure Java when it is missing or does not load (said on the engine card and in the log, never a failed start); java: pure Java always. exact-path true is java too." }
   gemm-min-sets: { type: int, default: 32, min: 2, max: 100000, label: Fewest sets per dgemm, help: "A tile of rows is one OpenBLAS dgemm when it feeds at least this many sets (measured: fewer are faster as Java additions)." }
   gemm-min-density: { type: number, default: 0.25, min: 0.0001, max: 1, label: Least density per dgemm, help: "...and its sets hold at least this share of the tile's (set, row) pairs." }

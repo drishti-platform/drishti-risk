@@ -15,6 +15,7 @@
  */
 package com.ash.drishtiplatform.risk.market.calc;
 
+import com.ash.drishtiplatform.risk.kernel.vector.ParallelSums;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -119,6 +120,11 @@ public final class Columns {
     public int code(String column, int row) {
         int[] c = codes.get(column);
         return c == null ? -1 : c[row];
+    }
+
+    /** A text column's codes, one per row (-1: none), or null when there is no such text column: for a loop over many rows. Read only. */
+    public int[] codeColumn(String column) {
+        return codes.get(column);
     }
 
     public String[] dictionary(String column) {
@@ -314,6 +320,81 @@ public final class Columns {
         double[] out = new double[t.size()];
         for (int i = 0; i < out.length; i++) {
             out[i] = number(t.get(i), row);
+        }
+        return out;
+    }
+
+    /** One text of a row, by the column's place in {@link #textColumns()}; null: none. */
+    @FunctionalInterface
+    public interface TextAt {
+        String text(int column, int row);
+    }
+
+    /** One number of a row, by the column's place in {@link #numberColumns()}; NaN: none. */
+    @FunctionalInterface
+    public interface NumberAt {
+        double number(int column, int row);
+    }
+
+    /**
+     * Columns of {@code rows} rows whose texts and numbers are known, a column at a time and several at once on {@code sums}' threads: the
+     * same codes and dictionaries (each value numbered where it first appears) as {@link Builder} makes of the rows in order.
+     */
+    public static Columns of(int rows, List<String> textColumns, List<String> numberColumns, TextAt texts, NumberAt numbers, ParallelSums sums) {
+        int tn = textColumns.size();
+        int[][] codes = new int[tn][];
+        String[][] dicts = new String[tn][];
+        double[][] values = new double[numberColumns.size()][];
+        List<java.util.concurrent.Callable<Void>> tasks = new ArrayList<>();
+        for (int c = 0; c < tn; c++) {
+            int col = c;
+            tasks.add(() -> {
+                int[] a = new int[rows];
+                Map<String, Integer> pool = new HashMap<>();
+                List<String> dict = new ArrayList<>();
+                String last = null;                                     // rows next to one another often hold one value: not looked up again
+                int lastCode = -1;
+                for (int r = 0; r < rows; r++) {
+                    String t = texts.text(col, r);
+                    if (t == null) {
+                        a[r] = -1;
+                        continue;
+                    }
+                    if (!t.equals(last)) {
+                        Integer code = pool.putIfAbsent(t, dict.size());
+                        if (code == null) {
+                            code = dict.size();
+                            dict.add(t);
+                        }
+                        last = t;
+                        lastCode = code;
+                    }
+                    a[r] = lastCode;
+                }
+                codes[col] = a;
+                dicts[col] = dict.toArray(new String[0]);
+                return null;
+            });
+        }
+        for (int c = 0; c < values.length; c++) {
+            int col = c;
+            tasks.add(() -> {
+                double[] a = new double[rows];
+                for (int r = 0; r < rows; r++) {
+                    a[r] = numbers.number(col, r);
+                }
+                values[col] = a;
+                return null;
+            });
+        }
+        sums.all(tasks);
+        Columns out = new Columns(rows);
+        for (int c = 0; c < tn; c++) {
+            out.codes.put(textColumns.get(c), codes[c]);
+            out.dicts.put(textColumns.get(c), dicts[c]);
+        }
+        for (int c = 0; c < values.length; c++) {
+            out.numbers.put(numberColumns.get(c), values[c]);
         }
         return out;
     }

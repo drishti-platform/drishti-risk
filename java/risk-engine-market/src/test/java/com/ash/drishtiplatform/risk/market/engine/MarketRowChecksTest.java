@@ -60,7 +60,7 @@ class MarketRowChecksTest {
     static String ask(EngineHarness h) {
         try (EngineHarness.Opened s = h.open()) {
             Answer a = s.ask(List.of("headline"), Map.of("scenario-set", "", "window", 0, "currency", "USD"));
-            List<String> notes = a.notes().stream().filter(n -> !n.startsWith("FAILED_TRADES 0:")).toList();
+            List<String> notes = a.notes().stream().filter(n -> !n.startsWith("FAILED_TRADES 0:") && !n.startsWith("ROWS_LEFT_OUT 0:")).toList();
             return "VaR " + a.table("headline").value("VAR", 0) + (notes.isEmpty() ? "" : " " + notes);
         } catch (EngineException e) {
             return e.code() + " " + e.getMessage();
@@ -76,25 +76,32 @@ class MarketRowChecksTest {
     }
 
     @Test
-    void aCurrencyWithoutARateOnTheSetRefusesTheDate() {
-        // without the trade the bank's VaR would read 10 for 30
-        assertThat(ask(date(m -> { }, fx("GBP", FLAT)))).startsWith("ENG-3006")
+    void aCurrencyWithoutARateOnTheSetIsLeftOutCountedAndNamed() {
+        // without the trade the bank's VaR reads 10 for 30, and says so
+        assertThat(ask(date(m -> { }, fx("GBP", FLAT)))).startsWith("VaR 10.0 [ROWS_LEFT_OUT 1: rows of the scenario set HS-4 that cannot be used; they are in no figure: ")
                 .contains("PV-T2", "the trade T2 is in EUR and the scenario set HS-4 has no rates for it (fx-scenario)");
     }
 
     @Test
     void aCurrencyWhoseRatesCannotBeUsedSaysWhy() {
-        assertThat(ask(date(m -> { }, fx("EUR", List.of(1.25, 1.25))))).startsWith("ENG-3006")
+        assertThat(ask(date(m -> { }, fx("EUR", List.of(1.25, 1.25))))).startsWith("VaR 10.0 [ROWS_LEFT_OUT 1: rows of the scenario set HS-4 that cannot be used; they are in no figure: ")
                 .contains("the trade T2 is in EUR and the scenario set HS-4 has no rates for it", "EUR: 2 scenario rates; the scenario set has 4");
     }
 
     @Test
-    void aRowWithoutACurrencyRefusesTheDate() {
-        assertThat(ask(date(m -> m.remove("CURRENCY"), fx("EUR", FLAT)))).startsWith("ENG-3006").contains("the trade T2 has no CURRENCY");
+    void aRowWithoutACurrencyIsLeftOut() {
+        assertThat(ask(date(m -> m.remove("CURRENCY"), fx("EUR", FLAT)))).startsWith("VaR 10.0 [ROWS_LEFT_OUT 1: rows of the scenario set HS-4 that cannot be used; they are in no figure: ").contains("the trade T2 has no CURRENCY");
     }
 
+    /** One rule for a row that cannot be used: left out of every figure, counted and named with its reason; the rest answered. */
     private static void refused(Consumer<Map<String, Object>> t2, String why) {
-        assertThat(ask(date(t2, fx("EUR", FLAT)))).startsWith("ENG-3006").contains(why);
+        assertThat(ask(date(t2, fx("EUR", FLAT)))).startsWith("VaR 10.0 [ROWS_LEFT_OUT 1: rows of the scenario set HS-4 that cannot be used; they are in no figure: ").contains(why).endsWith("]");
+    }
+
+    @Test
+    void aDateNoneOfWhoseRowsCanBeUsedIsRefused() {
+        assertThat(ask(date(m -> { }, fx("GBP", FLAT)).rows("scenario-pv", List.of(pv("T2", "EUR", List.of(84.0, 110.0, 100.0, 100.0))))))
+                .startsWith("ENG-3006").contains("none of its rows can be used, 1 left out, the first: PV-T2: the trade T2 is in EUR");
     }
 
     @Test
@@ -185,8 +192,8 @@ class MarketRowChecksTest {
     }
 
     @Test
-    void aPnlVectorWhoseCurrencyHasNoRatesRefusesTheDate() {
-        assertThat(ask(pnl("EUR", fx("GBP", FLAT)))).startsWith("ENG-3006")
+    void aPnlVectorWhoseCurrencyHasNoRatesIsLeftOut() {
+        assertThat(ask(pnl("EUR", fx("GBP", FLAT)))).startsWith("VaR 10.0 [ROWS_LEFT_OUT 1: rows of the scenario set HS-4 that cannot be used; they are in no figure: ")
                 .contains("PNL-T2: the trade T2 is in EUR and the scenario set HS-4 has no rates for it (fx-scenario)");
     }
 }

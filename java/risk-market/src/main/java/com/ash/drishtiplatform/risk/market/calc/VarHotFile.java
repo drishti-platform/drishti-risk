@@ -40,7 +40,7 @@ import java.util.Map;
  * offset  bytes  field
  * 0       8      magic "DRSHVAR1"
  * 8       4      format version (1)
- * 12      4      flags: bit 0 float32 matrices, bit 1 trade matrix present
+ * 12      4      flags: bit 0 float32 matrices (0: float64, a kept image only), bit 1 trade matrix present
  * 16      4      business date as yyyymmdd
  * 20      4      N, the vector width
  * 24      4      P, positions (rows of PMAT)
@@ -60,9 +60,12 @@ import java.util.Map;
  * Sections: {@code META} (the server's JSON: intake, versions, rules), {@code SCEN} (scenario days), {@code TIDS}, {@code TCOL},
  * {@code PIDS}, {@code PRUN}, {@code PCOL}, {@code BOOK}, {@code NODE}, {@code AKEY}, {@code AGGS} (float64 M x N), {@code TMAP} (trade to
  * TMAT row), {@code CTOT} (a USD book's per-trade-currency totals of every node, float64, {@link CurrencyTotals}; optional), {@code CELL} (format 3:
- * the split positions' count and the cell columns, {@link Cells}),
+ * the split positions' count and the cell columns, {@link Cells}), {@code LEFT} (the rows left out because they cannot be used, optional),
  * {@code PMAT} (float32 P x N, 64-byte aligned), {@code TMAT} (float32 Q x N, 64-byte aligned). Every section carries a CRC32C; the
  * small ones are checked on open, the matrices by {@link #verify}.
+ *
+ * <p>A kept image may hold its {@code PMAT} and {@code TMAT} rows as float64 instead ({@link #write}): the reference the float32 rows are
+ * measured against. The header says which form it is and {@link #open} reads that form only.
  */
 public final class VarHotFile {
 
@@ -76,6 +79,8 @@ public final class VarHotFile {
         return "DRSHVAR1".getBytes(StandardCharsets.US_ASCII);
     }
     static final int HEADER = 256;
+    /** Header flag: the position and trade rows are float32; without it they are float64. */
+    public static final int FLOAT32 = 1;
     /** Header flag: the file holds one shard's rows of a sharded date (its {@code RANG} section says which, DATA_ARCHITECTURE.md#13-var-sharding-how-it-is-built). */
     public static final int RANGE = 4;
     /** Header flag: a shard's skeleton, without its matrices (sent to the members that do not own the shard). */
@@ -83,7 +88,7 @@ public final class VarHotFile {
 
     /** What the header says, read without opening the date (to check a file is the one for the inputs now). */
     public record Header(int version, LocalDate businessDate, int width, int positions, int trades, int aggregates, int tradeRows,
-            String scenarioSet, String digest, String batchId, long writtenAt, long failed) {}
+            String scenarioSet, String digest, String batchId, long writtenAt, long failed, MappedMatrix.Type rows) {}
 
     /** The date's content for {@link #write}: everything the book holds, in hierarchy order. */
     record Content(LocalDate businessDate, String scenarioSet, List<LocalDate> scenarioDates, String[] tradeIds, Columns trades,
@@ -93,9 +98,9 @@ public final class VarHotFile {
 
     private VarHotFile() {}
 
-    private static ByteBuffer header(Content c, int n, int p, int t, int m, int q, int sections, long writtenAt) {
+    private static ByteBuffer header(Content c, MappedMatrix.Type rows, int n, int p, int t, int m, int q, int sections, long writtenAt) {
         ByteBuffer h = ByteBuffer.allocate(HEADER).order(ByteOrder.LITTLE_ENDIAN);
-        h.put(magic()).putInt(c.cellColumns().isEmpty() ? VERSION : VERSION_CELLS).putInt(1 | (q > 0 ? 2 : 0) | (c.range() != null ? RANGE : 0));
+        h.put(magic()).putInt(c.cellColumns().isEmpty() ? VERSION : VERSION_CELLS).putInt((rows == MappedMatrix.Type.FLOAT32 ? FLOAT32 : 0) | (q > 0 ? 2 : 0) | (c.range() != null ? RANGE : 0));
         LocalDate d = c.businessDate();
         h.putInt(d.getYear() * 10_000 + d.getMonthValue() * 100 + d.getDayOfMonth());
         h.putInt(n).putInt(p).putInt(t).putInt(m).putInt(sections);
@@ -145,11 +150,11 @@ public final class VarHotFile {
 
     /**
      * A built book (on the heap, in hierarchy order) written in the hot layout to {@code sink}: the small sections ({@code HEAD} the header
-     * as the file's first 256 bytes), then {@code PMAT} (each position the float64 sum of its trades' rows in ordinal order, narrowed to
-     * float32 once), {@code TMAT} (the trades of positions of several trades, float32) and {@code AGGS} (float64). The rows a book opened
-     * from them ({@link #open(Parts, long)}) reads are those {@link VarBook#withFloat32Rows()} builds: the same bits.
+     * as the file's first 256 bytes), then {@code PMAT} (each position the float64 sum of its trades' rows in ordinal order, narrowed once
+     * when {@code rows} is float32), {@code TMAT} (the trades of positions of several trades, the same type) and {@code AGGS} (float64). The
+     * float32 rows a book opened from them ({@link #open(Parts, long)}) reads are those {@link VarBook#withFloat32Rows()} builds: the same bits.
      */
-    public static void write(Sink sink, VarBook b, String meta, java.time.Clock clock) throws IOException {
+    public static void write(Sink sink, VarBook b, MappedMatrix.Type rows, String meta, java.time.Clock clock) throws IOException {
         Content c = new Content(b.businessDate(), b.scenarioSet(), b.scenarioDates(), b.tradeIdsArray(), b.trades(), b.positionIdsArray(),
                 b.posFromArray(), b.posToArray(), b.positions(), b.bookRanges(), b.nodes(), b.morningAggregates(), b.failed(), null, "", meta,
                 b.currencyTotals(), b.cellColumns(), b.splitPositions(), null);
@@ -172,7 +177,7 @@ public final class VarHotFile {
             }
         }
         List<String> keys = new ArrayList<>(c.aggregates().keySet());
-        ByteBuffer head = header(c, n, p, t, keys.size(), q, 0, clock.millis());
+        ByteBuffer head = header(c, rows, n, p, t, keys.size(), q, 0, clock.millis());
         byte[] hb = new byte[head.remaining()];
         head.get(hb);
         sink.section("HEAD", hb);
@@ -196,14 +201,20 @@ public final class VarHotFile {
             c.cellColumns().forEach(cell::putString);
             sink.section("CELL", cell.bytes());
         }
+        if (!b.leftOut().isEmpty()) {
+            Out left = new Out();
+            left.putInt(b.leftOut().size());
+            b.leftOut().forEach(r -> left.putString(r.input()).putString(r.row()).putString(r.trade()).putString(r.why()));
+            sink.section("LEFT", left.bytes());
+        }
         int[] from = c.posFrom();
         int[] to = c.posTo();
-        sink.matrix("PMAT", p, n, MappedMatrix.Type.FLOAT32, (k, into) -> {
+        sink.matrix("PMAT", p, n, rows, (k, into) -> {
             java.util.Arrays.fill(into, 0.0);
             store.addRangeInto(into, from[k], to[k]);
         });
         if (q > 0) {
-            sink.matrix("TMAT", q, n, MappedMatrix.Type.FLOAT32, (r, into) -> store.copy(tradeOfRow[r], into));
+            sink.matrix("TMAT", q, n, rows, (r, into) -> store.copy(tradeOfRow[r], into));
         }
         Map<String, double[]> agg = c.aggregates();
         sink.matrix("AGGS", keys.size(), n, MappedMatrix.Type.FLOAT64, (r, into) -> System.arraycopy(agg.get(keys.get(r)), 0, into, 0, n));
@@ -241,10 +252,7 @@ public final class VarHotFile {
         Map<String, VarBook.Node> nodes = readNodes(new In(need(parts, "NODE")), bookRange);
         String[] aggKeys = new In(need(parts, "AKEY")).strings();
         In tm = new In(need(parts, "TMAP"));
-        int[] memberRow = new int[tm.getInt()];
-        for (int i = 0; i < memberRow.length; i++) {
-            memberRow[i] = tm.getInt();
-        }
+        int[] memberRow = tm.ints(tm.getInt());
         ByteBuffer ct = parts.section("CTOT");
         CurrencyTotals totals = ct == null ? null : CurrencyTotals.read(new In(ct), h.width());
         List<String> cellColumns = new ArrayList<>();
@@ -257,17 +265,25 @@ public final class VarHotFile {
                 cellColumns.add(cs.getString());
             }
         }
+        List<VarBook.LeftOut> left = new ArrayList<>();
+        ByteBuffer lb = parts.section("LEFT");
+        if (lb != null) {
+            In ls = new In(lb);
+            for (int i = ls.getInt(); i > 0; i--) {
+                left.add(new VarBook.LeftOut(ls.getString(), ls.getString(), ls.getString(), ls.getString()));
+            }
+        }
         int[] posOf = new int[tids.length];
         for (int k = 0; k < pids.length; k++) {
             java.util.Arrays.fill(posOf, from[k], to[k], k);
         }
-        Vectors positions = parts.matrix("PMAT", h.positions(), h.width(), MappedMatrix.Type.FLOAT32);
-        Vectors trades = h.tradeRows() > 0 ? parts.matrix("TMAT", h.tradeRows(), h.width(), MappedMatrix.Type.FLOAT32) : null;
+        Vectors positions = parts.matrix("PMAT", h.positions(), h.width(), h.rows());
+        Vectors trades = h.tradeRows() > 0 ? parts.matrix("TMAT", h.tradeRows(), h.width(), h.rows()) : null;
         Map<String, double[]> agg = new MappedAggregates(parts.matrix("AGGS", aggKeys.length, h.width(), MappedMatrix.Type.FLOAT64),
                 java.util.Arrays.asList(aggKeys));
         Vectors store = new GroupedVectors(positions, trades, posOf, from, to, memberRow);
         return new VarBook(h.businessDate(), h.scenarioSet(), scen, store, tids, tcols, posOf, pids, from, to, pcols, nodes, bookRange, agg,
-                (int) h.failed(), loadMillis, totals, cellColumns, split);
+                (int) h.failed(), loadMillis, totals, cellColumns, split).leaving(left);
     }
 
     private static ByteBuffer need(Parts parts, String name) throws IOException {
@@ -296,10 +312,7 @@ public final class VarHotFile {
 
     private static byte[] ints(int[] values) {
         Out o = new Out();
-        o.putInt(values.length);
-        for (int v : values) {
-            o.putInt(v);
-        }
+        o.putInt(values.length).putInts(values);
         return o.bytes();
     }
 
@@ -324,17 +337,13 @@ public final class VarHotFile {
             for (String v : dict) {
                 o.putString(v);
             }
-            for (int r = 0; r < c.rows(); r++) {
-                o.putInt(c.code(col, r));
-            }
+            o.putInts(c.codeColumn(col));
         }
         List<String> nums = c.numberColumns();
         o.putInt(nums.size());
         for (String col : nums) {
             o.putString(col);
-            for (int r = 0; r < c.rows(); r++) {
-                o.putDouble(c.number(col, r));
-            }
+            o.putDoubles(c.numberColumn(col));
         }
         return o.bytes();
     }
@@ -369,7 +378,7 @@ public final class VarHotFile {
         if (version != VERSION && version != VERSION_CELLS) {
             throw new IllegalArgumentException("hot file format " + version + ", this server reads " + VERSION + " and " + VERSION_CELLS);
         }
-        h.getInt();
+        MappedMatrix.Type rows = (h.getInt() & FLOAT32) != 0 ? MappedMatrix.Type.FLOAT32 : MappedMatrix.Type.FLOAT64;
         int ymd = h.getInt();
         int n = h.getInt();
         int p = h.getInt();
@@ -382,7 +391,7 @@ public final class VarHotFile {
         long written = h.getLong();
         long failed = h.getLong();
         int q = h.getInt();
-        return new Header(version, LocalDate.of(ymd / 10_000, ymd / 100 % 100, ymd % 100), n, p, t, m, q, set, digest, batch, written, failed);
+        return new Header(version, LocalDate.of(ymd / 10_000, ymd / 100 % 100, ymd % 100), n, p, t, m, q, set, digest, batch, written, failed, rows);
     }
 
     private static String text(ByteBuffer h, int width) {
@@ -443,6 +452,20 @@ public final class VarHotFile {
             return this;
         }
 
+        Out putInts(int[] v) {
+            room(Math.multiplyExact(4, v.length));
+            b.asIntBuffer().put(v);
+            b.position(b.position() + 4 * v.length);
+            return this;
+        }
+
+        Out putDoubles(double[] v) {
+            room(Math.multiplyExact(8, v.length));
+            b.asDoubleBuffer().put(v);
+            b.position(b.position() + 8 * v.length);
+            return this;
+        }
+
         /** A text as its UTF-8 length and bytes; null as length -1. */
         Out putString(String s) {
             if (s == null) {
@@ -474,6 +497,20 @@ public final class VarHotFile {
 
         double getDouble() {
             return b.getDouble();
+        }
+
+        int[] ints(int n) {
+            int[] v = new int[n];
+            b.asIntBuffer().get(v);
+            b.position(b.position() + 4 * n);
+            return v;
+        }
+
+        double[] doubles(int n) {
+            double[] v = new double[n];
+            b.asDoubleBuffer().get(v);
+            b.position(b.position() + 8 * n);
+            return v;
         }
 
         String getString() {
@@ -510,20 +547,14 @@ public final class VarHotFile {
                 for (int i = 0; i < dict.length; i++) {
                     dict[i] = getString();
                 }
-                int[] code = new int[rows];
-                for (int r = 0; r < rows; r++) {
-                    code[r] = getInt();
-                }
+                int[] code = ints(rows);
                 dicts.put(col, dict);
                 codes.put(col, code);
             }
             Map<String, double[]> numbers = new LinkedHashMap<>();
             for (int c = getInt(); c > 0; c--) {
                 String col = getString();
-                double[] v = new double[rows];
-                for (int r = 0; r < rows; r++) {
-                    v[r] = getDouble();
-                }
+                double[] v = doubles(rows);
                 numbers.put(col, v);
             }
             return Columns.of(rows, dicts, codes, numbers);

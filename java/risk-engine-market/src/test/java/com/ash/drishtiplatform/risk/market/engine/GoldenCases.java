@@ -217,7 +217,7 @@ final class GoldenCases {
                     book = b.build(sums);
                 }
                 try {
-                    VarHotFile.write(MarketImage.sink(w), book, null, CLOCK);
+                    VarHotFile.write(MarketImage.sink(w), book, com.ash.drishtiplatform.risk.kernel.vector.MappedMatrix.Type.FLOAT32, null, CLOCK);
                 } catch (IOException e) {
                     throw new UncheckedIOException(e);
                 }
