@@ -3,6 +3,10 @@
 
 ## 0.6.0 (unreleased)
 
+- **One rule for a VaR row that cannot be used, shared with the server's own route.** `VarRows` in Drishti Quant decides it for the
+  market-risk engine and for Drishti Banking's own loader alike: a row with no scenario set, a value that is not a number anywhere in its vector
+  (before the VaR window too), a currency not written as its code in capitals (`eur` and `" EUR"` are left out now, `eur` was taken before), or a
+  currency without supplied scenario FX. Both routes leave out the same rows and give the same figures.
 - **Built on Drishti API 1.1.0.** `drishti.engine.version` follows the API the framework ships (1.1.0: a server that reads `engines.python`; the engine
   surface is unchanged, so no engine changes).
 - **The first VaR question of a large date is answered sooner.** The market-risk engine builds a date's book a column at a time and on several

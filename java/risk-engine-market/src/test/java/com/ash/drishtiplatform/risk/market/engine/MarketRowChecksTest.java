@@ -127,6 +127,25 @@ class MarketRowChecksTest {
         refused(m -> m.remove("TRADE_ID"), "PV-T2: the trade null has no TRADE_ID and no POSITION_ID");
     }
 
+    /**
+     * The rule both routes share (VAR_GUIDE.md section 8.4, VarRows): a currency not written as its code, a blank scenario set and a bad value
+     * before the VaR window leave the row out here, as the host's own loader leaves it out; only supplied scenario FX converts a row.
+     */
+    @Test
+    void theRuleBothRoutesShareLeavesTheseRowsOut() {
+        refused(m -> m.put("CURRENCY", "eur"), "the trade T2 has the CURRENCY 'eur' and a currency is its code in capital letters with no spaces");
+        refused(m -> m.put("CURRENCY", " EUR"), "the trade T2 has the CURRENCY ' EUR' and a currency is its code in capital letters with no spaces");
+        refused(m -> m.put("SCENARIO_SET_ID", " "), "the trade T2 has no SCENARIO_SET_ID and its scenario PVs need one (the date's set is HS-4)");
+        // a window of the newest 2 scenarios: a NaN under the first scenario is outside it and still leaves the row out (T1 alone: VaR 2)
+        try (EngineHarness.Opened s = date(m -> m.put("SCENARIO_PV", List.of(Double.NaN, 110.0, 100.0, 100.0)), fx("EUR", FLAT)).open()) {
+            Answer a = s.ask(List.of("headline"), Map.of("scenario-set", "", "window", 2, "currency", "USD"));
+            assertThat(a.table("headline").value("VAR", 0)).isEqualTo(2.0);
+            assertThat(a.notes()).anySatisfy(n -> assertThat(n).startsWith("ROWS_LEFT_OUT 1:").contains("the trade T2 has NaN under the scenario 2026-01-07"));
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+    }
+
     @Test
     void aMissingBasePvAndAnotherLengthAreNamed() {
         refused(m -> m.remove("BASE_PV"), "PV-T2: the trade T2 has no BASE_PV and its scenario PVs need a finite one to give a P&L");
