@@ -127,6 +127,13 @@
 - `static int[] tail(int[], double, int)`
 - `static void addInto(double[], double[])`
 
+## VarRows
+
+- `static String currencyFault(String)`
+- `static boolean convertsRows(String)`
+- `static boolean namesSet(String)`
+- `static int firstNotFinite(double[], int)`
+
 ## VarWhatIfMath
 
 - `static Result of(double[], List, VarCalc, int)`
