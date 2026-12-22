@@ -56,7 +56,7 @@ inputs:
     columns: [ BALANCE_ID, NET, IM_HELD ]
   trade-valuation:
     contract: risk/trade-valuation@1
-    about: Each trade's MtM on the business date (none on the date: the netting sets' stored members' MtM; else its paths' mean at the first grid date stands in).
+    about: "Each trade's MtM on the business date (none on the date: the netting sets' stored members' MtM; else its paths' mean at the first grid date stands in)."
     required: false
     key: [ TRADE_ID ]
     columns: [ TRADE_ID, MTM ]
@@ -282,7 +282,7 @@ outputs:
       - { name: EE, type: number, nullable: false, label: EE, measure: true }
   exposure-run:
     title: The date's simulation run
-    about: One row: the run's id, the number of paths, the grid's dates and its primary dates, as the book holds them.
+    about: "One row: the run's id, the number of paths, the grid's dates and its primary dates, as the book holds them."
     shape: row
     params: [ run, strict ]
     key: [ RUN_ID ]
