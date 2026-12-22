@@ -119,9 +119,10 @@ final class MarketBooks {
                             || !add.usable(day, set, n, MarketDay.PV_INPUT, p, len)) {
                         return;
                     }
-                    ScenarioFx.Rates r = fx.rates(n.text("CURRENCY")).orElse(null);
+                    String written = com.ash.drishtiplatform.quant.var.VarRows.currencyFault(n.text("CURRENCY"));
+                    ScenarioFx.Rates r = written != null ? null : fx.rates(n.text("CURRENCY")).orElse(null);
                     if (r == null) {
-                        add.leave(MarketDay.PV_INPUT, n, noRates(set, fx, n));
+                        add.leave(MarketDay.PV_INPUT, n, written != null ? written : noRates(set, fx, n));
                         return;
                     }
                     ScenarioFx.pnlFromPv(n.number("BASE_PV"), p, len, r, pnl);
@@ -139,9 +140,10 @@ final class MarketBooks {
                             || !add.usable(day, set, n, MarketDay.PNL_INPUT, v, len)) {
                         return;
                     }
-                    ScenarioFx.Rates r = fx.rates(n.text("CURRENCY")).orElse(null);
+                    String written = com.ash.drishtiplatform.quant.var.VarRows.currencyFault(n.text("CURRENCY"));
+                    ScenarioFx.Rates r = written != null ? null : fx.rates(n.text("CURRENCY")).orElse(null);
                     if (r == null) {
-                        add.leave(MarketDay.PNL_INPUT, n, noRates(set, fx, n));
+                        add.leave(MarketDay.PNL_INPUT, n, written != null ? written : noRates(set, fx, n));
                         return;
                     }
                     if (ScenarioFx.USD.equals(r.currency())) {
@@ -205,7 +207,7 @@ final class MarketBooks {
     /** A row of the set, or of no set at all: which set's scenarios its values are of is then unknown ({@link #unusable}). */
     private static boolean ofSet(MarketDay.ScenarioSet set, MarketRows.Row n) {
         String own = n.text("SCENARIO_SET_ID");
-        return own == null || own.equals(set.id());
+        return !com.ash.drishtiplatform.quant.var.VarRows.namesSet(own) || own.equals(set.id());
     }
 
     /**
@@ -221,7 +223,7 @@ final class MarketBooks {
         if (tradeKey(n) == null) {
             return "has no TRADE_ID and no POSITION_ID and every row needs one of them";
         }
-        if (n.text("SCENARIO_SET_ID") == null) {
+        if (!com.ash.drishtiplatform.quant.var.VarRows.namesSet(n.text("SCENARIO_SET_ID"))) {
             return "has no SCENARIO_SET_ID and its " + what + " need one (the date's set is " + set.id() + ")";
         }
         if (length < 0) {
@@ -237,16 +239,9 @@ final class MarketBooks {
             return (Double.isNaN(n.number("BASE_PV")) ? "has no BASE_PV" : "has the BASE_PV " + n.number("BASE_PV")) + " and its " + what
                     + " need a finite one to give a P&L";
         }
-        double sum = 0;
-        for (int j = 0; j < length; j++) {
-            sum += v[j] * 0;                                            // 0 for finite numbers, NaN once one is not
-        }
-        if (sum == 0) {
+        int j = com.ash.drishtiplatform.quant.var.VarRows.firstNotFinite(v, length);   // the whole vector, inside the window or not
+        if (j < 0) {
             return null;
-        }
-        int j = 0;
-        while (Double.isFinite(v[j])) {
-            j++;
         }
         return "has " + v[j] + " under the scenario " + set.dates().get(j) + " of the set " + set.id() + " and every scenario needs a finite number";
     }
@@ -256,10 +251,7 @@ final class MarketBooks {
 
     /** Why a row whose currency has no rates on the set cannot be used: its P&amp;L in USD is unknown. */
     private static String noRates(MarketDay.ScenarioSet set, ScenarioFx fx, MarketRows.Row n) {
-        String ccy = n.text("CURRENCY");
-        if (ccy == null) {
-            return "has no CURRENCY and its values on the set " + set.id() + " need one";
-        }
+        String ccy = n.text("CURRENCY");                                   // never null here: VarRows.currencyFault leaves such a row out first
         String note = fx.notes().stream().filter(x -> x.regionMatches(true, 0, ccy + ":", 0, ccy.length() + 1)).findFirst().orElse(null);
         return "is in " + ccy + " and the scenario set " + set.id() + " has no rates for it (fx-scenario)" + (note == null ? "" : "; " + note);
     }
