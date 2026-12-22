@@ -36,13 +36,11 @@ import java.util.Map;
  * The exposure what-if (EXPOSURE_GUIDE.md section 18.7) as Drishti's exposure route computes it. Method {@code paths} (exact): each
  * candidate's MtM on every path of the run ({@code COPY_OF} a booked trade scaled by {@code FACTOR}, or the supplied {@code MTM}) added to
  * its netting set path by path by the moved {@link ExposureWhatIfMath}; a candidate joins a netting set the scope covers whole, or none.
- * Method {@code addon} (the conservative proxy): each candidate a netting set of its own, uncollateralised, {@code max(MTM, 0) + z_q SF d
- * delta sqrt(min(t, M))} on the scope's own profile (SA-CCR's supervisory factors, CRE52). The engine prices nothing.
+ * Method {@code addon} (the conservative proxy): each candidate a netting set of its own, uncollateralised, {@code max(MTM, 0) + z_q x
+ * SA_CCR_SCALE x sqrt(min(t, M))} on the scope's own profile, where {@code SA_CCR_SCALE = SF d |delta|} is given with the candidate (the SA-CCR
+ * module's answer, asked by the caller): this engine holds no SA-CCR parameter. The engine prices nothing.
  */
 final class CcrWhatIf {
-
-    /** SA-CCR's supervisory factors by asset class (CRE52; single-name credit at an A rating). */
-    static final Map<String, Double> SF = Map.of("rates", 0.005, "fx", 0.04, "credit", 0.0054, "equity", 0.32, "commodity", 0.18);
 
     /** The most netting sets one what-if's candidates join (each read whole). */
     static final int MAX_SETS = 50;
@@ -88,7 +86,7 @@ final class CcrWhatIf {
     }
 
     /** The proxy, exactly as Drishti's in-tree addon method sums it. */
-    private Done addon(ExposureBook b, ExposureCalc.Result base, Table t, double q, String canonical) {
+    private Done addon(ExposureBook b, ExposureCalc.Result base, Table t, double q, String canonical) throws EngineException {
         ExposureGrid g = b.grid();
         ExposureMath.Stats st = base.stats;
         int qa = st.at(q);
@@ -99,15 +97,17 @@ final class CcrWhatIf {
         double longest = 0;
         for (int c = 0; c < t.rows(); c++) {
             double mtm = num(t, "MTM0", c, 0);
-            double notional = Math.abs(num(t, "NOTIONAL", c, 0));
-            double delta = num(t, "DELTA", c, 1);
-            String cls = factor(text(t, "ASSET_CLASS", c));
+            double scale = num(t, "SA_CCR_SCALE", c, Double.NaN);
+            if (!Double.isFinite(scale) || scale < 0) {
+                String id = text(t, "ID", c);
+                throw new EngineException("RSK-3167", Kind.REFUSED, "method addon takes each candidate's SA-CCR scale (SA_CCR_SCALE: the supervisory "
+                        + "factor x the adjusted notional x |delta|, the SA-CCR module's answer): " + (id == null ? "candidate " + (c + 1) : id) + " has none");
+            }
             double m = num(t, "LIFE_YEARS", c, 1);
             longest = Math.max(longest, m);
-            double dAdj = cls.equals("rates") ? notional * (1 - Math.exp(-0.05 * m)) / 0.05 : notional;
             for (int i = 0; i < times.length; i++) {
                 double alive = times[i] <= m ? 1 : 0;
-                double spread = SF.get(cls) * dAdj * Math.abs(delta) * Math.sqrt(Math.min(times[i], m));
+                double spread = scale * Math.sqrt(Math.min(times[i], m));
                 addPfe[i] += alive * (Math.max(mtm, 0) + zq * spread);
                 addEe[i] += alive * (Math.max(mtm, 0) + spread / Math.sqrt(2 * Math.PI));
             }
@@ -264,24 +264,6 @@ final class CcrWhatIf {
 
     private static String tenor(ExposureGrid g, int i) {
         return i >= 0 && i < g.primaryCount() ? g.tenor(g.primaryAt(i)) : null;
-    }
-
-    /** The factor class of an asset class as the trades name it (Rates, FX, Credit, Equity, Commodity and their kin). */
-    static String factor(String assetClass) {
-        String a = assetClass == null ? "" : assetClass.trim().toLowerCase(Locale.ROOT);
-        if (a.contains("fx") || a.contains("foreign")) {
-            return "fx";
-        }
-        if (a.contains("credit")) {
-            return "credit";
-        }
-        if (a.contains("equity") || a.contains("structured")) {
-            return "equity";
-        }
-        if (a.contains("commodity")) {
-            return "commodity";
-        }
-        return "rates";
     }
 
     /** The standard normal quantile (Acklam's approximation; |error| below 1.2e-9 over (0, 1)), as Drishti's addon method takes it. */

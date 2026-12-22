@@ -15,4 +15,5 @@ codes:
   - { code: RSK-3162, kind: REFUSED, meaning: "a what-if candidate copies a trade without paths" }
   - { code: RSK-3163, kind: REFUSED, meaning: "a what-if candidate carries no paths" }
   - { code: RSK-3164, kind: REFUSED, meaning: "a what-if joins more netting sets than the engine reads whole" }
+  - { code: RSK-3167, kind: REFUSED, meaning: "a candidate of the addon method carries no SA-CCR scale (SA_CCR_SCALE, the SA-CCR module's answer)" }
   - { code: RSK-3166, kind: REFUSED, meaning: "a what-if candidate joins a netting set the scope does not cover whole" }

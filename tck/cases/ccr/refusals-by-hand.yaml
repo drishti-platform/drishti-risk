@@ -96,3 +96,8 @@ cases:
     request: { outputs: [ exposure-what-if ], params: { scope: BANK, confidence: 0.95, collateral: "", method: paths, candidates: [ { ID: C1, COPY_OF: T1, FACTOR: 1, NETTING_SET: NS-9 } ] }, visibility: { exposure-path: all }, seed: 0 }
     expect: { refused: RSK-3166 }
 
+  - id: an-addon-candidate-without-its-sa-ccr-scale
+    source: "by hand: the method addon reads each candidate's SA-CCR scale (SA_CCR_SCALE, the SA-CCR module's answer); a candidate without it is refused, never given a factor"
+    request: { outputs: [ exposure-what-if ], params: { scope: BANK, confidence: 0.95, collateral: "", method: addon, candidates: [ { ID: C1, ASSET_CLASS: FX, NOTIONAL: 100.0, DELTA: 1.0, MTM0: 0.0, LIFE_YEARS: 1.0 } ] }, visibility: { exposure-path: all }, seed: 0 }
+    expect: { refused: RSK-3167 }
+
