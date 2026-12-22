@@ -58,7 +58,7 @@
     <slf4j.version>2.0.20</slf4j.version>
     <!-- K3 exemption (java/SPLIT_EXEMPTIONS.md): the moved code still reads YAML and JSON with Jackson; K4/K5 replace it -->
     <jackson.version>2.23.1</jackson.version>
-    <drishti.lake.version>0.11.0</drishti.lake.version>
+    <drishti.lake.version>0.11.1</drishti.lake.version>
     <!-- drishti-math: the BLAS seam and the native OpenBLAS (M4). Exact pin, one property. Released as 0.3.0 -->
     <drishti.math.version>0.3.0</drishti.math.version>
   </properties>

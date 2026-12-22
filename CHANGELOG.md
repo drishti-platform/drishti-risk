@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
-## 0.6.0 (unreleased)
+## 0.6.0 (2026-12-22)
 
 - **The counterparty engine's add-on what-if takes its supervisory scale from the SA-CCR module.** Method `addon` no longer holds a
   table of SA-CCR supervisory factors: each candidate carries `SA_CCR_SCALE` (the supervisory factor × the adjusted notional × |delta|), which
