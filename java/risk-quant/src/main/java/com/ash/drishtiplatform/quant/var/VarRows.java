@@ -50,11 +50,11 @@ public final class VarRows {
 
     /**
      * Why a row's currency cannot be used as written, or null: a currency is its code in capital letters with no spaces ({@code EUR}, never
-     * {@code eur} or {@code " EUR"}). No currency at all is the caller's rule.
+     * {@code eur} or {@code " EUR"}). No currency at all leaves the row out too: it is never taken as USD.
      */
     public static String currencyFault(String currency) {
         if (currency == null) {
-            return null;
+            return "has no CURRENCY and its values need one";           // never taken as USD: the row is left out and counted
         }
         boolean spaces = currency.isEmpty() || currency.chars().anyMatch(Character::isWhitespace);
         if (!spaces && currency.equals(currency.toUpperCase(Locale.ROOT))) {

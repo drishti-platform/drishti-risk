@@ -33,7 +33,7 @@ class VarRowsTest {
     @Test
     void aCurrencyIsItsCodeInCapitalsWithoutSpaces() {
         assertThat(VarRows.currencyFault("EUR")).isNull();
-        assertThat(VarRows.currencyFault(null)).as("no currency: the caller's rule").isNull();
+        assertThat(VarRows.currencyFault(null)).as("no currency: left out, never taken as USD").isEqualTo("has no CURRENCY and its values need one");
         for (String bad : new String[] {"eur", "Eur", " EUR", "EUR ", "E UR", ""}) {
             assertThat(VarRows.currencyFault(bad)).as(bad).contains("'" + bad + "'", "capital letters with no spaces");
         }

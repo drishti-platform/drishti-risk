@@ -251,10 +251,7 @@ final class MarketBooks {
 
     /** Why a row whose currency has no rates on the set cannot be used: its P&amp;L in USD is unknown. */
     private static String noRates(MarketDay.ScenarioSet set, ScenarioFx fx, MarketRows.Row n) {
-        String ccy = n.text("CURRENCY");
-        if (ccy == null) {
-            return "has no CURRENCY and its values on the set " + set.id() + " need one";
-        }
+        String ccy = n.text("CURRENCY");                                   // never null here: VarRows.currencyFault leaves such a row out first
         String note = fx.notes().stream().filter(x -> x.regionMatches(true, 0, ccy + ":", 0, ccy.length() + 1)).findFirst().orElse(null);
         return "is in " + ccy + " and the scenario set " + set.id() + " has no rates for it (fx-scenario)" + (note == null ? "" : "; " + note);
     }
