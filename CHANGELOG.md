@@ -3,6 +3,10 @@
 
 ## 0.6.0 (unreleased)
 
+- **The counterparty engine's add-on what-if takes its supervisory scale from the SA-CCR module.** Method `addon` no longer holds a
+  table of SA-CCR supervisory factors: each candidate carries `SA_CCR_SCALE` (the supervisory factor × the adjusted notional × |delta|), which
+  Drishti Banking asks the SA-CCR module for. A candidate without it is refused (`RSK-3167`), never given a factor. The profile is computed as
+  before and gives the same figures, bit for bit, for the same scale.
 - **One rule for a VaR row that cannot be used, shared with the server's own route.** `VarRows` in Drishti Quant decides it for the
   market-risk engine and for Drishti Banking's own loader alike: a row with no scenario set, a value that is not a number anywhere in its vector
   (before the VaR window too), no CURRENCY, a currency not written as its code in capitals (`eur` and `" EUR"` are left out now, `eur` was taken
