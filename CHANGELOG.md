@@ -20,11 +20,11 @@
   every member row of the basket, resolved on the whole book, is theirs (a mixed basket or another desk's has no row). Kit cases for each, with
   the other desk's rows changed.
 - **Built on Drishti API 1.2.0** (engine API 0.1.12): a request without grants is refused (`ENG-4001`); the kit's `grants-by-hand` cases.
+- **Documentation checked against the code:** what the counterparty engine answers, the Quant packages and the list of what the code still carries from
+  its first host are brought up to date.
 
 ## 0.6.0 (2026-12-29)
 
-- **Documentation checked against the code:** what the counterparty engine answers, the Quant packages and the list of what the code still carries from
-  its first host are brought up to date.
 - **The counterparty engine's add-on what-if takes its supervisory scale from the SA-CCR module.** Method `addon` no longer holds a
   table of SA-CCR supervisory factors: each candidate carries `SA_CCR_SCALE` (the supervisory factor × the adjusted notional × |delta|), which
   Drishti Banking asks the SA-CCR module for. A candidate without it is refused (`RSK-3167`), never given a factor. The profile is computed as
