@@ -689,7 +689,7 @@ outputs:
     title: The system baskets' VaR limits
     about: "The var-limit rows of hierarchy PORTFOLIO, by basket id, in the reporting currency (USD as given; another currency over its base rate, as the nodes' limits). A caller with node grants gets a basket's row only when every member row of the basket, resolved on the whole book, is one they see."
     params: [ scenario-set, window, currency ]
-    optional: [ var-limit, pnl-vector, scenario-pv, system-basket ]   # a limited caller: the whole book resolves which baskets are wholly theirs
+    optional: [ var-limit, pnl-vector, system-basket ]   # a limited caller: the whole book resolves which baskets are wholly theirs
     key: [ BASKET_ID ]
     columns:
       - { name: BASKET_ID, type: string, nullable: false, label: Basket }
