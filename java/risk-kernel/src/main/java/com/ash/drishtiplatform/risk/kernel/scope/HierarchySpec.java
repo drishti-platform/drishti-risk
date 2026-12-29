@@ -56,7 +56,7 @@ public record HierarchySpec(String id, String title, List<String> levels, List<S
     public static final String ROOT_LEVEL = "bank";
     /** The value a (Blank) node stands for in its path id: reserved, never a real level value. */
     public static final String BLANK = "~";
-    /** The name of a (Blank) node when neither the hierarchy nor the server sets one: Power BI's. */
+    /** The name of a (Blank) node when neither the hierarchy nor the server sets one. */
     public static final String DEFAULT_EMPTY_LABEL = "(Blank)";
     /** The scope words of the engines: a hierarchy's word must be none of them. */
     public static final Set<String> RESERVED = Set.of("BANK", "LE", "DIV", "DESK", "BOOK", "NODE", "POS", "TRD", "CPTY", "PORT", "BASKET",
