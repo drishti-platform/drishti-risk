@@ -234,6 +234,9 @@ public final class MarketSession implements Session, Explaining {
     @Override
     public Answer ask(Request request, Control control) throws EngineException {
         engine.running();
+        for (String out : request.outputs()) {
+            MarketGrants.admit(request, out);                           // no grants: refused; a limited caller is not given what the grants do not cut
+        }
         enter();
         try {
             return engine.meter().measure(() -> answer(request, control), Math.max(0, day.vectorRows()), 0);
@@ -451,7 +454,10 @@ public final class MarketSession implements Session, Explaining {
         for (MarketBooks.Key k : sc == null ? List.<MarketBooks.Key>of() : sc.keys) {
             MarketBooks.Built b = k.matured() ? null : books.get(k);
             if (b != null) {
-                boolean own = seesAll(see) || !ALL.equals(k.visibility());
+                boolean own = seesAll(see) && !MarketGrants.limited(request) || !ALL.equals(k.visibility());
+                if (!own && MarketGrants.limited(request)) {
+                    continue;                                           // the book of every row: what it left out is no limited caller's to hear (8.6 rule 8)
+                }
                 if (own) {
                     bySet.merge(k.set(), b.book().failed(), Math::max); // the same rows whatever the window and the currency
                 }
@@ -697,6 +703,14 @@ public final class MarketSession implements Session, Explaining {
     /** The book of a request (of {@code over} when given: the stress set), built once per key. Null when the reporting currency has no FX. */
     MarketBooks.Built book(Request request, Control control, MarketDay.ScenarioSet over) throws EngineException {
         Filter[] see = visibility(request);
+        com.ash.drishtiplatform.api.engine.Visibility.Grants g = MarketGrants.of(request);
+        if (!g.all()) {                                                 // a limited caller's book holds their rows only (8.6 rule 8)
+            MarketBooks.Built all = over == null ? allBook(request, control, "USD") : allBook(request, control, "USD", over);
+            if (all == null) {
+                return null;
+            }
+            see = MarketGrants.narrowed(see, g, all.book());
+        }
         // a caller who sees every row shares the book of every row (one book, the visibility a selection: EN-63)
         String signature = see[0] == Filter.ALL && see[1] == Filter.ALL ? ALL : request.visibility().signature();
         return book(request, control, over, see, signature,
@@ -739,7 +753,7 @@ public final class MarketSession implements Session, Explaining {
             return bookOf(request, control, over, see, signature, currency, matured);
         } catch (EngineException e) {
             // the date is checked over every row whoever asks; what the check found is named only to a viewer who sees every row
-            throw seesAll(visibility(request)) ? e : MarketRunChecks.unnamed(e, day.date);
+            throw seesAll(visibility(request)) && !MarketGrants.limited(request) ? e : MarketRunChecks.unnamed(e, day.date);
         }
     }
 
@@ -959,6 +973,7 @@ public final class MarketSession implements Session, Explaining {
     @Override
     public Explanation explain(Request request, Cell cell, Control control) throws EngineException {
         engine.running();
+        MarketGrants.admit(request, cell.output());
         enter();
         try {
             return explainRead(request, cell, control);
@@ -1056,6 +1071,9 @@ public final class MarketSession implements Session, Explaining {
     @Override
     public void workbook(Request request, OutputStream out, Control control) throws EngineException, IOException {
         engine.running();
+        for (String o : request.outputs()) {
+            MarketGrants.admit(request, o);
+        }
         enter();
         try {
             workbookRead(request, out, control);

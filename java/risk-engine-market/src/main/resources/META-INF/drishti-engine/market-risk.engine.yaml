@@ -10,7 +10,7 @@ about: >-
   currency asked. The engine never prices: a missing input is an answer naming what is not found.
 publisher: { id: com.ash.drishtiplatform.risk, name: Drishti Risk }
 product: drishti-risk-market
-api: "0.1.10"
+api: "0.1.12"
 platform: { tools: "1.1", math: "0.3" }
 codes: RSK
 snapshot:
@@ -602,7 +602,7 @@ outputs:
       - { name: CONTRIBUTION, type: number, nullable: false, label: Contribution, measure: true }
   scope-index:
     title: The rows a scope is resolved over
-    about: One row per trade (or position sent whole) of the date's book of every row, in the book's canonical order; ORDINAL is what a row set names. The host resolves every scope kind over it (EN-68).
+    about: One row per trade (or position sent whole) of the date's book of every row, in the book's canonical order; ORDINAL is what a row set names. The host resolves every scope kind over it (EN-68). A caller who does not see every row gets their visible rows only (ordinals stay those of the whole book); scope-nodes then lists the nodes with one of their rows, scope-positions and scope-position-values the positions they see one by one.
     params: [ scenario-set, window ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
@@ -694,6 +694,17 @@ outputs:
     columns:
       - { name: BASKET_ID, type: string, nullable: false, label: Basket }
       - { name: LIMIT, type: number, nullable: true, label: Limit (reporting currency) }
+  scope-visible:
+    title: The rows the caller sees
+    about: "The caller's two row sets over scope-index (ENGINE_SPEC 8.6 rule 8): visible (their row rules and the members of their granted nodes, any level) and positions (of those, the members of the nodes granted at positions level: the rows they may see one by one). RUNS are from, to pairs of ordinals; ROWS how many. A caller who sees every row gets every row in both."
+    params: [ scenario-set, window ]
+    needs: [ scenario-set, fx-scenario ]
+    needs-any: [ pnl-vector, scenario-pv ]
+    key: [ KIND ]
+    columns:
+      - { name: KIND, type: string, nullable: false, label: Set }
+      - { name: ROWS, type: integer, nullable: false, label: Rows }
+      - { name: RUNS, type: list, nullable: false, label: Rows (from, to pairs) }
   scope-var:
     title: VaR and ES of a row set
     about: "The VaR and ES of the rows named (any scope the host resolved), seen through the caller's visibility; a node whole takes its stored aggregate, anything else the planner's sum. PNL is the summed scenario P&L (the scope's path). Through a lens (stressed, horizon, ten-day-method, lens-confidence, lens-es-confidence) the rows are summed on the lens's scenario set and the figures read from that 1-day vector as node-var-horizon reads a node's (Drishti's in-tree lens of a scope): PNL is then the lens's vector (times the square root of 10, or the overlapping 10-day sums) and VAR_SCENARIO its index. With matured the scope's matured records (the node's, or matured-rows) are added to the 1-day vector before the lens (MEMBERS and HIDDEN the official rows'); scope-path the same."
@@ -703,7 +714,7 @@ outputs:
     key: [ MEMBERS ]
     columns:
       - { name: MEMBERS, type: integer, nullable: false, label: Members }
-      - { name: HIDDEN, type: integer, nullable: false, label: Rows the caller may not see }
+      - { name: HIDDEN, type: integer, nullable: false, label: Rows the caller may not see (0 for a caller who does not see every row) }
       - { name: VAR, type: number, nullable: false, label: VaR, measure: true }
       - { name: ES, type: number, nullable: false, label: Expected shortfall, measure: true }
       - { name: VAR_SCENARIO, type: integer, nullable: true, label: VaR scenario }
@@ -717,7 +728,7 @@ outputs:
     key: [ MEMBERS ]
     columns:
       - { name: MEMBERS, type: integer, nullable: false, label: Members }
-      - { name: HIDDEN, type: integer, nullable: false, label: Rows the caller may not see }
+      - { name: HIDDEN, type: integer, nullable: false, label: Rows the caller may not see (0 for a caller who does not see every row) }
       - { name: VAR, type: number, nullable: false, label: VaR, measure: true }
       - { name: ES, type: number, nullable: false, label: Expected shortfall, measure: true }
       - { name: VAR_SCENARIO, type: integer, nullable: true, label: VaR scenario }
@@ -814,7 +825,7 @@ outputs:
     key: [ MEMBERS ]
     columns:
       - { name: MEMBERS, type: integer, nullable: false, label: Members }
-      - { name: HIDDEN, type: integer, nullable: false, label: Rows the caller may not see }
+      - { name: HIDDEN, type: integer, nullable: false, label: Rows the caller may not see (0 for a caller who does not see every row) }
       - { name: SCENARIOS, type: integer, nullable: false, label: Scenarios }
       - { name: MU, type: number, nullable: false, label: Mean P&L }
       - { name: SIGMA, type: number, nullable: false, label: Standard deviation, measure: true }
@@ -878,7 +889,7 @@ outputs:
       - { name: COMPONENT_VAR, type: number, nullable: true, label: Component VaR }
       - { name: COMPONENT_ES, type: number, nullable: true, label: Component ES }
       - { name: STRESSED_VAR, type: number, nullable: true, label: Stressed VaR (worst window) }
-capabilities: [ explain, workbook ]
+capabilities: [ explain, workbook, grants ]
 limits:
   memory: { fixed-bytes: 16777216, per-row-bytes: { scenario-pv: 4400, pnl-vector: 4400, fx-scenario: 4200 } }
   cancel-latency: 1s

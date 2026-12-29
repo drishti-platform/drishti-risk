@@ -1,6 +1,23 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
+## Unreleased
+
+- **The market-risk engine applies a person's VaR node limits itself.** The engine declares that it reads node grants (capability `grants`) and is
+  given each caller's nodes by the server. A limited caller's answer depends on the rows they may see and on nothing else: the figures of a node
+  and of its ancestors are the sums of their rows (their own book of their rows), another desk's rows can change, disappear or double without one
+  byte of their answer moving, a node with none of their rows is answered as one the date lacks, and the scope lists (`scope-index`, `scope-nodes`,
+  `scope-positions`, `scope-position-values`) hold their rows and nodes only, at the whole book's ordinals. Node limits and row rules together are
+  the intersection.
+- **No count of the rows a person may not see.** `HIDDEN` reads 0 for any caller who does not see every row (node limits or a row rule): the count
+  moved with another desk's trades.
+- **Single positions and trades follow the level.** Parts that are single positions or trades of a node granted at `aggregate` level are refused in
+  fixed words (`ENG-4003`), naming no id and no count; outputs the grants do not cut (official history, backtests, statistics, reports, stress
+  windows, sensitivities, FRTB, baskets, matured records) are refused to a limited caller.
+- **`scope-visible`**: the caller's visible rows and the rows they see one by one, as runs of the whole book's ordinals, for a host that shares
+  one copy of a date's structure and cuts it for each person.
+- **Built on Drishti API 1.2.0** (engine API 0.1.12): a request without grants is refused (`ENG-4001`); the kit's `grants-by-hand` cases.
+
 ## 0.6.0 (unreleased)
 
 - **The counterparty engine's add-on what-if takes its supervisory scale from the SA-CCR module.** Method `addon` no longer holds a
