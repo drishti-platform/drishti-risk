@@ -4,7 +4,7 @@
 suite: market-risk/grants-by-hand
 engine: market-risk
 since: "0.1.12"
-description: A caller granted desk A at positions or aggregate level; the same answers when desk B's rows change; no count of hidden rows; single trades refused at aggregate level; an unknown node granted sees nothing; basket limits only of wholly visible baskets; the replayed history of their rows.
+description: A caller granted desk A at positions or aggregate level; the same answers when desk B's rows change; no count of hidden rows; single trades refused at aggregate level; an unknown node granted sees nothing; basket limits only of wholly visible baskets, on a vector-fed and on a PV-fed book; the replayed history of their rows.
 given:
   snapshot: { date: "2026-01-13" }
   options:
@@ -137,6 +137,34 @@ cases:
             - { VECTOR_ID: V1, SCENARIO_SET_ID: HS-4, POSITION_ID: P1, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PNL: [ -10, 5, 3, -2 ] }
             - { VECTOR_ID: V2, SCENARIO_SET_ID: HS-4, POSITION_ID: P2, TRADE_STATUS: NEW, CURRENCY: USD, DESK: B, TT_BOOK: B1, PNL: [ 8, -16, 2, 12 ] }
             - { VECTOR_ID: V3, SCENARIO_SET_ID: HS-4, POSITION_ID: P3, TRADE_STATUS: NEW, CURRENCY: USD, DESK: B, TT_BOOK: B2, PNL: [ -50, -50, -50, -50 ] }
+        var-limit:
+          rows:
+            - { LIMIT_ID: L1, HIERARCHY: PORTFOLIO, NODE_ID: PF-A, LIMIT_VAR: 30 }
+            - { LIMIT_ID: L2, HIERARCHY: PORTFOLIO, NODE_ID: PF-MIX, LIMIT_VAR: 50 }
+            - { LIMIT_ID: L3, HIERARCHY: PORTFOLIO, NODE_ID: PF-B, LIMIT_VAR: 20 }
+        system-basket:
+          rows:
+            - { PORTFOLIO_ID: PF-A, NAME: Desk A basket, TYPE: HIERARCHY, OWNER: risk, SCOPE: "NODE:MGMT~A" }
+            - { PORTFOLIO_ID: PF-MIX, NAME: Both desks, TYPE: BASKET, OWNER: risk, SCOPE: "POS:P1,P2" }
+            - { PORTFOLIO_ID: PF-B, NAME: Desk B basket, TYPE: HIERARCHY, OWNER: risk, SCOPE: "NODE:MGMT~B" }
+    request:
+      outputs: [ scope-limits ]
+      params: { scenario-set: "", window: 0, currency: USD }
+      visibility: { scenario-pv: all, pnl-vector: all, grants: { "MGMT~A": positions } }
+      seed: 0
+    expect:
+      status: complete
+      tables: { scope-limits: { columns: [ BASKET_ID, LIMIT ], rows: [ [ PF-A, 30 ] ] } }
+
+  - id: a-basket-limit-on-a-pv-fed-book
+    source: "scope-limits for a limited caller on a site fed by scenario PVs (no P&L vectors): the whole book the baskets are resolved on is built of the scenario-pv rows, so PF-A (desk A) shows its 30 and PF-MIX and PF-B have no row, as on the vector-fed book; without scenario-pv the book holds no row and no basket is wholly theirs"
+    given:
+      inputs:
+        pnl-vector: absent
+        scenario-pv:
+          rows:
+            - { SCENARIO_PV_ID: S1, SCENARIO_SET_ID: HS-4, POSITION_ID: P1, TRADE_STATUS: NEW, CURRENCY: USD, BASE_PV: 100, DESK: A, TT_BOOK: A1, SCENARIO_PV: [ 90, 105, 103, 98 ] }
+            - { SCENARIO_PV_ID: S2, SCENARIO_SET_ID: HS-4, POSITION_ID: P2, TRADE_STATUS: NEW, CURRENCY: USD, BASE_PV: 100, DESK: B, TT_BOOK: B1, SCENARIO_PV: [ 104, 92, 101, 106 ] }
         var-limit:
           rows:
             - { LIMIT_ID: L1, HIERARCHY: PORTFOLIO, NODE_ID: PF-A, LIMIT_VAR: 30 }

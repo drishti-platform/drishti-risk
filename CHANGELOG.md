@@ -19,6 +19,9 @@
   `scope-matured-index` lists the matured rows they see (at the whole matured book's ordinals); `scope-limits` gives a basket's limit only when
   every member row of the basket, resolved on the whole book, is theirs (a mixed basket or another desk's has no row). Kit cases for each, with
   the other desk's rows changed.
+- **`scope-limits` declares the scenario PVs it reads for a limited caller.** The whole book a limited caller's baskets are resolved on is
+  built of the P&L vectors or of the scenario PVs, so `scope-limits` lists `scenario-pv` among its optional inputs beside `pnl-vector`; a kit case
+  shows a limited caller's basket limits on a PV-fed book.
 - **Built on Drishti API 1.2.0** (engine API 0.1.12): a request without grants is refused (`ENG-4001`); the kit's `grants-by-hand` cases.
 - **Documentation checked against the code:** what the counterparty engine answers, the Quant packages and the list of what the code still carries from
   its first host are brought up to date.
