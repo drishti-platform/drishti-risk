@@ -96,7 +96,7 @@ cases:
       seed: 0
     expect:
       status: complete
-      tables: { scope-visible: { subset: true, columns: [ KIND, ROWS ], rows: [ [ visible, 1 ], [ positions, 0 ] ] } }
+      tables: { scope-visible: { subset: true, columns: [ KIND, ROWS ], rows: [ [ positions, 0 ], [ visible, 1 ] ] } }
 
   - id: single-trades-at-aggregate-are-refused
     source: "8.6 rule 8: a node granted at aggregate level shows no single position or trade, in fixed words"
