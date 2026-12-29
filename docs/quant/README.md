@@ -39,7 +39,7 @@ licence: proprietary (LICENSE)
 
 | Package | Classes |
 |---|---|
-| `quant.var` | `VarMath` (ranks, rules, ES, components), `VarCalc` (settings, measures, contributions, histogram), `VarLens` (horizons, confidences), `StressWindows`, `VarWhatIfMath`, `Backtest` (exceptions, zones, Kupiec, Christoffersen), `ParametricVar`, `WeightedVar` (weighted and age-weighted VaR and ES, volatility scaling), `ParametricForms` (Student t, Cornish-Fisher, the normal portfolio form) |
+| `quant.var` | `VarMath` (ranks, rules, ES, components), `VarCalc` (settings, measures, contributions, histogram), `VarLens` (horizons, confidences), `VarRows` (the one rule for a row that cannot be used), `StressWindows`, `VarWhatIfMath`, `Backtest` (exceptions, zones, Kupiec, Christoffersen), `ParametricVar`, `WeightedVar` (weighted and age-weighted VaR and ES, volatility scaling), `ParametricForms` (Student t, Cornish-Fisher, the normal portfolio form) |
 | `quant.exposure` | `ExposureMath`, `ExposureWhatIfMath`, `ExposureGrid`, `CsaTerms`, `LimitMeasure`, `TenorBucket` |
 | `quant.frtb` | `FrtbSa`, `Sbm`, `SbmModel`, `SbmCorrelations`, `Drc`, `Rrao`, `FrtbInput`, `FactorDictionary`, `FrtbChoices`, `FrtbCompare`, `FrtbExamples`, `FrtbParams` (+ the parameter files under `resources/.../frtb/params/`) |
 | `quant.method` | `MethodChoices` (named switches of a measure's method choices) |
