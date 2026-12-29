@@ -108,7 +108,20 @@ final class MarketScopes {
             String currency = c == null ? "USD" : String.valueOf(c);
             MarketBooks.Built usd = "USD".equalsIgnoreCase(currency) || currency.isBlank() ? null : session.allBook(request, control, "USD");
             Tables.Builder t = Tables.of(descriptor.schema(out));
+            Map<String, OrdinalSet> whole = null;                       // a limited caller: a basket's limit only when they see every member row of it
+            OrdinalSet sees = null;
+            if (limited(request)) {
+                MarketBooks.Built all = session.allBook(request, control, "USD");
+                if (all == null) {
+                    return null;
+                }
+                whole = MarketTables.basketMembers(all.book(), session.day(), options.words());
+                sees = visible(request, all, control);
+            }
             for (Map.Entry<String, Double> e : session.day().basketLimits.entrySet()) {
+                if (whole != null && (whole.get(e.getKey()) == null || !sees.containsAll(whole.get(e.getKey())))) {
+                    continue;                                           // a mixed basket or another desk's: no row, as for a basket without a limit
+                }
                 t.row(e.getKey(), usd == null ? e.getValue() : MarketBooks.limitIn(usd, currency, e.getValue()));
             }
             return t.build();
@@ -118,18 +131,21 @@ final class MarketScopes {
             return null;
         }
         VarBook b = usd.book();
-        if (out.equals("scope-matured-index")) {
-            return maturedIndex(session.maturedBook(request, control).book());
+        if (out.equals("scope-matured-index")) {                        // a limited caller: the matured rows they see, at the whole matured book's ordinals
+            MarketBooks.Built mb = session.maturedBook(request, control);
+            return maturedIndex(mb.book(), limited(request) ? visible(request, mb, control) : OrdinalSet.range(0, mb.book().tradeCount()));
         }
         if (out.equals("scope-row-values")) {
             return rowValues(request, control, usd);
         }
         if (out.equals("scope-index") || out.equals("scope-positions") || out.equals("scope-position-values") || out.equals("scope-nodes")) {
+            OrdinalSet sees = limited(request) ? visible(request, usd, control) : null;   // a limited caller: their rows only, ordinals of the whole book
+            OrdinalSet singles = sees == null ? null : positions(request, usd, control);
             return switch (out) {
-                case "scope-index" -> index(b);
-                case "scope-positions" -> positions(b);
-                case "scope-position-values" -> positionValues(inCurrency(request, control, usd, null).book());   // a rule's numbers in the reporting currency
-                default -> nodes(b);
+                case "scope-index" -> index(b, sees);
+                case "scope-positions" -> positions(b, singles);
+                case "scope-position-values" -> positionValues(inCurrency(request, control, usd, null).book(), singles);   // a rule's numbers in the reporting currency
+                default -> nodes(b, sees);
             };
         }
         Over o = over(request, control, usd, !out.equals("scope-correlation"));
@@ -248,17 +264,24 @@ final class MarketScopes {
 
     /** The rows of a book as a scope is resolved over them: the ordinal, the trade, its position, whether it was sent whole as a position. */
     private static Map<String, Object> indexColumns(VarBook b) {
-        int n = b.tradeCount();
+        return indexColumns(b, OrdinalSet.range(0, b.tradeCount()));
+    }
+
+    /** The index columns of the rows {@code sees}, at the whole book's ordinals. */
+    private static Map<String, Object> indexColumns(VarBook b, OrdinalSet sees) {
+        int n = sees.size();
         long[] ordinal = new long[n];
         String[] trade = new String[n];
         long[] position = new long[n];
         boolean[] supplied = new boolean[n];
-        for (int o = 0; o < n; o++) {
-            ordinal[o] = o;
-            trade[o] = b.tradeId(o);
-            position[o] = b.positionOf(o);
-            supplied[o] = b.supplied(o);
-        }
+        int[] i = {0};
+        sees.forEach(o -> {
+            int k = i[0]++;
+            ordinal[k] = o;
+            trade[k] = b.tradeId(o);
+            position[k] = b.positionOf(o);
+            supplied[k] = b.supplied(o);
+        });
         Map<String, Object> t = new HashMap<>();
         t.put("ORDINAL", ordinal);
         t.put("TRADE_ID", trade);
@@ -267,9 +290,12 @@ final class MarketScopes {
         return t;
     }
 
-    private Table index(VarBook b) {
+    private Table index(VarBook b, OrdinalSet sees) {
         Columns tc = b.trades();
         int n = b.tradeCount();
+        if (sees != null) {
+            return indexOf(b, sees);
+        }
         boolean[] cancelled = new boolean[n];
         String[] counterparty = new String[n];
         String[] entity = new String[n];
@@ -285,7 +311,10 @@ final class MarketScopes {
         return Tables.of(descriptor.schema("scope-index")).columns(t).build();
     }
 
-    private Table positions(VarBook b) {
+    private Table positions(VarBook b, OrdinalSet singles) {
+        if (singles != null) {
+            return positionsOf(b, singles);
+        }
         int n = b.positionCount();
         long[] position = new long[n];
         String[] id = new String[n];
@@ -309,8 +338,9 @@ final class MarketScopes {
      * The positions' columns, long form (a rule names any of them): texts and numbers, nulls left out. About 20 rows a position, so the table
      * is made as whole columns, in its own order (position, then column name): nothing is boxed or sorted.
      */
-    private Table positionValues(VarBook b) {
+    private Table positionValues(VarBook b, OrdinalSet singles) {
         Columns pc = b.positions();
+        java.util.BitSet keep = kept(b, singles);
         if (pc == null) {
             return Tables.empty(descriptor.schema("scope-position-values"));
         }
@@ -325,6 +355,9 @@ final class MarketScopes {
             texts[c] = pc.dictionary(names.get(c));
             numbers[c] = pc.numberColumn(names.get(c));
             for (int p = 0; p < pc.rows(); p++) {
+                if (keep != null && !keep.get(p)) {
+                    continue;
+                }
                 size += codes[c] != null ? codes[c][p] < 0 ? 0 : 1 : Double.isNaN(numbers[c][p]) ? 0 : 1;
             }
         }
@@ -335,6 +368,9 @@ final class MarketScopes {
         double[] number = new double[n];
         int at = 0;
         for (int p = 0; p < pc.rows(); p++) {
+            if (keep != null && !keep.get(p)) {
+                continue;
+            }
             for (int c = 0; c < w; c++) {
                 boolean isText = codes[c] != null;
                 if (isText ? codes[c][p] < 0 : Double.isNaN(numbers[c][p])) {
@@ -355,11 +391,14 @@ final class MarketScopes {
                 .build();
     }
 
-    private Table nodes(VarBook b) {
+    private Table nodes(VarBook b, OrdinalSet sees) {
         Tables.Builder t = Tables.of(descriptor.schema("scope-nodes"));
         for (VarBook.Node n : b.nodes().values()) {
+            if (sees != null && !sees.intersects(n.members())) {
+                continue;                                               // a node with none of the caller's rows: as one the date lacks
+            }
             List<Integer> runs = new ArrayList<>();
-            n.members().forEachRun((from, to) -> {
+            (sees == null ? n.members() : n.members().and(sees)).forEachRun((from, to) -> {
                 runs.add(from);
                 runs.add(to);
             });
@@ -547,6 +586,11 @@ final class MarketScopes {
                 continue;
             }
             int i = out.size();
+            OrdinalSet rows = rows(one, o.index.book().tradeCount()).and(visible(request, o.index, control));
+            int pi = rows.isEmpty() ? -1 : o.index.book().positionOf(rows.first());
+            if (!rows.isEmpty() && (rows.size() == 1 || pi >= 0 && o.index.book().positionMemberCountIn(pi, rows) == rows.size())) {
+                singles(request, control, o.index, rows);               // a part that is one trade or one position
+            }
             Summed s = part(request, control, o, one, i < nodes.length ? nodes[i] : null);
             if (s == null) {
                 return null;
@@ -654,6 +698,9 @@ final class MarketScopes {
 
     /** The request's parts ({@link Listed}); null: no FX on the set. */
     private Listed listed(Request request, Control control, Over o, OrdinalSet set) throws EngineException {
+        if (!partBy(request).equals("parts")) {                         // every position or trade of the scope, one by one
+            singles(request, control, o.index, rows(request.param("rows"), o.index.book().tradeCount()).and(visible(request, o.index, control)));
+        }
         switch (partBy(request)) {
             case "position" -> {
                 List<Integer> positions = new ArrayList<>();
@@ -1000,8 +1047,8 @@ final class MarketScopes {
     }
 
     /** The matured records' own index (scope-matured-index): what matured-rows names. */
-    private Table maturedIndex(VarBook mb) {
-        return Tables.of(descriptor.schema("scope-matured-index")).columns(indexColumns(mb)).build();
+    private Table maturedIndex(VarBook mb, OrdinalSet sees) {
+        return Tables.of(descriptor.schema("scope-matured-index")).columns(indexColumns(mb, sees)).build();
     }
 
     /**
@@ -1167,7 +1214,8 @@ final class MarketScopes {
         VarBook b = o.index.book();
         OrdinalSet asked = rows(rowsParam, b.tradeCount());
         OrdinalSet set = asked.and(visible(request, o.index, control));
-        return summedThere(request, control, o, o.there(set), nodeParam, part, asked.size() - set.size());
+        // a limited caller is never told how many rows are outside their view (8.6 rule 8): the count would move with another desk's rows
+        return summedThere(request, control, o, o.there(set), nodeParam, part, limited(request) ? 0 : asked.size() - set.size());
     }
 
     /** The rows {@code set} of the lens's book (already selected by the caller's visibility) summed; {@code hidden} the rows left out. */
@@ -1201,14 +1249,119 @@ final class MarketScopes {
     OrdinalSet visible(Request request, MarketBooks.Built built, Control control) throws EngineException {
         Filter[] see = MarketSession.visibility(request);
         VarBook b = built.book();
-        if (see[0] == Filter.ALL && see[1] == Filter.ALL) {
-            return OrdinalSet.range(0, b.tradeCount());
+        com.ash.drishtiplatform.api.engine.Visibility.Grants g = MarketGrants.of(request);
+        if (see[0] == Filter.ALL && see[1] == Filter.ALL && g.all()) {
+            return OrdinalSet.range(0, b.tradeCount());                 // the fast path: no set is built
         }
         OrdinalSet have = built.derived().visible(request.visibility().signature());
         if (have == null) {
-            have = built.derived().keepVisible(request.visibility().signature(), selected(see, b, control));
+            OrdinalSet rows = see[0] == Filter.ALL && see[1] == Filter.ALL ? OrdinalSet.range(0, b.tradeCount()) : selected(see, b, control);
+            have = built.derived().keepVisible(request.visibility().signature(), g.all() ? rows : rows.and(MarketGrants.members(g, b, false)));
         }
         return have;
+    }
+
+    /** The visible rows the caller may also see one by one: of the nodes granted at positions level (every visible row for every node). */
+    OrdinalSet positions(Request request, MarketBooks.Built built, Control control) throws EngineException {
+        com.ash.drishtiplatform.api.engine.Visibility.Grants g = MarketGrants.of(request);
+        OrdinalSet sees = visible(request, built, control);
+        if (g.all()) {
+            return sees;
+        }
+        String key = request.visibility().signature() + "\u0000positions";
+        OrdinalSet have = built.derived().visible(key);
+        return have != null ? have : built.derived().keepVisible(key, sees.and(MarketGrants.members(g, built.book(), true)));
+    }
+
+    /** True when the caller does not see every row: a row rule or node grants (no count of the others, the index cut to theirs). */
+    static boolean limited(Request request) throws EngineException {
+        Filter[] see = MarketSession.visibility(request);
+        return see[0] != Filter.ALL || see[1] != Filter.ALL || MarketGrants.limited(request);
+    }
+
+    /** Refuses parts that show single positions or trades the caller may not see one by one ({@code rows}: ordinals of the index). */
+    private void singles(Request request, Control control, MarketBooks.Built index, OrdinalSet rows) throws EngineException {
+        if (MarketGrants.limited(request) && !positions(request, index, control).containsAll(rows)) {
+            throw new EngineException("ENG-4003", Kind.NOT_PERMITTED, MarketGrants.NO_SINGLES);
+        }
+    }
+
+    /** scope-index of {@code sees} only. */
+    private Table indexOf(VarBook b, OrdinalSet sees) {
+        Columns tc = b.trades();
+        int n = sees.size();
+        long[] ordinal = new long[n];
+        String[] trade = new String[n];
+        long[] position = new long[n];
+        boolean[] supplied = new boolean[n];
+        boolean[] cancelled = new boolean[n];
+        String[] counterparty = new String[n];
+        String[] entity = new String[n];
+        int[] i = {0};
+        sees.forEach(o -> {
+            int k = i[0]++;
+            ordinal[k] = o;
+            trade[k] = b.tradeId(o);
+            position[k] = b.positionOf(o);
+            supplied[k] = b.supplied(o);
+            cancelled[k] = b.cancelled(o);
+            counterparty[k] = text(tc, "COUNTERPARTY", o);
+            entity[k] = text(tc, "LEGAL_ENTITY", o);
+        });
+        Map<String, Object> t = new HashMap<>();
+        t.put("ORDINAL", ordinal);
+        t.put("TRADE_ID", trade);
+        t.put("POSITION", position);
+        t.put("SUPPLIED", supplied);
+        t.put("CANCELLED", cancelled);
+        t.put("COUNTERPARTY", counterparty);
+        t.put("LEGAL_ENTITY", entity);
+        return Tables.of(descriptor.schema("scope-index")).columns(t).build();
+    }
+
+    /** The positions with a row in {@code singles}, each position's runs cut to them. */
+    private Table positionsOf(VarBook b, OrdinalSet singles) {
+        List<Long> position = new ArrayList<>();
+        List<String> id = new ArrayList<>();
+        List<double[]> runs = new ArrayList<>();
+        for (int p = 0; p < b.positionCount(); p++) {
+            OrdinalSet.Builder rows = new OrdinalSet.Builder();
+            b.forEachPositionRun(p, (from, to) -> {
+                for (int o = from; o < to; o++) {
+                    if (singles.contains(o)) {
+                        rows.add(o);
+                    }
+                }
+            });
+            OrdinalSet mine = rows.build();
+            if (mine.isEmpty()) {
+                continue;
+            }
+            List<Integer> r = new ArrayList<>();
+            mine.forEachRun((from, to) -> {
+                r.add(from);
+                r.add(to);
+            });
+            position.add((long) p);
+            id.add(b.positionId(p));
+            runs.add(toDoubles(r));
+        }
+        return Tables.of(descriptor.schema("scope-positions")).columns(Map.of("POSITION", position.stream().mapToLong(Long::longValue).toArray(),
+                "POSITION_ID", id.toArray(new String[0]), "RUNS", runs.toArray(new double[0][]))).build();
+    }
+
+    /** The positions with a row in {@code singles}; null keeps every position. */
+    private static java.util.BitSet kept(VarBook b, OrdinalSet singles) {
+        if (singles == null) {
+            return null;
+        }
+        java.util.BitSet keep = new java.util.BitSet();
+        for (int p = 0; p < b.positionCount(); p++) {
+            boolean[] any = {false};
+            b.forEachPositionRun(p, (from, to) -> any[0] |= singles.countIn(from, to) > 0);
+            keep.set(p, any[0]);
+        }
+        return keep;
     }
 
     /**

@@ -26,8 +26,8 @@
   <description>The market-risk engine against engine-api (product id drishti-risk-market, separately licensable): a descriptor and a thin Engine over risk-market. The package phase writes the one engine JAR a host copies into lib/engines: this module, risk-api, risk-kernel and risk-market, with the private libraries merged in; the platform packages (engine-api, drishti-tools, Lake, Rachana) are the host's and never inside.</description>
   <properties>
     <automatic.module.name>com.ash.drishtiplatform.risk.market.engine</automatic.module.name>
-    <!-- the market-risk engine asks the host for scratch rows (ImageWriter.scratch, API 0.1.10) -->
-    <engine.api.built>0.1.10</engine.api.built>
+    <!-- the market-risk engine asks the host for scratch rows (ImageWriter.scratch, API 0.1.10) and reads the node grants (Visibility.grants, API 0.1.12) -->
+    <engine.api.built>0.1.12</engine.api.built>
     <!-- tags the default test run leaves out: load (benches, profiles: run by name) and heap-ceiling (its own JVM below); -Dsurefire.excluded= runs them -->
     <surefire.excluded>load,heap-ceiling</surefire.excluded>
   </properties>

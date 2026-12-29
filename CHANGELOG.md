@@ -1,6 +1,26 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
+## 0.7.0 (unreleased)
+
+- **The market-risk engine applies a person's VaR node limits itself.** The engine declares that it reads node grants (capability `grants`) and is
+  given each caller's nodes by the server. A limited caller's answer depends on the rows they may see and on nothing else: the figures of a node
+  and of its ancestors are the sums of their rows (their own book of their rows), another desk's rows can change, disappear or double without one
+  byte of their answer moving, a node with none of their rows is answered as one the date lacks, and the scope lists (`scope-index`, `scope-nodes`,
+  `scope-positions`, `scope-position-values`) hold their rows and nodes only, at the whole book's ordinals. Node limits and row rules together are
+  the intersection.
+- **No count of the rows a person may not see.** `HIDDEN` reads 0 for any caller who does not see every row (node limits or a row rule): the count
+  moved with another desk's trades.
+- **Single positions and trades follow the level.** Parts that are single positions or trades of a node granted at `aggregate` level are refused in
+  fixed words (`ENG-4003`), naming no id and no count; outputs the grants do not cut (official history and backtest, statistics, reports,
+  stress windows, sensitivities, FRTB, `basket-var`) are refused to a limited caller in fixed words; such a caller asks `scope-var` of a basket's
+  scope instead, over their own rows.
+- **The replay, the matured index and the basket limits are cut, not refused.** `scope-backtest` replays the caller's rows of the scope only;
+  `scope-matured-index` lists the matured rows they see (at the whole matured book's ordinals); `scope-limits` gives a basket's limit only when
+  every member row of the basket, resolved on the whole book, is theirs (a mixed basket or another desk's has no row). Kit cases for each, with
+  the other desk's rows changed.
+- **Built on Drishti API 1.2.0** (engine API 0.1.12): a request without grants is refused (`ENG-4001`); the kit's `grants-by-hand` cases.
+
 ## 0.6.0 (2026-12-29)
 
 - **The counterparty engine's add-on what-if takes its supervisory scale from the SA-CCR module.** Method `addon` no longer holds a

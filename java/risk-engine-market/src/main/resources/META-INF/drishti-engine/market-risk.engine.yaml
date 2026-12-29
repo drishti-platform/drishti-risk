@@ -10,7 +10,7 @@ about: >-
   currency asked. The engine never prices: a missing input is an answer naming what is not found.
 publisher: { id: com.ash.drishtiplatform.risk, name: Drishti Risk }
 product: drishti-risk-market
-api: "0.1.10"
+api: "0.1.12"
 platform: { tools: "1.1", math: "0.3" }
 codes: RSK
 snapshot:
@@ -602,7 +602,7 @@ outputs:
       - { name: CONTRIBUTION, type: number, nullable: false, label: Contribution, measure: true }
   scope-index:
     title: The rows a scope is resolved over
-    about: One row per trade (or position sent whole) of the date's book of every row, in the book's canonical order; ORDINAL is what a row set names. The host resolves every scope kind over it (EN-68).
+    about: One row per trade (or position sent whole) of the date's book of every row, in the book's canonical order; ORDINAL is what a row set names. The host resolves every scope kind over it (EN-68). A caller who does not see every row gets their visible rows only (ordinals stay those of the whole book); scope-nodes then lists the nodes with one of their rows, scope-positions and scope-position-values the positions they see one by one.
     params: [ scenario-set, window ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
@@ -640,7 +640,7 @@ outputs:
       - { name: NUMBER, type: number, nullable: true, label: Number }
   scope-matured-index:
     title: The matured records a scope is resolved over
-    about: "One row per matured record of the date (a record whose status is live and whose MATURITY_DATE is before the date, or whose status is MATURED: never a row of the book), in their own book's canonical order; ORDINAL is what matured-rows names. SUPPLIED: sent whole as a position (Drishti counts it a matured position), else a matured trade. Empty when the date has none."
+    about: "One row per matured record of the date (a record whose status is live and whose MATURITY_DATE is before the date, or whose status is MATURED: never a row of the book), in their own book's canonical order; ORDINAL is what matured-rows names. SUPPLIED: sent whole as a position (Drishti counts it a matured position), else a matured trade. Empty when the date has none. A caller with node grants gets the matured rows they see only, at the whole matured book's ordinals."
     params: [ scenario-set, window ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
@@ -687,7 +687,7 @@ outputs:
       - { name: HIERARCHY, type: string, nullable: false, label: Hierarchy }
   scope-limits:
     title: The system baskets' VaR limits
-    about: The var-limit rows of hierarchy PORTFOLIO, by basket id, in the reporting currency (USD as given; another currency over its base rate, as the nodes' limits).
+    about: "The var-limit rows of hierarchy PORTFOLIO, by basket id, in the reporting currency (USD as given; another currency over its base rate, as the nodes' limits). A caller with node grants gets a basket's row only when every member row of the basket, resolved on the whole book, is one they see."
     params: [ scenario-set, window, currency ]
     optional: [ var-limit ]
     key: [ BASKET_ID ]
@@ -703,7 +703,7 @@ outputs:
     key: [ MEMBERS ]
     columns:
       - { name: MEMBERS, type: integer, nullable: false, label: Members }
-      - { name: HIDDEN, type: integer, nullable: false, label: Rows the caller may not see }
+      - { name: HIDDEN, type: integer, nullable: false, label: Rows the caller may not see (0 for a caller who does not see every row) }
       - { name: VAR, type: number, nullable: false, label: VaR, measure: true }
       - { name: ES, type: number, nullable: false, label: Expected shortfall, measure: true }
       - { name: VAR_SCENARIO, type: integer, nullable: true, label: VaR scenario }
@@ -717,7 +717,7 @@ outputs:
     key: [ MEMBERS ]
     columns:
       - { name: MEMBERS, type: integer, nullable: false, label: Members }
-      - { name: HIDDEN, type: integer, nullable: false, label: Rows the caller may not see }
+      - { name: HIDDEN, type: integer, nullable: false, label: Rows the caller may not see (0 for a caller who does not see every row) }
       - { name: VAR, type: number, nullable: false, label: VaR, measure: true }
       - { name: ES, type: number, nullable: false, label: Expected shortfall, measure: true }
       - { name: VAR_SCENARIO, type: integer, nullable: true, label: VaR scenario }
@@ -734,7 +734,7 @@ outputs:
       - { name: PART_KEYS, type: list, nullable: true, label: "Each part's position or row (part-by)" }
   scope-backtest:
     title: The replayed history of a row set and its backtest
-    about: "The newest DAYS scenario days of the rows' summed P&L (as scope-var sums it) against the set's own VaR of the date: in-sample, not a regulatory backtest (Drishti's replay of a scope without official records). Each day's P&L is compared with the VaR before it, from the second day; the exceptions, the zone (Basel's 4/9 limits scaled for fewer than 250 days), Kupiec's and Christoffersen's tests (the likelihood ratios and p-values within relative 1e-12: the platform's log and exp). FIRST is the scenario index of the first replayed day; FLAGS one 0/1 per replayed day. Through the 10-day horizon or the stress set (Drishti's in-tree replay) the newest DAYS entries of the lens's vector are replayed against the lens's VaR and ES with no backtest (DAYS 0; EXCEPTIONS, ZONE and the tests null; FLAGS all 0): backtesting is 1-day on the normal set. Another confidence on the 1-day normal set does not change the answer: the Basel light is defined at the configured confidence."
+    about: "The newest DAYS scenario days of the rows' summed P&L (as scope-var sums it) against the set's own VaR of the date: in-sample, not a regulatory backtest (Drishti's replay of a scope without official records). Each day's P&L is compared with the VaR before it, from the second day; the exceptions, the zone (Basel's 4/9 limits scaled for fewer than 250 days), Kupiec's and Christoffersen's tests (the likelihood ratios and p-values within relative 1e-12: the platform's log and exp). FIRST is the scenario index of the first replayed day; FLAGS one 0/1 per replayed day. Through the 10-day horizon or the stress set (Drishti's in-tree replay) the newest DAYS entries of the lens's vector are replayed against the lens's VaR and ES with no backtest (DAYS 0; EXCEPTIONS, ZONE and the tests null; FLAGS all 0): backtesting is 1-day on the normal set. Another confidence on the 1-day normal set does not change the answer: the Basel light is defined at the configured confidence. A caller with node grants or row rules: the rows asked that they see (MEMBERS counts those)."
     params: [ scenario-set, window, currency, rows, node, days, stressed, horizon, ten-day-method, lens-confidence, lens-es-confidence ]
     needs: [ scenario-set, fx-scenario ]
     needs-any: [ pnl-vector, scenario-pv ]
@@ -814,7 +814,7 @@ outputs:
     key: [ MEMBERS ]
     columns:
       - { name: MEMBERS, type: integer, nullable: false, label: Members }
-      - { name: HIDDEN, type: integer, nullable: false, label: Rows the caller may not see }
+      - { name: HIDDEN, type: integer, nullable: false, label: Rows the caller may not see (0 for a caller who does not see every row) }
       - { name: SCENARIOS, type: integer, nullable: false, label: Scenarios }
       - { name: MU, type: number, nullable: false, label: Mean P&L }
       - { name: SIGMA, type: number, nullable: false, label: Standard deviation, measure: true }
@@ -878,7 +878,7 @@ outputs:
       - { name: COMPONENT_VAR, type: number, nullable: true, label: Component VaR }
       - { name: COMPONENT_ES, type: number, nullable: true, label: Component ES }
       - { name: STRESSED_VAR, type: number, nullable: true, label: Stressed VaR (worst window) }
-capabilities: [ explain, workbook ]
+capabilities: [ explain, workbook, grants ]
 limits:
   memory: { fixed-bytes: 16777216, per-row-bytes: { scenario-pv: 4400, pnl-vector: 4400, fx-scenario: 4200 } }
   cancel-latency: 1s

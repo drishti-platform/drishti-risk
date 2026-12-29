@@ -20,6 +20,7 @@ import com.ash.drishtiplatform.api.engine.Descriptor;
 import com.ash.drishtiplatform.api.engine.EngineException;
 import com.ash.drishtiplatform.api.engine.Table;
 import com.ash.drishtiplatform.api.engine.Tables;
+import com.ash.drishtiplatform.risk.kernel.vector.OrdinalSet;
 import com.ash.drishtiplatform.risk.kernel.vector.ParallelSums;
 import com.ash.drishtiplatform.risk.market.calc.ScopeResolver;
 import com.ash.drishtiplatform.risk.market.calc.VarBook;
@@ -84,11 +85,9 @@ final class MarketTables {
         return t.build();
     }
 
-    Table basketVar(MarketBooks.Built built, MarketDay day, String currency) {
-        VarBook b = built.book();
-        Map<String, MarketDay.Basket> defs = new TreeMap<>();
-        day.baskets.forEach(x -> defs.put(x.id(), x));
-        ScopeResolver resolver = new ScopeResolver(b, new ScopeResolver.Definitions() {
+    /** The day's baskets as {@code PORT:<id>} scopes over {@code b} (the whole book), as {@link #basketVar} resolves them. */
+    private static ScopeResolver basketResolver(VarBook b, Map<String, MarketDay.Basket> defs, Map<String, String> words) {
+        return new ScopeResolver(b, new ScopeResolver.Definitions() {
             @Override
             public Optional<String> portfolio(String id) {
                 return Optional.ofNullable(defs.get(id)).map(MarketDay.Basket::scope);
@@ -98,7 +97,26 @@ final class MarketTables {
             public Optional<String> basket(String name) {
                 return Optional.empty();
             }
-        }, options.words());
+        }, words);
+    }
+
+    /** Each basket's member rows, resolved on the whole book {@code b} as {@link #basketVar} resolves them. */
+    static Map<String, OrdinalSet> basketMembers(VarBook b, MarketDay day, Map<String, String> words) {
+        Map<String, MarketDay.Basket> defs = new TreeMap<>();
+        day.baskets.forEach(x -> defs.put(x.id(), x));
+        ScopeResolver resolver = basketResolver(b, defs, words);
+        Map<String, OrdinalSet> out = new TreeMap<>();
+        for (String id : defs.keySet()) {
+            out.put(id, resolver.resolve("PORT:" + id).set());
+        }
+        return out;
+    }
+
+    Table basketVar(MarketBooks.Built built, MarketDay day, String currency) {
+        VarBook b = built.book();
+        Map<String, MarketDay.Basket> defs = new TreeMap<>();
+        day.baskets.forEach(x -> defs.put(x.id(), x));
+        ScopeResolver resolver = basketResolver(b, defs, options.words());
         VarCalc calc = options.calc();
         Tables.Builder t = Tables.of(descriptor.schema("basket-var"));
         for (MarketDay.Basket pf : defs.values()) {
