@@ -28,7 +28,7 @@ It never prices: scenario P&L, simulated exposure paths and sensitivities come i
 | Line | Engine id (product id) | What it answers |
 |---|---|---|
 | Market risk | `market-risk` (`drishti-risk-market`) | historical and parametric VaR and ES on any scope of a hierarchy (headline, components, marginal and incremental figures, horizons, confidence levels), stress windows, backtests and the regulatory traffic light, the official history and statistics, the intraday overlay, what-if on supplied vectors, system baskets, currencies and scenario FX, sensitivity ladders, FRTB-SA, the regulatory report, limits |
-| Counterparty credit risk | `ccr` (`drishti-risk-ccr`) | exposure profiles from supplied simulator paths (EE, EPE, EEPE, PFE), contributions by netting set, counterparty and trade, netting and collateral (CSA terms), the official exposure, what-if on the paths, the pre-deal check, the SA-CCR and FVA playgrounds |
+| Counterparty credit risk | `ccr` (`drishti-risk-ccr`) | exposure profiles from supplied simulator paths (EE, EPE, EEPE, PFE), contributions by netting set, counterparty and trade, netting and collateral (CSA terms), the official exposure, what-if on the paths (and a conservative add-on proxy whose SA-CCR scale is supplied with each candidate), the pre-deal check |
 | Liquidity, climate | none yet | modules with no engine registered; their engine JARs carry no descriptor |
 
 Every engine here is built on the engine API (`com.ash.drishtiplatform.api.engine:engine-api`, JDK only) and proven without any host by the API's kit. Both
