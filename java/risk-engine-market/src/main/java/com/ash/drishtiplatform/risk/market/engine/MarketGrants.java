@@ -44,10 +44,12 @@ final class MarketGrants {
     /** The words for an output a limited caller is not given (it reads inputs the grants do not cut). */
     static final String CLOSED = "VaR gives this output only to a caller who sees every node";
 
-    /** The outputs a limited caller is refused: they read inputs by desk or node that the grants do not cut (the module refuses them first). */
+    /**
+     * The outputs a limited caller is refused: they read inputs by desk or node that the grants do not cut (the module refuses them first).
+     * {@code basket-var} sums a basket over the whole book: a limited caller asks {@code scope-var} of the basket's scope, over their rows.
+     */
     static final Set<String> CLOSED_OUTPUTS = Set.of("official-history", "official-backtest", "official-statistics", "period-stats", "regulatory-report",
-            "stress-window", "backtest", "backtest-days", "sensitivity-sum", "sensitivity-ladder", "frtb-sa", "frtb-contributions", "scope-backtest",
-            "basket-var", "scope-matured-index");
+            "stress-window", "backtest", "backtest-days", "sensitivity-sum", "sensitivity-ladder", "frtb-sa", "frtb-contributions", "basket-var");
 
     /** The request's grants: null for a request without them (refused with {@code ENG-4001}: the engine reads grants, nothing is implied). */
     static Visibility.Grants of(Request request) throws EngineException {

@@ -64,7 +64,7 @@ final class MarketScopes {
 
     static final Set<String> OUTPUTS = Set.of("scope-index", "scope-positions", "scope-position-values", "scope-nodes", "scope-words",
             "scope-limits", "scope-var", "scope-correlation", "scope-path", "scope-scenarios",
-            "scope-contributions", "scope-backtest", "scope-pmatrix", "scope-pcomponents", "scope-pvar", "scope-matured-index", "scope-row-values", "scope-visible");
+            "scope-contributions", "scope-backtest", "scope-pmatrix", "scope-pcomponents", "scope-pvar", "scope-matured-index", "scope-row-values");
 
     /** The node outputs a basket's own tree ({@code within-rows}) is answered for (node-var with matured items too). */
     static final Set<String> NODES = Set.of("node-var", "node-var-horizon", "node-pvar");
@@ -108,7 +108,20 @@ final class MarketScopes {
             String currency = c == null ? "USD" : String.valueOf(c);
             MarketBooks.Built usd = "USD".equalsIgnoreCase(currency) || currency.isBlank() ? null : session.allBook(request, control, "USD");
             Tables.Builder t = Tables.of(descriptor.schema(out));
+            Map<String, OrdinalSet> whole = null;                       // a limited caller: a basket's limit only when they see every member row of it
+            OrdinalSet sees = null;
+            if (limited(request)) {
+                MarketBooks.Built all = session.allBook(request, control, "USD");
+                if (all == null) {
+                    return null;
+                }
+                whole = MarketTables.basketMembers(all.book(), session.day(), options.words());
+                sees = visible(request, all, control);
+            }
             for (Map.Entry<String, Double> e : session.day().basketLimits.entrySet()) {
+                if (whole != null && (whole.get(e.getKey()) == null || !sees.containsAll(whole.get(e.getKey())))) {
+                    continue;                                           // a mixed basket or another desk's: no row, as for a basket without a limit
+                }
                 t.row(e.getKey(), usd == null ? e.getValue() : MarketBooks.limitIn(usd, currency, e.getValue()));
             }
             return t.build();
@@ -118,14 +131,12 @@ final class MarketScopes {
             return null;
         }
         VarBook b = usd.book();
-        if (out.equals("scope-matured-index")) {
-            return maturedIndex(session.maturedBook(request, control).book());
+        if (out.equals("scope-matured-index")) {                        // a limited caller: the matured rows they see, at the whole matured book's ordinals
+            MarketBooks.Built mb = session.maturedBook(request, control);
+            return maturedIndex(mb.book(), limited(request) ? visible(request, mb, control) : OrdinalSet.range(0, mb.book().tradeCount()));
         }
         if (out.equals("scope-row-values")) {
             return rowValues(request, control, usd);
-        }
-        if (out.equals("scope-visible")) {
-            return visibleRuns(request, control, usd);
         }
         if (out.equals("scope-index") || out.equals("scope-positions") || out.equals("scope-position-values") || out.equals("scope-nodes")) {
             OrdinalSet sees = limited(request) ? visible(request, usd, control) : null;   // a limited caller: their rows only, ordinals of the whole book
@@ -253,17 +264,24 @@ final class MarketScopes {
 
     /** The rows of a book as a scope is resolved over them: the ordinal, the trade, its position, whether it was sent whole as a position. */
     private static Map<String, Object> indexColumns(VarBook b) {
-        int n = b.tradeCount();
+        return indexColumns(b, OrdinalSet.range(0, b.tradeCount()));
+    }
+
+    /** The index columns of the rows {@code sees}, at the whole book's ordinals. */
+    private static Map<String, Object> indexColumns(VarBook b, OrdinalSet sees) {
+        int n = sees.size();
         long[] ordinal = new long[n];
         String[] trade = new String[n];
         long[] position = new long[n];
         boolean[] supplied = new boolean[n];
-        for (int o = 0; o < n; o++) {
-            ordinal[o] = o;
-            trade[o] = b.tradeId(o);
-            position[o] = b.positionOf(o);
-            supplied[o] = b.supplied(o);
-        }
+        int[] i = {0};
+        sees.forEach(o -> {
+            int k = i[0]++;
+            ordinal[k] = o;
+            trade[k] = b.tradeId(o);
+            position[k] = b.positionOf(o);
+            supplied[k] = b.supplied(o);
+        });
         Map<String, Object> t = new HashMap<>();
         t.put("ORDINAL", ordinal);
         t.put("TRADE_ID", trade);
@@ -1029,8 +1047,8 @@ final class MarketScopes {
     }
 
     /** The matured records' own index (scope-matured-index): what matured-rows names. */
-    private Table maturedIndex(VarBook mb) {
-        return Tables.of(descriptor.schema("scope-matured-index")).columns(indexColumns(mb)).build();
+    private Table maturedIndex(VarBook mb, OrdinalSet sees) {
+        return Tables.of(descriptor.schema("scope-matured-index")).columns(indexColumns(mb, sees)).build();
     }
 
     /**
@@ -1266,22 +1284,6 @@ final class MarketScopes {
         if (MarketGrants.limited(request) && !positions(request, index, control).containsAll(rows)) {
             throw new EngineException("ENG-4003", Kind.NOT_PERMITTED, MarketGrants.NO_SINGLES);
         }
-    }
-
-    /** {@code scope-visible}: the caller's visible rows and the rows they see one by one, as runs of the whole book's ordinals. */
-    private Table visibleRuns(Request request, Control control, MarketBooks.Built usd) throws EngineException {
-        Tables.Builder t = Tables.of(descriptor.schema("scope-visible"));
-        OrdinalSet[] sets = {visible(request, usd, control), positions(request, usd, control)};
-        String[] kinds = {"visible", "positions"};
-        for (int k = 0; k < 2; k++) {
-            List<Integer> runs = new ArrayList<>();
-            sets[k].forEachRun((from, to) -> {
-                runs.add(from);
-                runs.add(to);
-            });
-            t.row(kinds[k], (long) sets[k].size(), toDoubles(runs));
-        }
-        return t.build();
     }
 
     /** scope-index of {@code sees} only. */

@@ -4,7 +4,7 @@
 suite: market-risk/grants-by-hand
 engine: market-risk
 since: "0.1.12"
-description: A caller granted desk A at positions or aggregate level; the same answers when desk B's rows change; no count of hidden rows; single trades refused at aggregate level; an unknown node granted sees nothing.
+description: A caller granted desk A at positions or aggregate level; the same answers when desk B's rows change; no count of hidden rows; single trades refused at aggregate level; an unknown node granted sees nothing; basket limits only of wholly visible baskets; the replayed history of their rows.
 given:
   snapshot: { date: "2026-01-13" }
   options:
@@ -87,17 +87,6 @@ cases:
       status: complete
       tables: { scope-var: { subset: true, columns: [ MEMBERS, HIDDEN, VAR, ES ], rows: [ [ 2, 0, 6, 6 ] ] } }
 
-  - id: the-caller-s-two-sets
-    source: "scope-visible: desk A at aggregate: one visible row, none to see one by one"
-    request:
-      outputs: [ scope-visible ]
-      params: { scenario-set: "", window: 0 }
-      visibility: { scenario-pv: all, pnl-vector: all, grants: { "MGMT~A": aggregate } }
-      seed: 0
-    expect:
-      status: complete
-      tables: { scope-visible: { subset: true, columns: [ KIND, ROWS ], rows: [ [ positions, 0 ], [ visible, 1 ] ] } }
-
   - id: single-trades-at-aggregate-are-refused
     source: "8.6 rule 8: a node granted at aggregate level shows no single position or trade, in fixed words"
     request:
@@ -115,3 +104,82 @@ cases:
       visibility: { scenario-pv: all, pnl-vector: all, grants: { "MGMT~A": positions } }
       seed: 0
     expect: { refused: ENG-4003 }
+
+  - id: a-basket-limit-only-of-a-wholly-visible-basket
+    source: "scope-limits for a limited caller: a basket's limit only when every member row of the basket (resolved on the whole book) is theirs: PF-A (desk A) shows its 30; PF-MIX (P1 and P2) is mixed and PF-B is desk B's: no row for either"
+    given:
+      inputs:
+        var-limit:
+          rows:
+            - { LIMIT_ID: L1, HIERARCHY: PORTFOLIO, NODE_ID: PF-A, LIMIT_VAR: 30 }
+            - { LIMIT_ID: L2, HIERARCHY: PORTFOLIO, NODE_ID: PF-MIX, LIMIT_VAR: 50 }
+            - { LIMIT_ID: L3, HIERARCHY: PORTFOLIO, NODE_ID: PF-B, LIMIT_VAR: 20 }
+        system-basket:
+          rows:
+            - { PORTFOLIO_ID: PF-A, NAME: Desk A basket, TYPE: HIERARCHY, OWNER: risk, SCOPE: "NODE:MGMT~A" }
+            - { PORTFOLIO_ID: PF-MIX, NAME: Both desks, TYPE: BASKET, OWNER: risk, SCOPE: "POS:P1,P2" }
+            - { PORTFOLIO_ID: PF-B, NAME: Desk B basket, TYPE: HIERARCHY, OWNER: risk, SCOPE: "NODE:MGMT~B" }
+    request:
+      outputs: [ scope-limits ]
+      params: { scenario-set: "", window: 0, currency: USD }
+      visibility: { scenario-pv: all, pnl-vector: all, grants: { "MGMT~A": positions } }
+      seed: 0
+    expect:
+      status: complete
+      tables: { scope-limits: { columns: [ BASKET_ID, LIMIT ], rows: [ [ PF-A, 30 ] ] } }
+
+  - id: a-basket-limit-whatever-the-other-desk-holds
+    source: "non-interference: desk B's rows changed and a third desk-B position added; the desk-A caller's basket limits are the same bytes"
+    given:
+      inputs:
+        pnl-vector:
+          rows:
+            - { VECTOR_ID: V1, SCENARIO_SET_ID: HS-4, POSITION_ID: P1, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PNL: [ -10, 5, 3, -2 ] }
+            - { VECTOR_ID: V2, SCENARIO_SET_ID: HS-4, POSITION_ID: P2, TRADE_STATUS: NEW, CURRENCY: USD, DESK: B, TT_BOOK: B1, PNL: [ 8, -16, 2, 12 ] }
+            - { VECTOR_ID: V3, SCENARIO_SET_ID: HS-4, POSITION_ID: P3, TRADE_STATUS: NEW, CURRENCY: USD, DESK: B, TT_BOOK: B2, PNL: [ -50, -50, -50, -50 ] }
+        var-limit:
+          rows:
+            - { LIMIT_ID: L1, HIERARCHY: PORTFOLIO, NODE_ID: PF-A, LIMIT_VAR: 30 }
+            - { LIMIT_ID: L2, HIERARCHY: PORTFOLIO, NODE_ID: PF-MIX, LIMIT_VAR: 50 }
+            - { LIMIT_ID: L3, HIERARCHY: PORTFOLIO, NODE_ID: PF-B, LIMIT_VAR: 20 }
+        system-basket:
+          rows:
+            - { PORTFOLIO_ID: PF-A, NAME: Desk A basket, TYPE: HIERARCHY, OWNER: risk, SCOPE: "NODE:MGMT~A" }
+            - { PORTFOLIO_ID: PF-MIX, NAME: Both desks, TYPE: BASKET, OWNER: risk, SCOPE: "POS:P1,P2" }
+            - { PORTFOLIO_ID: PF-B, NAME: Desk B basket, TYPE: HIERARCHY, OWNER: risk, SCOPE: "NODE:MGMT~B" }
+    request:
+      outputs: [ scope-limits ]
+      params: { scenario-set: "", window: 0, currency: USD }
+      visibility: { scenario-pv: all, pnl-vector: all, grants: { "MGMT~A": positions } }
+      seed: 0
+    expect:
+      status: complete
+      tables: { scope-limits: { columns: [ BASKET_ID, LIMIT ], rows: [ [ PF-A, 30 ] ] } }
+
+  - id: the-replayed-history-of-their-rows
+    source: "scope-backtest is open to a limited caller: the rows asked (P1 and P2) less what they do not see: P1 alone, VaR 10, ES 10"
+    request:
+      outputs: [ scope-backtest ]
+      params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1 ], days: 4 }
+      visibility: { scenario-pv: all, pnl-vector: all, grants: { "MGMT~A": aggregate } }
+      seed: 0
+    expect:
+      status: complete
+      tables: { scope-backtest: { subset: true, columns: [ MEMBERS, VAR, ES ], rows: [ [ 1, 10, 10 ] ] } }
+
+  - id: the-replayed-history-whatever-the-other-desk-holds
+    source: "non-interference: desk B's rows changed; the desk-A caller's replay is the same bytes"
+    given:
+      inputs:
+        pnl-vector:
+          rows:
+            - { VECTOR_ID: V1, SCENARIO_SET_ID: HS-4, POSITION_ID: P1, TRADE_STATUS: NEW, CURRENCY: USD, DESK: A, TT_BOOK: A1, PNL: [ -10, 5, 3, -2 ] }
+            - { VECTOR_ID: V2, SCENARIO_SET_ID: HS-4, POSITION_ID: P2, TRADE_STATUS: NEW, CURRENCY: USD, DESK: B, TT_BOOK: B1, PNL: [ 8, -16, 2, 12 ] }
+    request:
+      outputs: [ scope-backtest ]
+      params: { scenario-set: "", window: 0, currency: USD, rows: [ 0, 1 ], days: 4 }
+      visibility: { scenario-pv: all, pnl-vector: all, grants: { "MGMT~A": aggregate } }
+      seed: 0
+    expect:
+      status: complete
+      tables: { scope-backtest: { subset: true, columns: [ MEMBERS, VAR, ES ], rows: [ [ 1, 10, 10 ] ] } }

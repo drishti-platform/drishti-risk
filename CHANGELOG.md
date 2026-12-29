@@ -12,10 +12,13 @@
 - **No count of the rows a person may not see.** `HIDDEN` reads 0 for any caller who does not see every row (node limits or a row rule): the count
   moved with another desk's trades.
 - **Single positions and trades follow the level.** Parts that are single positions or trades of a node granted at `aggregate` level are refused in
-  fixed words (`ENG-4003`), naming no id and no count; outputs the grants do not cut (official history, backtests, statistics, reports, stress
-  windows, sensitivities, FRTB, baskets, matured records) are refused to a limited caller.
-- **`scope-visible`**: the caller's visible rows and the rows they see one by one, as runs of the whole book's ordinals, for a host that shares
-  one copy of a date's structure and cuts it for each person.
+  fixed words (`ENG-4003`), naming no id and no count; outputs the grants do not cut (official history and backtest, statistics, reports,
+  stress windows, sensitivities, FRTB, `basket-var`) are refused to a limited caller in fixed words; such a caller asks `scope-var` of a basket's
+  scope instead, over their own rows.
+- **The replay, the matured index and the basket limits are cut, not refused.** `scope-backtest` replays the caller's rows of the scope only;
+  `scope-matured-index` lists the matured rows they see (at the whole matured book's ordinals); `scope-limits` gives a basket's limit only when
+  every member row of the basket, resolved on the whole book, is theirs (a mixed basket or another desk's has no row). Kit cases for each, with
+  the other desk's rows changed.
 - **Built on Drishti API 1.2.0** (engine API 0.1.12): a request without grants is refused (`ENG-4001`); the kit's `grants-by-hand` cases.
 
 ## 0.6.0 (unreleased)
