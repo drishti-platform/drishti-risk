@@ -1,7 +1,7 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
-## 0.7.0 (unreleased)
+## 0.7.0 (2026-12-29)
 
 - **The market-risk engine applies a person's VaR node limits itself.** The engine declares that it reads node grants (capability `grants`) and is
   given each caller's nodes by the server. A limited caller's answer depends on the rows they may see and on nothing else: the figures of a node
