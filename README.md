@@ -36,6 +36,10 @@ declare `explain` and `workbook`: a figure carries the rows and formula steps th
 inputs, outputs, parameters and refusal codes of each engine are in its descriptor (`java/risk-engine-market/src/main/resources/META-INF/drishti-engine/market-risk.engine.yaml`,
 `java/risk-engine-ccr/src/main/resources/META-INF/drishti-engine/ccr.engine.yaml`); a host shows them.
 
+The market-risk engine applies a caller's node grants itself: a figure holds the granted rows only, and what a grant does not allow (single
+positions or trades of a node granted at `aggregate` level, or an output the grants do not cut) is refused with `ENG-4003`, in fixed words that
+name no id and no count.
+
 ## How a host or an application uses it
 
 A host receives **two files**, `drishti-risk-market-<version>.jar` and `drishti-risk-ccr-<version>.jar`, built by the `package` phase of `risk-engine-market` and
