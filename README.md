@@ -40,6 +40,11 @@ The market-risk engine applies a caller's node grants itself: a figure holds the
 positions or trades of a node granted at `aggregate` level, or an output the grants do not cut) is refused with `ENG-4003`, in fixed words that
 name no id and no count.
 
+## Version 0.7.1
+
+Drishti Risk 0.7.1 (Drishti s15) is built on the engine API 1.3.0, Drishti Lake 0.11.3, Drishti Math 0.4.0 and Drishti Tools 1.3.1, and is the pin of Drishti Banking 1.8.0.
+The engines' figures, refusals and descriptors are unchanged.
+
 ## How a host or an application uses it
 
 A host receives **two files**, `drishti-risk-market-<version>.jar` and `drishti-risk-ccr-<version>.jar`, built by the `package` phase of `risk-engine-market` and
