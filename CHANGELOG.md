@@ -1,6 +1,10 @@
 <!-- Copyright (c) 2026 Ashutosh Sinha <ajsinha@gmail.com>. All rights reserved. Drishti Risk. Proprietary: see LICENSE. -->
 # Changelog
 
+## 0.7.1 (unreleased)
+
+- **Built on the Drishti engine API 1.3.0, Drishti Lake 0.11.3 and Drishti Math 0.4.0.** The pins move; the engines' figures, refusals and descriptors are those of 0.7.0.
+
 ## 0.7.0 (2026-12-30)
 
 - **The market-risk engine applies a person's VaR node limits itself.** The engine declares that it reads node grants (capability `grants`) and is
