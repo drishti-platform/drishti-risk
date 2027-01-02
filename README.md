@@ -18,6 +18,8 @@ licence: proprietary (LICENSE)
 
 # Drishti Risk
 
+> Part of **Drishti 2027.1**, limited availability (internal and partner sites): [release page](https://github.com/drishti-platform/drishti-platform/releases) · [known limitations](https://github.com/drishti-platform/drishti/blob/main/docs/KNOWN_LIMITATIONS.md).
+
 **Market and counterparty risk as engines, one JAR for any host.**
 
 Author: Ashutosh Sinha. Proprietary. All rights reserved (see [LICENSE](LICENSE)).
